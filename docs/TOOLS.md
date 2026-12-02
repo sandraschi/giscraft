@@ -1,4 +1,4 @@
-# Tool Reference (18 MCP tools + matching CLI)
+# Tool Reference (22 MCP tools + `giscraft_skill_read`, matching CLI)
 
 `mcp --connect PORT` drives the running app (`giscraft -- --control PORT`)
 for the DB-touching tools, so there is a single writer. See
@@ -28,6 +28,12 @@ stdio, MCP 2026-07-28, `initialize` / `tools/list` / `tools/call` / `ping`.
 | `layer.color` | `id` | `color` (#rrggbb, empty clears to palette), `db` | Set a layer's display color; persists to DB |
 | `doppler.locate` | `path` | `south`/`west`/`north`/`east` (required with path), `step_deg`, `top_n`, `terrain_m`, `output_layer`, `db` | Rank grid candidates by matching Doppler curves to ADS-B tracks; persists top hits to DB |
 | `export.png` | - | `width`, `height` | Typed `unsupported` until the render path lands (Phase 1+) |
+| `task.list` | - | `column`, `db` | Project board cards (columns ideas, todo, doing, review, done) in board order |
+| `task.add` | `title` | `column` (def todo), `note`, `layer`, `db` | Add a card; `layer` links it to an existing layer id |
+| `task.move` | `id`, `column` | `db` | Move a card to the end of another column |
+| `task.remove` | `id` | `db` | Remove a card; an unknown id is an error |
+
+The board lives in the `tasks` table of the project DB; the app's Project Board (F9) changes the same rows. CLI: `task-list [--column]`, `task-add --title [--column --note --layer]`, `task-move --id --column`, `task-remove --id`.
 
 CLI equivalents: `status`, `project-status`, `layer-add`, `layer-list`, `layer-import`,
 `layer-remove`, `geocode-search [--live]`, `overpass-query [--live] [--ingest] [--db]`,

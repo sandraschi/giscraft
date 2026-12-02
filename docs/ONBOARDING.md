@@ -4,6 +4,8 @@ No accounts, no keys, no money. Everything the app touches is keyless
 (Photon, Overpass, OSM tiles). The one optional install is QGIS itself,
 for side-by-side comparison.
 
+On first launch the app opens a setup wizard: project file location, real checks of Photon, Overpass (with a mirror finder, since overpass-api.de is often unreachable) and the tile server, a home view for empty projects, and the skin. Answers go to `%LOCALAPPDATA%\giscraft\setup.json` (`GISCRAFT_HOME` overrides the folder). Skip shows it again next launch; Help > First-run Setup reopens it. Endpoint variables set at launch (`GISCRAFT_DB`, `GISCRAFT_OVERPASS_URL`, `GISCRAFT_PHOTON_URL`) always win over saved answers.
+
 1. **Build & run** (see [INSTALL.md](../INSTALL.md)): `cargo run -p giscraft --`.
    The app creates `giscraft.db` next to where you launched it.
 2. **Headless proof**: `cargo run -p giscraft -- --smoke` prints layers

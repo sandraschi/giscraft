@@ -155,3 +155,8 @@ webapp parallel on 11253/11254 for users who never learned QGIS.
   WIP branches. If a short branch is unavoidable, merge or delete it in the same session.
 - No em dash characters in any file (docs, code, commit messages): use a plain
   hyphen or restructure. They have corrupted file writes in the fleet toolchain.
+- The desktop app depends on `craft-biz-ui` (kanban board, skins) by sibling path
+  `../craft-biz` (and `craft-biz` needs `../egui_gantt` checked out too), as devcraft
+  and lenscraft do. CI and release workflows check both out next to this repo.
+  Call `craft_biz_ui::theme::install_fonts` before any kanban draws (it panics on the
+  missing `semibold` family otherwise).

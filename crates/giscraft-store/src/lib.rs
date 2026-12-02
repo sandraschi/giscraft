@@ -5,7 +5,9 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
-use rusqlite::{params, Connection};
+use rusqlite::params;
+/// Re-exported so callers (MCP, app) can name the connection type without their own rusqlite dep.
+pub use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -91,7 +93,16 @@ pub fn init_db(conn: &Connection) -> Result<(), StoreError> {
             lat REAL NOT NULL,
             geom_json TEXT
         );
-        CREATE INDEX IF NOT EXISTS idx_features_layer ON features(layer_id);",
+        CREATE INDEX IF NOT EXISTS idx_features_layer ON features(layer_id);
+        CREATE TABLE IF NOT EXISTS tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            col TEXT NOT NULL,
+            title TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            layer_id TEXT,
+            position INTEGER NOT NULL DEFAULT 0,
+            created_epoch INTEGER NOT NULL DEFAULT 0
+        );",
     )
     .map_err(|e| StoreError::Sql(e.to_string()))?;
     // Migrate old DBs (3/5/7-col schemas): ignore duplicate-column, keep real errors.
@@ -177,6 +188,12 @@ pub fn remove_layer(conn: &Connection, id: &str) -> Result<bool, StoreError> {
     }
     conn.execute("DELETE FROM features WHERE layer_id = ?1", params![id])
         .map_err(|e| StoreError::Sql(e.to_string()))?;
+    // Board cards that pointed at this layer stay, unlinked.
+    conn.execute(
+        "UPDATE tasks SET layer_id = NULL WHERE layer_id = ?1",
+        params![id],
+    )
+    .map_err(|e| StoreError::Sql(e.to_string()))?;
     let n = conn
         .execute("DELETE FROM layers WHERE id = ?1", params![id])
         .map_err(|e| StoreError::Sql(e.to_string()))?;
@@ -187,6 +204,9 @@ pub fn remove_layer(conn: &Connection, id: &str) -> Result<bool, StoreError> {
 /// the UI arms it (double-click). Returns layers removed.
 pub fn clear_all(conn: &Connection) -> Result<usize, StoreError> {
     conn.execute("DELETE FROM features", [])
+        .map_err(|e| StoreError::Sql(e.to_string()))?;
+    // A new project starts with an empty board too.
+    conn.execute("DELETE FROM tasks", [])
         .map_err(|e| StoreError::Sql(e.to_string()))?;
     let layers = conn
         .execute("DELETE FROM layers", [])
@@ -374,11 +394,300 @@ pub fn open_default() -> Result<Connection, StoreError> {
     init_db(&conn)?;
     Ok(conn)
 }
+/// Project board columns in order: (id, title).
+pub const TASK_COLUMNS: [(&str, &str); 5] = [
+    ("ideas", "Ideas"),
+    ("todo", "To do"),
+    ("doing", "Doing"),
+    ("review", "Review"),
+    ("done", "Done"),
+];
+const MAX_TASK_TITLE: usize = 300;
+const MAX_TASK_NOTE: usize = 4000;
+
+/// One card on the map-project board. Lives in the project DB with the layers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoredTask {
+    pub id: i64,
+    pub column: String,
+    pub title: String,
+    pub note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer_id: Option<String>,
+    pub position: i64,
+    pub created_epoch: i64,
+}
+
+pub fn task_column_title(id: &str) -> Option<&'static str> {
+    TASK_COLUMNS.iter().find(|(c, _)| *c == id).map(|(_, t)| *t)
+}
+
+fn check_task_column(id: &str) -> Result<(), StoreError> {
+    match task_column_title(id) {
+        Some(_) => Ok(()),
+        None => Err(StoreError::InvalidInput(format!(
+            "unknown column '{id}'; use one of: {}",
+            TASK_COLUMNS
+                .iter()
+                .map(|(c, _)| *c)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))),
+    }
+}
+
+fn clean_text(label: &str, raw: &str, max: usize, required: bool) -> Result<String, StoreError> {
+    let t: String = raw
+        .chars()
+        .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
+        .collect::<String>()
+        .trim()
+        .to_string();
+    if required && t.is_empty() {
+        return Err(StoreError::InvalidInput(format!(
+            "{label} must not be empty"
+        )));
+    }
+    if t.chars().count() > max {
+        return Err(StoreError::InvalidInput(format!(
+            "{label} exceeds {max} characters"
+        )));
+    }
+    Ok(t)
+}
+
+fn sql<E: std::fmt::Display>(e: E) -> StoreError {
+    StoreError::Sql(e.to_string())
+}
+
+fn task_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredTask> {
+    Ok(StoredTask {
+        id: r.get(0)?,
+        column: r.get(1)?,
+        title: r.get(2)?,
+        note: r.get(3)?,
+        layer_id: r.get(4)?,
+        position: r.get(5)?,
+        created_epoch: r.get(6)?,
+    })
+}
+
+const TASK_SELECT: &str =
+    "SELECT id, col, title, note, layer_id, position, created_epoch FROM tasks";
+
+/// Add a card at the end of a column. A linked layer must exist.
+pub fn add_task(
+    conn: &Connection,
+    column: &str,
+    title: &str,
+    note: &str,
+    layer_id: Option<&str>,
+) -> Result<StoredTask, StoreError> {
+    check_task_column(column)?;
+    let title = clean_text("title", title, MAX_TASK_TITLE, true)?;
+    let note = clean_text("note", note, MAX_TASK_NOTE, false)?;
+    let layer_id = layer_id.map(str::trim).filter(|l| !l.is_empty());
+    if let Some(l) = layer_id {
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM layers WHERE id = ?1",
+                params![l],
+                |r| r.get(0),
+            )
+            .map_err(sql)?;
+        if exists == 0 {
+            return Err(StoreError::InvalidInput(format!("no layer with id '{l}'")));
+        }
+    }
+    let next: i64 = conn
+        .query_row(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM tasks WHERE col = ?1",
+            params![column],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+        .unwrap_or(0);
+    conn.execute(
+        "INSERT INTO tasks (col, title, note, layer_id, position, created_epoch) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![column, title, note, layer_id, next, now],
+    )
+    .map_err(sql)?;
+    let id = conn.last_insert_rowid();
+    conn.query_row(
+        &format!("{TASK_SELECT} WHERE id = ?1"),
+        params![id],
+        task_from_row,
+    )
+    .map_err(sql)
+}
+
+/// Cards in board order (by column order, then position); optionally one column.
+pub fn list_tasks(conn: &Connection, column: Option<&str>) -> Result<Vec<StoredTask>, StoreError> {
+    if let Some(c) = column {
+        check_task_column(c)?;
+    }
+    let mut stmt = conn
+        .prepare(&format!("{TASK_SELECT} ORDER BY position, id"))
+        .map_err(sql)?;
+    let rows = stmt.query_map([], task_from_row).map_err(sql)?;
+    let mut all: Vec<StoredTask> = rows.collect::<Result<_, _>>().map_err(sql)?;
+    all.retain(|t| column.is_none_or(|c| t.column == c));
+    let rank = |c: &str| {
+        TASK_COLUMNS
+            .iter()
+            .position(|(id, _)| *id == c)
+            .unwrap_or(usize::MAX)
+    };
+    all.sort_by_key(|t| (rank(&t.column), t.position, t.id));
+    Ok(all)
+}
+
+/// Move a card into `to` at `index` (end when None) and renumber that column.
+/// False when the id does not exist.
+pub fn move_task(
+    conn: &Connection,
+    id: i64,
+    to: &str,
+    index: Option<usize>,
+) -> Result<bool, StoreError> {
+    check_task_column(to)?;
+    let exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM tasks WHERE id = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    if exists == 0 {
+        return Ok(false);
+    }
+    let mut order: Vec<i64> = list_tasks(conn, Some(to))?
+        .into_iter()
+        .map(|t| t.id)
+        .filter(|t| *t != id)
+        .collect();
+    let at = index.unwrap_or(order.len()).min(order.len());
+    order.insert(at, id);
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    tx.execute("UPDATE tasks SET col = ?1 WHERE id = ?2", params![to, id])
+        .map_err(sql)?;
+    for (pos, tid) in order.iter().enumerate() {
+        let pos = i64::try_from(pos).unwrap_or(i64::MAX);
+        tx.execute(
+            "UPDATE tasks SET position = ?1 WHERE id = ?2",
+            params![pos, tid],
+        )
+        .map_err(sql)?;
+    }
+    tx.commit().map_err(sql)?;
+    Ok(true)
+}
+
+/// Replace a card's note. False when the id does not exist.
+pub fn set_task_note(conn: &Connection, id: i64, note: &str) -> Result<bool, StoreError> {
+    let note = clean_text("note", note, MAX_TASK_NOTE, false)?;
+    let n = conn
+        .execute(
+            "UPDATE tasks SET note = ?1 WHERE id = ?2",
+            params![note, id],
+        )
+        .map_err(sql)?;
+    Ok(n > 0)
+}
+
+/// Delete a card. False when the id does not exist.
+pub fn remove_task(conn: &Connection, id: i64) -> Result<bool, StoreError> {
+    let n = conn
+        .execute("DELETE FROM tasks WHERE id = ?1", params![id])
+        .map_err(sql)?;
+    Ok(n > 0)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn mem() -> Result<Connection, StoreError> {
+        let conn = Connection::open_in_memory().map_err(|e| StoreError::Sql(e.to_string()))?;
+        init_db(&conn)?;
+        Ok(conn)
+    }
+
+    #[test]
+    fn tasks_add_move_note_remove_in_board_order() -> Result<(), StoreError> {
+        let conn = mem()?;
+        add_layer(
+            &conn,
+            &StoredLayer::new("shops".into(), "Shops".into(), None, None, None),
+        )?;
+        let a = add_task(&conn, "todo", "Check opening hours", "", Some("shops"))?;
+        let b = add_task(&conn, "todo", "Style the shops layer", "", None)?;
+        let c = add_task(&conn, "ideas", "Add tram stops", "", None)?;
+        assert_eq!(a.layer_id.as_deref(), Some("shops"));
+        let titles = |v: Vec<StoredTask>| v.into_iter().map(|t| t.title).collect::<Vec<_>>();
+        assert_eq!(
+            titles(list_tasks(&conn, None)?),
+            vec![
+                "Add tram stops",
+                "Check opening hours",
+                "Style the shops layer"
+            ],
+            "columns in board order (ideas before todo), then position"
+        );
+        assert!(move_task(&conn, b.id, "doing", None)?);
+        assert!(move_task(&conn, c.id, "doing", Some(0))?);
+        assert_eq!(
+            titles(list_tasks(&conn, Some("doing"))?),
+            vec!["Add tram stops", "Style the shops layer"]
+        );
+        assert!(set_task_note(&conn, a.id, "Saturdays differ")?);
+        assert_eq!(
+            list_tasks(&conn, Some("todo"))?
+                .first()
+                .map(|t| t.note.clone())
+                .unwrap_or_default(),
+            "Saturdays differ"
+        );
+        assert!(remove_task(&conn, a.id)?);
+        assert!(!remove_task(&conn, a.id)?, "second remove finds nothing");
+        assert!(!move_task(&conn, 9999, "done", None)?);
+        Ok(())
+    }
+
+    #[test]
+    fn task_input_is_validated() -> Result<(), StoreError> {
+        let conn = mem()?;
+        assert!(add_task(&conn, "todo", "   ", "", None).is_err());
+        assert!(add_task(&conn, "attic", "X", "", None).is_err());
+        assert!(add_task(&conn, "todo", "X", "", Some("no-such-layer")).is_err());
+        assert!(add_task(&conn, "todo", &"x".repeat(301), "", None).is_err());
+        let t = add_task(&conn, "todo", "X", "", None)?;
+        assert!(move_task(&conn, t.id, "attic", None).is_err());
+        assert!(list_tasks(&conn, Some("attic")).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn removing_a_layer_unlinks_its_tasks_and_new_project_clears_the_board(
+    ) -> Result<(), StoreError> {
+        let conn = mem()?;
+        add_layer(
+            &conn,
+            &StoredLayer::new("shops".into(), "Shops".into(), None, None, None),
+        )?;
+        let t = add_task(&conn, "todo", "Check shops", "", Some("shops"))?;
+        assert!(remove_layer(&conn, "shops")?);
+        let after = list_tasks(&conn, None)?;
+        assert_eq!(after.len(), 1);
+        assert_eq!(after.first().map(|x| x.id), Some(t.id));
+        assert_eq!(after.first().and_then(|x| x.layer_id.clone()), None);
+        clear_all(&conn)?;
+        assert!(list_tasks(&conn, None)?.is_empty());
+        Ok(())
+    }
     #[test]
     fn empty_id_is_rejected() {
         let conn_opt = Connection::open_in_memory().ok();

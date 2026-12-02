@@ -9,12 +9,15 @@
 #![deny(clippy::todo)]
 
 mod attribute_table;
+mod board_ui;
 mod canvas_tiles;
 mod chat_dock;
 mod help_view;
+mod onboard;
 mod settings_view;
 mod tile_worker;
 
+use craft_biz_ui::skins::{self, SkinId, SkinState};
 use eframe::egui;
 use giscraft_core::control;
 use giscraft_core::geo;
@@ -176,6 +179,14 @@ struct GisCraftApp {
     chat_dock: chat_dock::ChatDockState,
     settings: settings_view::SettingsState,
     show_llm_settings: bool,
+    /// Skin engine shared with devcraft (craft-biz-ui); saved in %LOCALAPPDATA%\giscraft.
+    skin: SkinState,
+    /// Project board (kanban) over the tasks table of the project DB.
+    board: board_ui::ProjectBoardUi,
+    onboard: onboard::Onboarding,
+    setup: giscraft_core::setup::GisSetup,
+    /// Endpoint variables the user set at launch; the saved setup never overrides them.
+    user_env: Vec<String>,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -202,28 +213,6 @@ fn unproject(
 ) -> (f64, f64) {
     let c = rect.center();
     tiles::unproject(pos.x, pos.y, center_lng, center_lat, zoom, c.x, c.y)
-}
-
-/// High-contrast dark: near-black surfaces, white text, bright accents.
-/// No grey-on-black anywhere: body text, strokes and badges are full white
-/// or saturated color. QGIS dailies stare at this canvas all day, so
-/// contrast outranks subtlety.
-fn high_contrast_dark() -> egui::Visuals {
-    let mut visuals = egui::Visuals::dark();
-    visuals.override_text_color = Some(egui::Color32::WHITE);
-    visuals.window_fill = egui::Color32::from_rgb(0x0e, 0x0e, 0x11);
-    visuals.panel_fill = egui::Color32::from_rgb(0x16, 0x16, 0x1a);
-    visuals.extreme_bg_color = egui::Color32::from_rgb(0x05, 0x05, 0x07);
-    visuals.code_bg_color = egui::Color32::from_rgb(0x05, 0x05, 0x07);
-    visuals.faint_bg_color = egui::Color32::from_rgb(0x05, 0x05, 0x07);
-    visuals.selection.bg_fill = egui::Color32::from_rgb(0x2b, 0x6c, 0xb0);
-    visuals.selection.stroke.color = egui::Color32::WHITE;
-    visuals.hyperlink_color = egui::Color32::from_rgb(0x7c, 0xb8, 0xff);
-    visuals.widgets.noninteractive.fg_stroke.color = egui::Color32::WHITE;
-    visuals.widgets.inactive.fg_stroke.color = egui::Color32::WHITE;
-    visuals.widgets.hovered.fg_stroke.color = egui::Color32::WHITE;
-    visuals.widgets.active.fg_stroke.color = egui::Color32::WHITE;
-    visuals
 }
 
 /// Go-to-place lookup outcome: (lat, lng, display name) or an error text.
@@ -265,6 +254,11 @@ impl GisCraftApp {
             chat_dock: chat_dock::ChatDockState::default(),
             settings: settings_view::SettingsState::default(),
             show_llm_settings: false,
+            skin: SkinState::load("giscraft"),
+            board: board_ui::ProjectBoardUi::new(None),
+            onboard: onboard::Onboarding::closed(),
+            setup: giscraft_core::setup::GisSetup::default(),
+            user_env: Vec::new(),
         };
         // Seed an empty project the way QGIS opens with a default basemap.
         match store::open_default() {
@@ -612,6 +606,67 @@ impl GisCraftApp {
         } else {
             self.push_log("nothing selected".to_string());
         }
+    }
+
+    /// Project board window and first-run wizard, plus what they ask of the main window.
+    fn show_board_and_setup(&mut self, ctx: &egui::Context) {
+        let layers: Vec<(String, String)> = self
+            .layers
+            .iter()
+            .map(|l| (l.id.clone(), l.name.clone()))
+            .collect();
+        for out in self.board.show(ctx, &layers) {
+            match out {
+                board_ui::BoardOut::Status(m) => {
+                    self.status = "board".to_string();
+                    self.push_log(m);
+                }
+                board_ui::BoardOut::FocusLayer(id) => {
+                    self.selected = Some(id.clone());
+                    self.fit_only = Some(id.clone());
+                    self.fit_requested = true;
+                    self.push_log(format!("board: show layer {id}"));
+                }
+            }
+        }
+        match self.onboard.show(ctx, &mut self.skin) {
+            onboard::Outcome::Finished(setup) => self.apply_setup(setup),
+            onboard::Outcome::Skipped => self.push_log(
+                "setup skipped for this session; Help > First-run Setup opens it again".to_string(),
+            ),
+            onboard::Outcome::None => {}
+        }
+    }
+
+    /// Use a just-saved setup. Photon and Overpass are read per request, so they switch
+    /// now unless the user set that variable at launch; the project file switches at the
+    /// next launch (the open project is never swapped under the user).
+    fn apply_setup(&mut self, setup: giscraft_core::setup::GisSetup) {
+        for (var, value) in [
+            ("GISCRAFT_OVERPASS_URL", &setup.overpass_url),
+            ("GISCRAFT_PHOTON_URL", &setup.photon_url),
+        ] {
+            if self.user_env.iter().any(|v| v == var) {
+                self.push_log(format!("setup: {var} was set at launch and stays as it is"));
+                continue;
+            }
+            match value {
+                Some(v) => std::env::set_var(var, v),
+                None => std::env::remove_var(var),
+            }
+        }
+        if setup.project_db != self.setup.project_db {
+            self.push_log("setup: the new project file is used from the next launch".to_string());
+        }
+        if let Some(h) = &setup.home {
+            let (lat, lng, zoom, name) = (h.lat, h.lng, h.zoom, h.name.clone());
+            self.jump_view(lat, lng, zoom, &format!("home {name}"));
+        }
+        self.push_log(format!(
+            "setup saved to {}",
+            giscraft_core::setup::setup_path().display()
+        ));
+        self.setup = setup;
     }
 
     /// Go to place: "lat, lng", a known city (offline), or any place name (live geocoder).
@@ -2332,6 +2387,7 @@ impl GisCraftApp {
 impl eframe::App for GisCraftApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.skin.apply_to_ctx(&ctx);
         let (wheel_y, zoom_reset) = ctx.input(|i| {
             let ctrl = i.modifiers.ctrl || i.modifiers.command;
             (
@@ -2396,6 +2452,9 @@ impl eframe::App for GisCraftApp {
         }
         if ui.input(|input| input.key_pressed(egui::Key::F6)) {
             self.show_attributes = !self.show_attributes;
+        }
+        if ui.input(|input| input.key_pressed(egui::Key::F9)) {
+            self.board.toggle();
         }
         if ui.input(|input| input.key_pressed(egui::Key::Delete)) {
             self.remove_selected();
@@ -2514,6 +2573,31 @@ impl eframe::App for GisCraftApp {
                         self.zoom = 15.0;
                         self.status = "reset".to_string();
                     }
+                    ui.separator();
+                    if ui.button("Project Board (F9)").clicked() {
+                        self.board.toggle();
+                        ui.close();
+                    }
+                    ui.menu_button("Skin", |ui| {
+                        for id in SkinId::ALL {
+                            if ui
+                                .selectable_label(self.skin.skin == id, id.label())
+                                .clicked()
+                            {
+                                self.skin.select(id);
+                                ui.close();
+                            }
+                        }
+                        ui.separator();
+                        if ui.button("Toggle Daylight / dark").clicked() {
+                            self.skin.toggle_daylight();
+                            ui.close();
+                        }
+                        if ui.button("More skin settings...").clicked() {
+                            self.show_settings = true;
+                            ui.close();
+                        }
+                    });
                 });
                 ui.menu_button(t(I18nKey::MenuSettings, loc), |ui| {
                     if ui.button("Configuration...").clicked() {
@@ -2567,6 +2651,10 @@ impl eframe::App for GisCraftApp {
                         self.help.show_licenses = true;
                         ui.close();
                     }
+                    if ui.button("First-run Setup...").clicked() {
+                        self.onboard.reopen(&self.setup);
+                        ui.close();
+                    }
                     if ui.button("About GISCraft").clicked() {
                         self.show_about = true;
                         ui.close();
@@ -2583,6 +2671,9 @@ impl eframe::App for GisCraftApp {
                     .clicked()
                 {
                     self.chat_dock.open = !self.chat_dock.open;
+                }
+                if skins::theme_toggle_button(ui, self.skin.skin == SkinId::DaylightStudio) {
+                    self.skin.toggle_daylight();
                 }
                 ui.menu_button(t(I18nKey::MenuVector, loc), |ui| {
                     if ui.button("Add Vector Layer...").clicked() {
@@ -2762,6 +2853,9 @@ impl eframe::App for GisCraftApp {
                 }
                 PaletteAction::OpenConfig => self.show_settings = true,
                 PaletteAction::OpenLlmSettings => self.show_llm_settings = true,
+                PaletteAction::ToggleBoard => self.board.toggle(),
+                PaletteAction::ToggleTheme => self.skin.toggle_daylight(),
+                PaletteAction::OpenSetup => self.onboard.reopen(&self.setup),
             }
         }
         if self.show_about {
@@ -2798,12 +2892,20 @@ impl eframe::App for GisCraftApp {
                 ui.label("Override via environment before launch:");
                 ui.monospace("GISCRAFT_DB / GISCRAFT_TILES_URL / GISCRAFT_PHOTON_URL / GISCRAFT_OVERPASS_URL");
                 ui.label("Restart the app to apply changes.");
+                ui.monospace(format!(
+                    "setup file : {}",
+                    giscraft_core::setup::setup_path().display()
+                ));
+                ui.separator();
+                ui.label(egui::RichText::new("Look").strong());
+                skins::skin_settings_card(ui, &mut self.skin);
                 if ui.button("Close").clicked() {
                     self.show_settings = false;
                 }
             });
         }
         self.show_dialog(ui);
+        self.show_board_and_setup(&ctx);
 
         // Bottom status + log (QGIS status bar + Log Messages parity)
         egui::Panel::bottom("statusbar").show(ui, |ui| {
@@ -3789,6 +3891,28 @@ fn main() {
         }
     }
     let control_rx = control_port.map(|_| control_rx);
+    // Saved first-run answers. Endpoint variables go into the environment here, before
+    // any worker thread exists, and never over a variable the user set for this launch.
+    let endpoint_vars = [
+        "GISCRAFT_DB",
+        "GISCRAFT_OVERPASS_URL",
+        "GISCRAFT_PHOTON_URL",
+    ];
+    let user_env: Vec<String> = endpoint_vars
+        .iter()
+        .filter(|v| std::env::var(v).is_ok_and(|x| !x.trim().is_empty()))
+        .map(|v| v.to_string())
+        .collect();
+    let saved = giscraft_core::setup::GisSetup::load(&giscraft_core::setup::setup_path());
+    let setup_note = match &saved {
+        Err(e) => Some(format!("setup file unreadable ({e}); using defaults")),
+        Ok(Some(s)) => {
+            let applied = s.apply_env();
+            (!applied.is_empty()).then(|| format!("setup applied: {}", applied.join(", ")))
+        }
+        Ok(None) => None,
+    };
+    let saved = saved.ok().flatten();
     let viewport = egui::ViewportBuilder::default()
         .with_title("giscraft")
         .with_inner_size([1280.0, 860.0])
@@ -3801,8 +3925,23 @@ fn main() {
         "giscraft",
         options,
         Box::new(move |cc| {
-            cc.egui_ctx.set_visuals(high_contrast_dark());
-            Ok(Box::new(GisCraftApp::open_with_seed(control_rx)))
+            // The shared kanban draws in a "semibold" family that only exists after this.
+            craft_biz_ui::theme::install_fonts(&cc.egui_ctx);
+            let mut app = GisCraftApp::open_with_seed(control_rx);
+            app.skin.apply_to_ctx(&cc.egui_ctx);
+            app.onboard = onboard::Onboarding::new(saved.as_ref());
+            app.user_env = user_env;
+            if let Some(h) = saved.as_ref().and_then(|s| s.home.clone()) {
+                // Empty projects open here; a project with data is still fitted to it.
+                app.center_lat = h.lat;
+                app.center_lng = h.lng;
+                app.zoom = h.zoom;
+            }
+            if let Some(n) = setup_note {
+                app.push_log(n);
+            }
+            app.setup = saved.unwrap_or_default();
+            Ok(Box::new(app))
         }),
     );
     if let Err(e) = result {
@@ -4041,6 +4180,11 @@ mod tests {
             chat_dock: chat_dock::ChatDockState::default(),
             settings: settings_view::SettingsState::default(),
             show_llm_settings: false,
+            skin: SkinState::default(),
+            board: board_ui::ProjectBoardUi::new(Some(":memory:".to_string())),
+            onboard: onboard::Onboarding::closed(),
+            setup: giscraft_core::setup::GisSetup::default(),
+            user_env: Vec::new(),
         }
     }
 

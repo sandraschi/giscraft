@@ -23,6 +23,7 @@ pub mod mapforge;
 pub mod overpass;
 pub mod processing;
 pub mod project;
+pub mod setup;
 pub mod skills;
 pub mod tiles;
 pub mod triangulate;

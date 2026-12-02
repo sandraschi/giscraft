@@ -269,6 +269,51 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// List the map-project board (optionally one column)
+    TaskList {
+        #[arg(long)]
+        column: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add a card to the map-project board
+    TaskAdd {
+        #[arg(long)]
+        title: String,
+        #[arg(long, default_value = "todo")]
+        column: String,
+        #[arg(long, default_value = "")]
+        note: String,
+        /// Layer id to link the card to
+        #[arg(long)]
+        layer: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Move a board card to another column
+    TaskMove {
+        #[arg(long)]
+        id: i64,
+        #[arg(long)]
+        column: String,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove a board card
+    TaskRemove {
+        #[arg(long)]
+        id: i64,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Run the MCP server over stdio (logs on stderr, JSON-RPC on stdout).
     /// With --connect PORT, the DB-touching tools run in the live app.
     Mcp {
@@ -415,6 +460,71 @@ fn import_summary(out: &Value, ingest: Value) -> Value {
         "ingest": ingest,
     })
 }
+/// Project board (tasks table in the project DB): list, add, move, remove.
+/// The app's kanban changes the same rows, so CLI, MCP and window agree.
+fn task_op(
+    op: &str,
+    db: Option<&str>,
+    f: impl FnOnce(&store::Connection) -> Result<Value, String>,
+) -> Value {
+    match store::open_at(db) {
+        Ok(conn) => match f(&conn) {
+            Ok(v) => v,
+            Err(e) => json!({"error": e, "op": op}),
+        },
+        Err(e) => json!({"error": e.to_string(), "op": op}),
+    }
+}
+
+fn task_list(db: Option<&str>, column: Option<&str>) -> Value {
+    task_op("task.list", db, |conn| {
+        let tasks =
+            store::list_tasks(conn, column.filter(|c| !c.is_empty())).map_err(|e| e.to_string())?;
+        Ok(json!({"count": tasks.len(), "tasks": tasks}))
+    })
+}
+
+fn task_add(db: Option<&str>, column: &str, title: &str, note: &str, layer: Option<&str>) -> Value {
+    task_op("task.add", db, |conn| {
+        let t = store::add_task(conn, column, title, note, layer.filter(|l| !l.is_empty()))
+            .map_err(|e| e.to_string())?;
+        Ok(json!({"added": t}))
+    })
+}
+
+fn task_move(db: Option<&str>, id: i64, column: &str) -> Value {
+    task_op("task.move", db, |conn| {
+        match store::move_task(conn, id, column, None) {
+            Ok(true) => Ok(json!({"moved": id, "column": column})),
+            Ok(false) => Err(format!("invalid input: no task with id {id}")),
+            Err(e) => Err(e.to_string()),
+        }
+    })
+}
+
+fn task_remove(db: Option<&str>, id: i64) -> Value {
+    task_op("task.remove", db, |conn| {
+        match store::remove_task(conn, id) {
+            Ok(true) => Ok(json!({"removed": id})),
+            Ok(false) => Err(format!("invalid input: no task with id {id}")),
+            Err(e) => Err(e.to_string()),
+        }
+    })
+}
+
+fn task_id_arg(args: &Value) -> Result<i64, String> {
+    match args.get("id") {
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .ok_or_else(|| "invalid input: id must be an integer".to_string()),
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| format!("invalid input: id '{s}' is not a number")),
+        _ => Err("invalid input: id is required".to_string()),
+    }
+}
+
 fn layer_remove(db: Option<&str>, id: &str) -> Value {
     if id.trim().is_empty() {
         return json!({"error": "invalid input: id must not be empty", "op": "layer.remove"});
@@ -680,6 +790,10 @@ fn tools_list() -> Value {
             {"name": "wkt.show", "description": "Show WKT geometry as a layer: wkt required (POINT/LINESTRING/POLYGON + MULTI, 2D only); layer_id, db optional; persists to db", "inputSchema": {"type": "object", "properties": {"wkt": {"type": "string"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["wkt"]}},
             {"name": "doppler.locate", "description": "Doppler geolocation: rank grid candidates by matching curves to ADS-B tracks; path to capture JSON required; bbox, step_deg, top_n, terrain_m, output_layer, db optional; persists top candidates to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "step_deg": {"type": "number"}, "top_n": {"type": "integer"}, "terrain_m": {"type": "number"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "export.png", "description": "Export map PNG (Phase 1 render path)", "inputSchema": {"type": "object", "properties": {"width": {"type": "integer"}, "height": {"type": "integer"}}}},
+            {"name": "task.list", "description": "List the map-project board (columns ideas, todo, doing, review, done), optionally one column (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"column": {"type": "string"}, "db": {"type": "string"}}}},
+            {"name": "task.add", "description": "Add a card to the map-project board; column defaults to todo; layer links it to a layer id that must exist", "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}, "column": {"type": "string", "enum": ["ideas", "todo", "doing", "review", "done"]}, "note": {"type": "string"}, "layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["title"]}},
+            {"name": "task.move", "description": "Move a board card to another column (appended at the end)", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}, "column": {"type": "string", "enum": ["ideas", "todo", "doing", "review", "done"]}, "db": {"type": "string"}}, "required": ["id", "column"]}},
+            {"name": "task.remove", "description": "Remove a board card", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}, "db": {"type": "string"}}, "required": ["id"]}},
             {"name": "giscraft_skill_read", "description": "Read a bundled GisCraft domain skill (SKILL.md) by name", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
         ]
     })
@@ -1147,6 +1261,32 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 Err(e) => json!({"error": e}),
             }
         }
+        "task.list" => task_list(
+            str_arg(args, "db").as_deref(),
+            str_arg(args, "column").as_deref(),
+        ),
+        "task.add" => task_add(
+            str_arg(args, "db").as_deref(),
+            str_arg(args, "column")
+                .filter(|c| !c.is_empty())
+                .as_deref()
+                .unwrap_or("todo"),
+            str_arg(args, "title").unwrap_or_default().as_str(),
+            str_arg(args, "note").unwrap_or_default().as_str(),
+            str_arg(args, "layer").as_deref(),
+        ),
+        "task.move" => match task_id_arg(args) {
+            Ok(id) => task_move(
+                str_arg(args, "db").as_deref(),
+                id,
+                str_arg(args, "column").unwrap_or_default().as_str(),
+            ),
+            Err(e) => json!({"error": e, "op": "task.move"}),
+        },
+        "task.remove" => match task_id_arg(args) {
+            Ok(id) => task_remove(str_arg(args, "db").as_deref(), id),
+            Err(e) => json!({"error": e, "op": "task.remove"}),
+        },
         _ => json!({"error": format!("unknown tool: {name}")}),
     };
     json!({"content": [{"type": "text", "text": result.to_string()}]})
@@ -1758,6 +1898,38 @@ fn main() {
                 );
             }
         }
+        Commands::TaskList { column, db, json } => {
+            show(
+                task_list(db.as_deref(), column.as_deref()),
+                json,
+                "task.list",
+            );
+        }
+        Commands::TaskAdd {
+            title,
+            column,
+            note,
+            layer,
+            db,
+            json,
+        } => {
+            show(
+                task_add(db.as_deref(), &column, &title, &note, layer.as_deref()),
+                json,
+                "task.add",
+            );
+        }
+        Commands::TaskMove {
+            id,
+            column,
+            db,
+            json,
+        } => {
+            show(task_move(db.as_deref(), id, &column), json, "task.move");
+        }
+        Commands::TaskRemove { id, db, json } => {
+            show(task_remove(db.as_deref(), id), json, "task.remove");
+        }
         Commands::Mcp { connect } => run_mcp_stdio(connect),
     }
 }
@@ -1774,7 +1946,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 19);
+        assert_eq!(tools.len(), 23);
     }
 
     #[test]
@@ -2023,6 +2195,53 @@ mod tests {
         s
     }
 
+    #[test]
+    fn task_board_roundtrip_through_mcp() -> Result<(), String> {
+        let db = temp_db("board");
+        let call = |name: &str, args: Value| -> Result<Value, String> {
+            let wrapped = call_tool_inner(name, &args, None);
+            let text = wrapped
+                .pointer("/content/0/text")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("no text content: {wrapped}"))?;
+            serde_json::from_str(text).map_err(|e| e.to_string())
+        };
+        let added = call(
+            "task.add",
+            json!({"title": "Digitise tram lines", "db": db}),
+        )?;
+        let id = added
+            .pointer("/added/id")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("task.add returned no id: {added}"))?;
+        let moved = call("task.move", json!({"id": id, "column": "done", "db": db}))?;
+        assert_eq!(
+            moved.get("moved").and_then(Value::as_i64),
+            Some(id),
+            "{moved}"
+        );
+        let listed = call("task.list", json!({"column": "done", "db": db}))?;
+        assert_eq!(
+            listed.get("count").and_then(Value::as_u64),
+            Some(1),
+            "{listed}"
+        );
+        let bad = call(
+            "task.move",
+            json!({"id": "abc", "column": "done", "db": db}),
+        )?;
+        assert!(bad.get("error").is_some(), "{bad}");
+        let gone = call("task.remove", json!({"id": id, "db": db}))?;
+        assert_eq!(
+            gone.get("removed").and_then(Value::as_i64),
+            Some(id),
+            "{gone}"
+        );
+        let again = call("task.remove", json!({"id": id, "db": db}))?;
+        assert!(again.get("error").is_some(), "{again}");
+        let _ = std::fs::remove_file(&db);
+        Ok(())
+    }
     #[test]
     fn layer_persist_roundtrip_in_temp_db() {
         let db = temp_db("persist");

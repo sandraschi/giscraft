@@ -115,6 +115,9 @@ pub enum PaletteAction {
     OpenWkt,
     OpenConfig,
     OpenLlmSettings,
+    ToggleBoard,
+    ToggleTheme,
+    OpenSetup,
 }
 
 pub struct PaletteEntry {
@@ -226,6 +229,24 @@ pub const PALETTE_ENTRIES: &[PaletteEntry] = &[
         shortcut: "F6",
         category: "View",
         action: PaletteAction::ToggleAttributes,
+    },
+    PaletteEntry {
+        label: "View: Project Board",
+        shortcut: "F9",
+        category: "View",
+        action: PaletteAction::ToggleBoard,
+    },
+    PaletteEntry {
+        label: "View: Toggle Daylight / dark skin",
+        shortcut: "",
+        category: "View",
+        action: PaletteAction::ToggleTheme,
+    },
+    PaletteEntry {
+        label: "Help: First-run Setup...",
+        shortcut: "",
+        category: "Help",
+        action: PaletteAction::OpenSetup,
     },
     PaletteEntry {
         label: "View: Reset Canvas to Vienna",
@@ -398,6 +419,11 @@ impl HelpState {
                 ui.add_space(8.0);
                 ui.heading("Layers & Attribute Table");
                 shortcut_row(ui, "F6", "Toggle Attribute Table dock");
+                shortcut_row(
+                    ui,
+                    "F9",
+                    "Toggle Project Board (kanban in the project file)",
+                );
                 shortcut_row(ui, "Delete", "Remove selected layer");
 
                 ui.add_space(8.0);
@@ -439,15 +465,17 @@ impl HelpState {
 
                     ui.add_space(8.0);
                     ui.heading("Key Rust Crate Attributions");
-                    ui.label("• egui & eframe (MIT OR Apache-2.0) — Immediate-mode native GUI.");
-                    ui.label("• rusqlite (MIT) — Bundled SQLite project store.");
-                    ui.label("• serde / serde_json (MIT OR Apache-2.0) — Serialization.");
-                    ui.label("• tokio (MIT) — Async runtime for MCP/HTTP/network tasks.");
-                    ui.label("• reqwest (MIT OR Apache-2.0) — HTTP client for Photon, Overpass, and XYZ tiles.");
-                    ui.label("• clap (MIT OR Apache-2.0) — CLI argument parsing.");
-                    ui.label("• image (MIT OR Apache-2.0) — Tile PNG decoding.");
-                    ui.label("• rfd (MIT) — Native file open/save dialogs.");
-                    ui.label("• axum / tower-http (MIT) — Track B HTTP sidecar (giscraft-web).");
+                    ui.label("• egui & eframe (MIT OR Apache-2.0) - Immediate-mode native GUI.");
+                    ui.label("• rusqlite (MIT) - Bundled SQLite project store.");
+                    ui.label("• serde / serde_json (MIT OR Apache-2.0) - Serialization.");
+                    ui.label("• tokio (MIT) - Async runtime for MCP/HTTP/network tasks.");
+                    ui.label("• reqwest (MIT OR Apache-2.0) - HTTP client for Photon, Overpass, and XYZ tiles.");
+                    ui.label("• clap (MIT OR Apache-2.0) - CLI argument parsing.");
+                    ui.label("• image (MIT OR Apache-2.0) - Tile PNG decoding.");
+                    ui.label("• rfd (MIT) - Native file open/save dialogs.");
+                    ui.label("• craft-biz-ui (MIT OR Apache-2.0) - Kanban board and skin engine shared with devcraft.");
+                    ui.label("• DejaVu fonts via the dejavu crate (Bitstream Vera licence) - Symbol glyphs for the board.");
+                    ui.label("• axum / tower-http (MIT) - Track B HTTP sidecar (giscraft-web).");
 
                     ui.add_space(10.0);
                     if ui.button("Close").clicked() {

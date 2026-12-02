@@ -17,6 +17,12 @@ rfd = { workspace = true }
 tokio = { workspace = true }
 giscraft-core = { path = "../giscraft-core" }
 giscraft-store = { path = "../giscraft-store" }
+# Shared craft egui kit: kanban board and skin engine (same as devcraft). Sibling checkout
+# of sandraschi/craft-biz; CI checks it out next to this repo. No gantt feature.
+craft-biz-ui = { path = "../../../craft-biz/crates/craft-biz-ui", default-features = false }
+
+[dev-dependencies]
+egui_kittest = "0.37"
 
 [lints]
 workspace = true

@@ -43,7 +43,9 @@ for the native track; no accounts, no keys (Photon/Overpass/tiles are keyless).
 - Ingest hits as layers (points, lines, polygons) into the project DB
 - Render vectors over cached XYZ tiles: per-layer colors, concave fills, labels
 - Pan/zoom-to-cursor/Fit/F5, layers dock with counts, menus + shortcuts
-- Drive all of it from Claude via 9 MCP tools (same bus as the GUI)
+- Drive all of it from Claude via 22 MCP tools (same bus as the GUI)
+- Plan the map work on a Project Board (F9): kanban cards stored in the project file, linkable to layers, same rows as the `task.*` MCP tools
+- First-run setup wizard (project file, real Photon/Overpass/tile checks with mirror finder, home view, skin) and the craft skins shared with devcraft (View > Skin, Sun/Moon button)
 
 **Track B (reserved, not built):** ports 11253/11254 are claimed for a future
 sandraschi webapp for users who never learned QGIS. The native app needs none.
@@ -83,7 +85,7 @@ is in [INSTALL.md](INSTALL.md). Developers: [docs/DEVELOPMENT.md](docs/DEVELOPME
 | [Plugin strategy](docs/plugins.md) | Why MCP tools are our plugin system |
 | [Architecture](docs/ARCHITECTURE.md) | L1/L2/L3, command bus, DB-as-project, stdio framing |
 | [Configuration](docs/CONFIGURATION.md) | Env vars, config options |
-| [Tool Reference](docs/TOOLS.md) | All 10 MCP tools |
+| [Tool Reference](docs/TOOLS.md) | All MCP tools |
 | [Glossary](docs/GLOSSARY.md) | Plain-language terms: bbox, Overpass, tiles, CRS, ODbL... |
 | [Parity target](docs/target-app-parity.md) | QGIS scope, oracle loop |
 | [UI parity](docs/ui-parity.md) | Measured checklist vs running QGIS |
@@ -104,7 +106,7 @@ MIT OR Apache-2.0. QGIS itself is GPLv2+ and not included; map tiles
 ## Status - does today / next week / non-goals
 
 **Does today:** 5 crates + xtask; 25 docs files; 133 test fns; justfile;
-clone-shell GUI (QGIS muscle memory) + headless MCP/CLI (9 tools);
+clone-shell GUI (QGIS muscle memory) + headless MCP/CLI (22 tools);
 `--smoke` BMP map preview; keyless Photon/Overpass, offline city table.
 
 **Next week:** 3 democraft recipes (geocode-layer, overpass-fenced,
