@@ -2672,7 +2672,7 @@ impl eframe::App for GisCraftApp {
                 {
                     self.chat_dock.open = !self.chat_dock.open;
                 }
-                if skins::theme_toggle_button(ui, self.skin.skin == SkinId::DaylightStudio) {
+                if skins::theme_toggle_button(ui, self.skin.skin.is_light()) {
                     self.skin.toggle_daylight();
                 }
                 ui.menu_button(t(I18nKey::MenuVector, loc), |ui| {

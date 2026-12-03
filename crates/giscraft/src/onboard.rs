@@ -423,10 +423,22 @@ impl Onboarding {
         });
         ui.horizontal(|ui| {
             let l = ui.label("Zoom:");
-            ui.add(egui::Slider::new(&mut self.home_zoom, 2.0..=19.0).step_by(1.0))
-                .labelled_by(l.id);
+            // trailing_fill: the bare rail is invisible on some dark skins.
+            ui.add(
+                egui::Slider::new(&mut self.home_zoom, 2.0..=19.0)
+                    .step_by(1.0)
+                    .trailing_fill(true),
+            )
+            .labelled_by(l.id);
         });
-        show_check(ui, &self.home_msg, false);
+        if self.home_msg.is_none() {
+            match &self.draft.home {
+                Some(h) => ui.label(format!("Home: {} ({:.4}, {:.4})", h.name, h.lat, h.lng)),
+                None => ui.label("No home view set: empty projects open on Vienna."),
+            };
+        } else {
+            show_check(ui, &self.home_msg, false);
+        }
     }
 }
 
@@ -461,7 +473,7 @@ fn look_step(ui: &mut egui::Ui, skin: &mut SkinState) {
     });
     ui.horizontal(|ui| {
         ui.label("Light or dark:");
-        if skins::theme_toggle_button(ui, skin.skin == SkinId::DaylightStudio) {
+        if skins::theme_toggle_button(ui, skin.skin.is_light()) {
             skin.toggle_daylight();
         }
     });

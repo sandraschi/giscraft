@@ -375,6 +375,9 @@ impl ProjectBoardUi {
                 if let Some(m) = self.add_form(ui, layers) {
                     out.push(BoardOut::Status(m));
                 }
+                // The selected card sits above the board: the board scrolls and takes all
+                // remaining height, so anything drawn after it ends up outside the window.
+                out.extend(self.detail(ui, layers));
                 ui.separator();
                 let columns: Vec<Column> = TASK_COLUMNS
                     .iter()
@@ -390,7 +393,6 @@ impl ProjectBoardUi {
                         out.push(BoardOut::Status(m));
                     }
                 }
-                out.extend(self.detail(ui, layers));
             });
         self.open = open;
         out
