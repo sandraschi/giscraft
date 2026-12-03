@@ -156,76 +156,177 @@ fn centroid(coords: &[(f64, f64)]) -> (f64, f64) {
     (sx / n, sy / n)
 }
 
-/// Overpass interpreter URL (keyless public instance).
-/// Override with `GISCRAFT_OVERPASS_URL` (own mirror recommended).
-pub fn overpass_url() -> String {
+/// Public Overpass instances, tried in this order when no URL is pinned.
+/// Measured from Goliath on 2026-12-03 with the same bakery search:
+/// openstreetmap.fr answered in about 1 s; overpass-api.de (the upstream default)
+/// queued it for 47 s and answers small probes with "at capacity" (502);
+/// private.coffee had a broken worker ("No such file ... osm3s_osm_base").
+/// Order by what answers, and revisit when overpass-api.de recovers.
+pub const MIRRORS: [(&str, &str); 3] = [
+    (
+        "openstreetmap.fr",
+        "https://overpass.openstreetmap.fr/api/interpreter",
+    ),
+    (
+        "private.coffee",
+        "https://overpass.private.coffee/api/interpreter",
+    ),
+    ("overpass-api.de", "https://overpass-api.de/api/interpreter"),
+];
+
+/// Identifying User-Agent. overpass-api.de rejects stock agents (406) and asks
+/// scripts to name themselves; the URL says who to contact.
+pub const USER_AGENT: &str = concat!(
+    "giscraft/",
+    env!("CARGO_PKG_VERSION"),
+    " (+https://github.com/sandraschi/giscraft)"
+);
+
+fn pinned_url() -> Option<String> {
     std::env::var("GISCRAFT_OVERPASS_URL")
         .ok()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "https://overpass-api.de/api/interpreter".to_string())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
-/// Execute a builder-produced QL against the Overpass API.
-/// Keyless; 60s timeout per attempt; up to 3 attempts with backoff on
-/// retryable failures (502/503/429, connection errors, timeouts).
-/// The classification helpers below are unit-tested; live retries
-/// are exercised against the real API by hand, not in CI.
+/// The interpreter URL tried first: `GISCRAFT_OVERPASS_URL` when set, else the
+/// first mirror. Shown in Settings; the query itself uses [`candidate_urls`].
+pub fn overpass_url() -> String {
+    pinned_url().unwrap_or_else(|| MIRRORS[0].1.to_string())
+}
+
+/// URLs a query may use, in order. A pinned URL is used alone (with retries):
+/// the user chose it, so no silent switch to a public mirror.
+pub fn candidate_urls() -> Vec<String> {
+    match pinned_url() {
+        Some(u) => vec![u],
+        None => MIRRORS.iter().map(|(_, u)| u.to_string()).collect(),
+    }
+}
+
+/// An error with its causes ("error sending request" alone hides the reason).
+pub fn error_chain(e: &dyn std::error::Error) -> String {
+    let mut out = e.to_string();
+    let mut src = e.source();
+    while let Some(s) = src {
+        out.push_str(": ");
+        out.push_str(&s.to_string());
+        src = s.source();
+    }
+    out
+}
+
+/// The message inside an Overpass HTML error page ("<strong>Error</strong>: ..."),
+/// or a short note when the body is something else entirely.
+pub fn explain_non_json(body: &str) -> String {
+    if let Some(i) = body.find("Error</strong>:") {
+        let rest = &body[i + "Error</strong>:".len()..];
+        let msg = rest.split("</p>").next().unwrap_or(rest).trim();
+        let msg: String = msg.chars().take(160).collect();
+        return format!("answered with an Overpass error: {msg}");
+    }
+    "answered, but not with Overpass JSON".to_string()
+}
+
+/// What one attempt against one server produced.
+enum Attempt {
+    Hits(Vec<OverpassHit>),
+    /// Busy, rate-limited or unreachable: worth another server or a retry.
+    Busy(String),
+    /// Our request or their answer is broken: stop here.
+    Fatal(GisError),
+}
+
+async fn attempt(client: &reqwest::Client, url: &str, ql: &str) -> Attempt {
+    // The standard `data=` form field: some mirrors answer a raw-body POST with an
+    // HTML page and status 200 (private.coffee does).
+    let resp = match client.post(url).form(&[("data", ql)]).send().await {
+        Ok(r) => r,
+        Err(e) if is_retryable_error(&e) => {
+            return Attempt::Busy(format!("unreachable: {}", error_chain(&e)))
+        }
+        Err(e) => {
+            return Attempt::Fatal(GisError::Offline(format!(
+                "overpass {url}: {}",
+                error_chain(&e)
+            )))
+        }
+    };
+    let status = resp.status();
+    if !status.is_success() {
+        let code = status.as_u16();
+        let why = if code == 502 || code == 503 || code == 504 {
+            "at capacity"
+        } else if code == 429 {
+            "rate limited"
+        } else {
+            "refused the query"
+        };
+        if is_retryable_status(code) {
+            return Attempt::Busy(format!("status {code} ({why})"));
+        }
+        return Attempt::Fatal(GisError::Offline(format!(
+            "overpass {url} status {code} ({why})"
+        )));
+    }
+    // A mirror that answers with something other than Overpass JSON is unusable
+    // for us, not proof that the query is wrong: try the next one.
+    let text = match resp.text().await {
+        Ok(t) => t,
+        Err(e) => return Attempt::Busy(format!("answer cut off: {}", error_chain(&e))),
+    };
+    let body: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(b) => b,
+        Err(_) => return Attempt::Busy(explain_non_json(&text)),
+    };
+    let Some(elements) = body.get("elements").and_then(|e| e.as_array()) else {
+        return Attempt::Busy("answered without an elements array".to_string());
+    };
+    Attempt::Hits(
+        elements
+            .iter()
+            .take(100)
+            .filter_map(element_to_hit)
+            .collect(),
+    )
+}
+
+/// Execute a builder-produced QL against Overpass. Keyless; 60s timeout per
+/// attempt. Unpinned: each mirror once, moving on at the first busy/unreachable
+/// answer (a server "at capacity" says so in 0.2 s, so this is fast). Pinned:
+/// that URL up to 3 times with backoff. The error lists what every server said.
+/// The classification helpers are unit-tested; live mirrors are checked by hand.
 pub async fn execute_ql(ql: &str) -> Result<Vec<OverpassHit>, GisError> {
     if ql.trim().is_empty() {
         return Err(GisError::InvalidInput("ql must not be empty".to_string()));
     }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(60))
-        .user_agent("giscraft-mcp/0.1 (Overpass; OSM attribution)")
+        .user_agent(USER_AGENT)
         .build()
         .map_err(|e| GisError::Offline(format!("http client: {e}")))?;
-    let mut attempt: u32 = 0;
-    loop {
-        attempt += 1;
-        let resp = match client
-            .post(overpass_url())
-            .body(ql.to_string())
-            .send()
-            .await
-        {
-            Ok(r) => r,
-            Err(e) => {
-                if attempt < 3 && is_retryable_error(&e) {
-                    backoff_sleep(attempt);
-                    continue;
+    let urls = candidate_urls();
+    let tries_each: u32 = if urls.len() == 1 { 3 } else { 1 };
+    let mut notes = Vec::new();
+    for url in &urls {
+        for n in 1..=tries_each {
+            match attempt(&client, url, ql).await {
+                Attempt::Hits(h) => return Ok(h),
+                Attempt::Fatal(e) => return Err(e),
+                Attempt::Busy(why) => {
+                    notes.push(format!("{url}: {why}"));
+                    if n < tries_each {
+                        backoff_sleep(n);
+                    }
                 }
-                return Err(GisError::Offline(format!("overpass unreachable: {e}")));
-            }
-        };
-        let status = resp.status();
-        if !status.is_success() {
-            if attempt < 3 && is_retryable_status(status.as_u16()) {
-                backoff_sleep(attempt);
-                continue;
-            }
-            return Err(GisError::Offline(format!(
-                "overpass status {}",
-                status.as_u16()
-            )));
-        }
-        let body: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| GisError::Protocol(format!("overpass json: {e}")))?;
-        let elements = body
-            .get("elements")
-            .and_then(|e| e.as_array())
-            .ok_or_else(|| GisError::Protocol("overpass: no elements array".to_string()))?;
-        let mut hits = Vec::new();
-        for el in elements.iter().take(100) {
-            if let Some(hit) = element_to_hit(el) {
-                hits.push(hit);
             }
         }
-        return Ok(hits);
     }
+    Err(GisError::Offline(format!(
+        "no Overpass server answered ({})",
+        notes.join("; ")
+    )))
 }
-
 /// Retryable HTTP statuses: overloaded (502/503), rate-limited (429),
 /// plus 408 timeouts. 4xx otherwise means our fault: do not retry.
 pub fn is_retryable_status(code: u16) -> bool {
@@ -249,6 +350,19 @@ fn backoff_sleep(attempt: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overpass_html_errors_are_quoted() {
+        let page = "<p><strong style=\"color:#FF0000\">Error</strong>: runtime error: open64: 2 No such file </p>";
+        assert_eq!(
+            explain_non_json(page),
+            "answered with an Overpass error: runtime error: open64: 2 No such file"
+        );
+        assert_eq!(
+            explain_non_json("<html>hi</html>"),
+            "answered, but not with Overpass JSON"
+        );
+    }
 
     #[test]
     fn builder_is_deterministic_offline() {

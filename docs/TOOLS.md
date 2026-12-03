@@ -1,4 +1,4 @@
-# Tool Reference (22 MCP tools + `giscraft_skill_read`, matching CLI)
+# Tool Reference (28 MCP tools + `giscraft_skill_read`, matching CLI)
 
 `mcp --connect PORT` drives the running app (`giscraft -- --control PORT`)
 for the DB-touching tools, so there is a single writer. See
@@ -27,7 +27,13 @@ stdio, MCP 2026-07-28, `initialize` / `tools/list` / `tools/call` / `ping`.
 | `processing.geodesic` | `shape`, `lng`, `lat` | `radius_m` (circle), `major_m`/`minor_m`/`bearing_deg` (ellipse), `lng2`/`lat2` (line), `segments`, `output_layer`, `db` | True-distance circle/ellipse/line at a center point; persists to DB |
 | `layer.color` | `id` | `color` (#rrggbb, empty clears to palette), `db` | Set a layer's display color; persists to DB |
 | `doppler.locate` | `path` | `south`/`west`/`north`/`east` (required with path), `step_deg`, `top_n`, `terrain_m`, `output_layer`, `db` | Rank grid candidates by matching Doppler curves to ADS-B tracks; persists top hits to DB |
-| `export.png` | - | `width`, `height` | Typed `unsupported` until the render path lands (Phase 1+) |
+| `export.png` | - | `path` (.png, def temp dir), `width`/`height` (64..4096, def 1280x860), `tiles` (def true), `layer`, `db` | Render the visible layers (points, lines, polygons in layer colours) over the basemap to a PNG, fitted to the data; reports features/tiles drawn and failed tiles |
+| `places.categories` | - | - | The 26 everyday place categories (group, label, OSM tag) used by Find places |
+| `places.find` | `category` | `lat`+`lng` (+`radius_m` 50..5000, def 800) or `south/west/north/east`, `ingest` (def true), `db` | Live Overpass search for one category, nearest first (top 20 listed, cap 100); `ingest` writes layer `places-<value>` named in plain words |
+| `layer.visible` | `id` (or `all`), `visible` | `db` | Show or hide a layer (or every layer); unknown id is an error |
+| `setup.show` | - | - | The saved first-run setup (`setup.json`), its path and the effective env plan |
+| `setup.check` | - | - | Live probes: Photon, tile server and each Overpass candidate (pinned URL or the mirror chain), with `overpass_usable` |
+| `setup.set` | - | `project_db`, `overpass_url`, `photon_url`, `home` (`lat, lng`), `home_zoom` | Change the saved setup; empty string clears a field; used from the next launch |
 | `task.list` | - | `column`, `db` | Project board cards (columns ideas, todo, doing, review, done) in board order |
 | `task.add` | `title` | `column` (def todo), `note`, `layer`, `db` | Add a card; `layer` links it to an existing layer id |
 | `task.move` | `id`, `column` | `db` | Move a card to the end of another column |
@@ -37,7 +43,7 @@ The board lives in the `tasks` table of the project DB; the app's Project Board 
 
 CLI equivalents: `status`, `project-status`, `layer-add`, `layer-list`, `layer-import`,
 `layer-remove`, `geocode-search [--live]`, `overpass-query [--live] [--ingest] [--db]`,
-`features-list`, `processing-buffer`, `processing-grid --south --west --north --east [--cell-size] [--hex]`, `processing-nearest --source-layer --target-layer`, `processing-geodesic --shape circle --lng --lat --radius_m`, `layer-color --id --color`, `doppler-locate --path --south --west --north --east`, `forge-from-spec --path SPEC [--live] [--ingest] [--db]`, `wkt-show --wkt GEOM [--layer-id] [--db]`, plus `mcp` (serve, `--connect` for the live app). Per-command `--db` overrides
+`features-list`, `processing-buffer`, `processing-grid --south --west --north --east [--cell-size] [--hex]`, `processing-nearest --source-layer --target-layer`, `processing-geodesic --shape circle --lng --lat --radius_m`, `layer-color --id --color`, `doppler-locate --path --south --west --north --east`, `forge-from-spec --path SPEC [--live] [--ingest] [--db]`, `wkt-show --wkt GEOM [--layer-id] [--db]`, `export-png [--path] [--width] [--height] [--no-tiles] [--layer]`, `places-categories`, `places-find --category pharmacy (--near "48.22, 16.35" [--radius-m] | --south --west --north --east) [--no-ingest]`, `layer-visible --id ID|all [--hide]`, `setup-show`, `setup-check`, `setup-set [--project-db --overpass-url --photon-url --home --home-zoom]`, plus `mcp` (serve, `--connect` for the live app). Per-command `--db` overrides
 `$GISCRAFT_DB`, default `./giscraft.db`. Forge depot `depot/maps/*/spec.json` checked by `cargo run -p xtask -- forge`.
 
 Hostile input (empty ids, injection in tag keys, out-of-range limits/bbox)

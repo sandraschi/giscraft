@@ -260,76 +260,62 @@ async fn preview_png(Query(q): Query<PreviewQuery>) -> axum::response::Response 
         Ok(c) => c,
         Err(e) => return err(e),
     };
-    let template = {
-        let layers = giscraft_store::list_layers(&conn).unwrap_or_default();
-        layers
-            .iter()
-            .filter(|l| l.visible && l.geom_type == "raster")
-            .filter_map(|l| l.source.strip_prefix("xyz:"))
-            .find(|t| giscraft_core::tiles::is_usable_template(t))
-            .map(|t| t.to_string())
-            .unwrap_or_else(giscraft_core::tiles::tile_url_template)
+    let layers = match giscraft_store::list_layers(&conn) {
+        Ok(l) => l,
+        Err(e) => return err(e.to_string()),
     };
-    // Fit visible features from this DB (same math as the canvas).
-    let feats = giscraft_store::list_features(&conn, None).unwrap_or_default();
-    let colors: std::collections::HashMap<String, (u8, u8, u8)> =
-        giscraft_store::list_layers(&conn)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|l| {
-                let hex = l.color.trim().to_string();
-                if hex.is_empty() {
-                    return None;
-                }
-                giscraft_core::tiles::parse_layer_color(&hex)
-                    .ok()
-                    .flatten()
-                    .map(|rgb| (l.id, rgb))
+    let feats = match giscraft_store::list_features(&conn, None) {
+        Ok(f) => f,
+        Err(e) => return err(e.to_string()),
+    };
+    let template = layers
+        .iter()
+        .filter(|l| l.visible && l.geom_type == "raster")
+        .filter_map(|l| l.source.strip_prefix("xyz:"))
+        .find(|t| giscraft_core::tiles::is_usable_template(t))
+        .map(|t| t.to_string())
+        .unwrap_or_else(giscraft_core::tiles::tile_url_template);
+    let styles: Vec<giscraft_core::render::LayerStyle> = layers
+        .iter()
+        .map(|l| giscraft_core::render::LayerStyle {
+            id: l.id.clone(),
+            visible: l.visible,
+            color: giscraft_core::tiles::parse_layer_color(&l.color)
+                .ok()
+                .flatten(),
+        })
+        .collect();
+    // The shared renderer (same picture as `giscraft-mcp export.png`). It does
+    // blocking tile I/O, so it runs on the blocking pool: reqwest::blocking
+    // panics when built or dropped inside an async context.
+    let png = match tokio::task::spawn_blocking(move || {
+        let draw: Vec<giscraft_core::render::Feature<'_>> = feats
+            .iter()
+            .map(|f| giscraft_core::render::Feature {
+                layer_id: &f.layer_id,
+                lng: f.lng,
+                lat: f.lat,
+                geom_json: f.geom_json.as_deref(),
             })
             .collect();
-    // render_bmp does blocking tile I/O: run it on the blocking pool, not
-    // the async worker (reqwest::blocking builds its own runtime and panics
-    // if created - or dropped - inside an async context).
-    let bytes = match tokio::task::spawn_blocking(move || {
-        render_bmp(&feats, w, h, with_tiles, &template, &colors)
+        giscraft_core::render::render(
+            &draw,
+            &styles,
+            w,
+            h,
+            None,
+            None,
+            with_tiles.then_some(template.as_str()),
+        )
+        .and_then(|(img, _, _)| img.to_png())
+        .map_err(|e| e.to_string())
     })
     .await
     {
-        Ok(Ok(bytes)) => bytes,
+        Ok(Ok(png)) => png,
         Ok(Err(e)) => return err(e),
         Err(e) => return err(format!("render task failed: {e}")),
     };
-    // BMP (BGR, bottom-up) -> PNG via the image crate.
-    // `bytes` is the finished BMP from the blocking render above.
-    let stride = (w as usize * 3).div_ceil(4) * 4;
-    let mut rgba = vec![0u8; w as usize * h as usize * 4];
-    if bytes.len() < 54 + stride * h as usize {
-        return err("bad bmp".to_string());
-    }
-    for y in 0..h as usize {
-        for x in 0..w as usize {
-            let src = 54 + y * stride + x * 3;
-            let dst = ((h as usize - 1 - y) * w as usize + x) * 4;
-            if src + 2 < bytes.len() && dst + 3 < rgba.len() {
-                rgba[dst] = bytes[src + 2];
-                rgba[dst + 1] = bytes[src + 1];
-                rgba[dst + 2] = bytes[src];
-                rgba[dst + 3] = 255;
-            }
-        }
-    }
-    let img = match image::RgbaImage::from_raw(w, h, rgba) {
-        Some(img) => img,
-        None => return err("rasterize failed".to_string()),
-    };
-    let mut png = Vec::new();
-    let mut cursor = std::io::Cursor::new(&mut png);
-    if image::DynamicImage::ImageRgba8(img)
-        .write_to(&mut cursor, image::ImageFormat::Png)
-        .is_err()
-    {
-        return err("png encode failed".to_string());
-    }
     match axum::response::Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "image/png")
@@ -338,209 +324,6 @@ async fn preview_png(Query(q): Query<PreviewQuery>) -> axum::response::Response 
         Ok(resp) => resp,
         Err(_) => err("response build failed".to_string()),
     }
-}
-
-/// Headless BMP via the same canvas math (duplicate of the app preview;
-/// unified under one render module in a later pass).
-fn render_bmp(
-    feats: &[giscraft_store::StoredFeature],
-    width: u32,
-    height: u32,
-    with_tiles: bool,
-    template: &str,
-    colors: &std::collections::HashMap<String, (u8, u8, u8)>,
-) -> Result<Vec<u8>, String> {
-    use giscraft_core::tiles;
-    if width == 0 || height == 0 || width > 4096 || height > 4096 {
-        return Err("preview size must be 1..4096".to_string());
-    }
-    let (mut min_lng, mut max_lng, mut min_lat, mut max_lat) = (
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-    );
-    for f in feats {
-        if !f.lng.is_finite() || !f.lat.is_finite() {
-            continue;
-        }
-        min_lng = min_lng.min(f.lng);
-        max_lng = max_lng.max(f.lng);
-        min_lat = min_lat.min(f.lat);
-        max_lat = max_lat.max(f.lat);
-    }
-    if min_lng.is_infinite() {
-        return Err("no features to frame".to_string());
-    }
-    let (clng, clat, zoom) = match tiles::fit_view(
-        min_lng,
-        min_lat,
-        max_lng,
-        max_lat,
-        width as f32,
-        height as f32,
-    ) {
-        Some(v) => v,
-        None => return Err("cannot frame features".to_string()),
-    };
-    // Tiles: integer zoom nearest the float view zoom.
-    let tile_z = (zoom.floor() as i64).clamp(0, 19) as u8;
-    let (wlng, nlat) = unproject(width as f32, height as f32, clng, clat, zoom, 0.0, 0.0);
-    let (elng, slat) = unproject(
-        width as f32,
-        height as f32,
-        clng,
-        clat,
-        zoom,
-        width as f32,
-        height as f32,
-    );
-    let mut px = vec![8u8; (width as usize) * (height as usize) * 3];
-    for y in 0..height {
-        for x in 0..width {
-            let i = ((y * width + x) * 3) as usize;
-            px[i] = 7;
-            px[i + 1] = 5;
-            px[i + 2] = 5;
-        }
-    }
-    let mut plot = |x: i32, y: i32, b: u8, g: u8, r: u8| {
-        if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
-            return;
-        }
-        let i = (((height as i32 - 1 - y) as u32 * width + x as u32) * 3) as usize;
-        if i + 2 < px.len() {
-            px[i] = b;
-            px[i + 1] = g;
-            px[i + 2] = r;
-        }
-    };
-    if with_tiles {
-        if let Ok(list) = tiles::bbox_to_tiles(wlng, slat, elng, nlat, tile_z) {
-            for t in list {
-                let png = match tiles::fetch_tile_png_as(t, template) {
-                    Ok(p) => p,
-                    Err(_) => continue,
-                };
-                let (tw, th, rgba) = match tiles::decode_png_rgba(&png) {
-                    Ok(v) => v,
-                    Err(_) => continue,
-                };
-                let (tmin_lng, tmin_lat, tmax_lng, tmax_lat) = tiles::tile_bounds(t);
-                let ax = project(
-                    tmin_lng,
-                    tmax_lat,
-                    clng,
-                    clat,
-                    zoom,
-                    width as f32,
-                    height as f32,
-                )
-                .0;
-                let ay = project(
-                    tmin_lng,
-                    tmax_lat,
-                    clng,
-                    clat,
-                    zoom,
-                    width as f32,
-                    height as f32,
-                )
-                .1;
-                let bx = project(
-                    tmax_lng,
-                    tmin_lat,
-                    clng,
-                    clat,
-                    zoom,
-                    width as f32,
-                    height as f32,
-                )
-                .0;
-                let by = project(
-                    tmax_lng,
-                    tmin_lat,
-                    clng,
-                    clat,
-                    zoom,
-                    width as f32,
-                    height as f32,
-                )
-                .1;
-                let (x0, y0) = (ax.floor() as i32, ay.floor() as i32);
-                let (x1, y1) = (bx.ceil() as i32, by.ceil() as i32);
-                let denom_x = (bx - ax).max(1.0);
-                let denom_y = (by - ay).max(1.0);
-                for dy in y0..=y1 {
-                    for dx in x0..=x1 {
-                        let sxx = (((dx as f32 - ax) / denom_x * tw as f32) as i32)
-                            .clamp(0, tw as i32 - 1) as u32;
-                        let syy = (((dy as f32 - ay) / denom_y * th as f32) as i32)
-                            .clamp(0, th as i32 - 1) as u32;
-                        let si = ((syy * tw + sxx) * 4) as usize;
-                        if si + 2 < rgba.len() {
-                            plot(dx, dy, rgba[si + 2], rgba[si + 1], rgba[si]);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    // Points + lines + polygons (stored color wins, else palette).
-    for f in feats {
-        let color = colors
-            .get(&f.layer_id)
-            .copied()
-            .unwrap_or_else(|| layer_color(&f.layer_id));
-        if let Some(g) = f.geom_json.as_ref() {
-            if g.contains("\"LineString\"") || g.contains("\"Polygon\"") {
-                continue; // full geometry renders in the canvas; preview draws points + tiles
-            }
-        }
-        let (pxf, pyf) = project(f.lng, f.lat, clng, clat, zoom, width as f32, height as f32);
-        let (cx, cy) = (pxf.round() as i32, pyf.round() as i32);
-        for dy in -2..=2 {
-            for dx in -2..=2 {
-                if dx * dx + dy * dy <= 6 {
-                    plot(cx + dx, cy + dy, color.2, color.1, color.0);
-                }
-            }
-        }
-    }
-    // BMP file: 14-byte header + 40-byte DIB + BGR rows (padded to 4).
-    let row_stride = (width * 3).div_ceil(4) * 4;
-    let img_size = row_stride * height;
-    let file_size = 14 + 40 + img_size;
-    let mut out = Vec::with_capacity(file_size as usize);
-    out.extend_from_slice(b"BM");
-    out.extend_from_slice(&file_size.to_le_bytes());
-    out.extend_from_slice(&[0, 0, 0, 0, 54, 0, 0, 0]);
-    out.extend_from_slice(&[40, 0, 0, 0]);
-    out.extend_from_slice(&width.to_le_bytes());
-    out.extend_from_slice(&height.to_le_bytes());
-    out.extend_from_slice(&[1, 0, 24, 0, 0, 0, 0, 0]);
-    out.extend_from_slice(&img_size.to_le_bytes());
-    out.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    let pad = (row_stride - width * 3) as usize;
-    for row in 0..height {
-        let start = (row * width * 3) as usize;
-        out.extend_from_slice(&px[start..start + (width * 3) as usize]);
-        out.extend_from_slice(&vec![0u8; pad]);
-    }
-    Ok(out)
-}
-
-/// Thin adapters over core math: same signatures as before, one implementation.
-fn unproject(w: f32, h: f32, clng: f64, clat: f64, zoom: f32, x: f32, y: f32) -> (f64, f64) {
-    giscraft_core::tiles::unproject(x, y, clng, clat, zoom, w / 2.0, h / 2.0)
-}
-
-fn project(lng: f64, lat: f64, clng: f64, clat: f64, zoom: f32, w: f32, h: f32) -> (f32, f32) {
-    giscraft_core::tiles::project(lng, lat, clng, clat, zoom, w / 2.0, h / 2.0)
-}
-
-fn layer_color(id: &str) -> (u8, u8, u8) {
-    giscraft_core::tiles::layer_color(id)
 }
 
 #[tokio::main]
@@ -576,59 +359,65 @@ async fn main() {
 mod tests {
     use super::*;
 
-    fn demo_features() -> Vec<giscraft_store::StoredFeature> {
-        vec![
-            giscraft_store::StoredFeature {
+    fn demo_db(tag: &str, with_features: bool) -> Result<String, String> {
+        let p = std::env::temp_dir().join(format!("gis-web-{tag}-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        let db = p.to_string_lossy().to_string();
+        let conn = giscraft_store::open_at(Some(&db)).map_err(|e| e.to_string())?;
+        if with_features {
+            let layer = giscraft_store::StoredLayer::new("t".into(), "T".into(), None, None, None);
+            giscraft_store::add_layer(&conn, &layer).map_err(|e| e.to_string())?;
+            let pt = |name: &str, lng: f64, lat: f64| giscraft_store::StoredFeature {
                 layer_id: "t".to_string(),
-                name: "A".to_string(),
+                name: name.to_string(),
                 kind: "node".to_string(),
-                lng: 16.3,
-                lat: 48.2,
+                lng,
+                lat,
                 geom_json: None,
-            },
-            giscraft_store::StoredFeature {
-                layer_id: "t".to_string(),
-                name: "B".to_string(),
-                kind: "node".to_string(),
-                lng: 16.4,
-                lat: 48.25,
-                geom_json: None,
-            },
-        ]
-    }
-
-    #[test]
-    fn preview_renders_offline_points() {
-        let empty: std::collections::HashMap<String, (u8, u8, u8)> =
-            std::collections::HashMap::new();
-        let bmp = render_bmp(
-            &demo_features(),
-            320,
-            200,
-            false,
-            "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-            &empty,
-        );
-        assert!(bmp.is_ok());
-        if let Ok(bytes) = bmp {
-            assert!(bytes.len() > 54);
-            assert_eq!(&bytes[0..2], b"BM");
+            };
+            giscraft_store::replace_features(
+                &conn,
+                "t",
+                &[pt("A", 16.3, 48.2), pt("B", 16.4, 48.25)],
+            )
+            .map_err(|e| e.to_string())?;
         }
+        Ok(db)
     }
 
-    #[test]
-    fn preview_rejects_empty() {
-        let empty: std::collections::HashMap<String, (u8, u8, u8)> =
-            std::collections::HashMap::new();
-        assert!(render_bmp(&[], 320, 200, false, "https://x/{z}/{x}/{y}.png", &empty).is_err());
-        assert!(render_bmp(
-            &demo_features(),
-            0,
-            200,
-            false,
-            "https://x/{z}/{x}/{y}.png",
-            &empty
-        )
-        .is_err());
+    async fn preview(db: &str, width: u32) -> axum::response::Response {
+        preview_png(Query(PreviewQuery {
+            width: Some(width),
+            height: Some(200),
+            tiles: Some(false),
+            db: Some(db.to_string()),
+        }))
+        .await
+    }
+
+    #[tokio::test]
+    async fn preview_renders_offline_points_as_png() -> Result<(), String> {
+        let db = demo_db("ok", true)?;
+        let resp = preview(&db, 320).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            resp.headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("image/png")
+        );
+        let _ = std::fs::remove_file(&db);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn preview_rejects_an_empty_project() -> Result<(), String> {
+        let db = demo_db("empty", false)?;
+        assert_eq!(
+            preview(&db, 320).await.status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        let _ = std::fs::remove_file(&db);
+        Ok(())
     }
 }

@@ -10,22 +10,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// Public Overpass instances the wizard can test. The first one is the upstream default;
-/// it is often overloaded or unreachable, which is why the others are offered.
-pub const OVERPASS_MIRRORS: [(&str, &str); 3] = [
-    (
-        "overpass-api.de (default)",
-        "https://overpass-api.de/api/interpreter",
-    ),
-    (
-        "openstreetmap.fr",
-        "https://overpass.openstreetmap.fr/api/interpreter",
-    ),
-    (
-        "kumi.systems",
-        "https://overpass.kumi.systems/api/interpreter",
-    ),
-];
+/// Public Overpass instances the wizard can test (the list the queries fall back through).
+pub use crate::overpass::MIRRORS as OVERPASS_MIRRORS;
 
 /// Where an empty project opens (a project with data opens fitted to its data).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -213,7 +199,7 @@ impl GisSetup {
 fn client(timeout_s: u64) -> Result<reqwest::blocking::Client, GisError> {
     reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(timeout_s))
-        .user_agent("giscraft/0.2 (first-run check; OSM attribution)")
+        .user_agent(crate::overpass::USER_AGENT)
         .build()
         .map_err(|e| GisError::Offline(format!("http client: {e}")))
 }
@@ -256,22 +242,31 @@ pub fn probe_photon(base: &str) -> Result<String, GisError> {
 
 /// Send a trivial query to an Overpass interpreter; needs a JSON `elements` array back.
 pub fn probe_overpass(url: &str) -> Result<String, GisError> {
+    use crate::overpass::{error_chain, explain_non_json};
     let url = check_url("Overpass URL", url)?;
     let t = Instant::now();
     let resp = client(25)?
         .post(&url)
-        .body("[out:json][timeout:10];node(1);out ids;")
+        .form(&[("data", "[out:json][timeout:10];node(1);out ids;")])
         .send()
-        .map_err(|e| GisError::Offline(format!("overpass unreachable: {e}")))?;
-    if !resp.status().is_success() {
+        .map_err(|e| GisError::Offline(format!("overpass unreachable: {}", error_chain(&e))))?;
+    let status = resp.status();
+    let text = resp
+        .text()
+        .map_err(|e| GisError::Offline(format!("overpass answer cut off: {}", error_chain(&e))))?;
+    if !status.is_success() {
+        let why = if text.contains("at capacity") {
+            " (at capacity)"
+        } else {
+            ""
+        };
         return Err(GisError::Offline(format!(
-            "overpass status {}",
-            resp.status().as_u16()
+            "overpass status {}{why}",
+            status.as_u16()
         )));
     }
-    let body: serde_json::Value = resp
-        .json()
-        .map_err(|e| GisError::Protocol(format!("overpass json: {e}")))?;
+    let body: serde_json::Value =
+        serde_json::from_str(&text).map_err(|_| GisError::Protocol(explain_non_json(&text)))?;
     if body.get("elements").and_then(|e| e.as_array()).is_none() {
         return Err(GisError::Protocol(
             "overpass answered without an elements array".to_string(),
@@ -282,7 +277,6 @@ pub fn probe_overpass(url: &str) -> Result<String, GisError> {
         t.elapsed().as_millis()
     ))
 }
-
 /// Fetch the world tile (z0) straight from the server, bypassing the disk cache, and
 /// check that it decodes as an image.
 pub fn probe_tiles(template: &str) -> Result<String, GisError> {

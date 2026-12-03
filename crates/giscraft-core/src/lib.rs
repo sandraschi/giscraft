@@ -24,6 +24,7 @@ pub mod overpass;
 pub mod places;
 pub mod processing;
 pub mod project;
+pub mod render;
 pub mod setup;
 pub mod skills;
 pub mod tiles;
@@ -256,7 +257,7 @@ pub async fn dispatch(cmd: Command) -> Value {
                 Err(e) => return json!({"error": e.to_string(), "op": "overpass.query"}),
             };
             if !live {
-                return json!({"key": key, "value": value, "ql": ql, "live": false, "note": "dry-run: re-run with live=true to execute against overpass-api.de"});
+                return json!({"key": key, "value": value, "ql": ql, "live": false, "note": "dry-run: re-run with live=true to execute against the Overpass mirrors (openstreetmap.fr first, GISCRAFT_OVERPASS_URL pins one)"});
             }
             match overpass::execute_ql(&ql).await {
                 Ok(hits) => {
@@ -394,7 +395,7 @@ pub async fn dispatch(cmd: Command) -> Value {
                     "bbox": plan.bbox,
                     "layers": plan.layers,
                     "live": false,
-                    "note": "dry-run: re-run with live=true to execute against overpass-api.de"
+                    "note": "dry-run: re-run with live=true to execute against the Overpass mirrors (openstreetmap.fr first, GISCRAFT_OVERPASS_URL pins one)"
                 });
             }
             let mut executed: Vec<Value> = Vec::new();
@@ -713,7 +714,7 @@ pub async fn dispatch(cmd: Command) -> Value {
             width: _,
             height: _,
         } => {
-            json!({"error": "unsupported: export.png render path lands Phase 1 (vello_cpu)", "op": "export.png"})
+            json!({"error": "unsupported: export.png needs the project database; use giscraft-mcp export.png (CLI export-png), which renders with giscraft_core::render", "op": "export.png"})
         }
     }
 }

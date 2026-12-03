@@ -1,0 +1,480 @@
+//! Tools that close the gap between the desktop app and the CLI/MCP: map export,
+//! Find places, layer visibility and the first-run setup (show, check, set).
+//! Every tool returns a JSON value; failures carry `error` and `op`, which the
+//! MCP layer turns into `isError` and the CLI into exit code 1.
+use crate::{ingest_hits, run};
+use giscraft_core::{geo, places, render, setup, tiles, Command};
+use giscraft_store as store;
+use serde_json::{json, Value};
+
+fn fail(op: &str, e: impl std::fmt::Display) -> Value {
+    json!({"error": e.to_string(), "op": op})
+}
+
+// ---------------------------------------------------------------- export.png
+
+/// Render the visible layers of the project to a PNG file. `path` None writes a
+/// timestamped file to the temp folder. `only` frames and draws one layer.
+pub fn export_png(
+    db: Option<&str>,
+    path: Option<&str>,
+    width: u32,
+    height: u32,
+    with_tiles: bool,
+    only: Option<&str>,
+) -> Value {
+    let op = "export.png";
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    let layers = match store::list_layers(&conn) {
+        Ok(l) => l,
+        Err(e) => return fail(op, e),
+    };
+    if let Some(o) = only {
+        if !layers.iter().any(|l| l.id == o) {
+            return fail(op, format!("invalid input: no layer with id '{o}'"));
+        }
+    }
+    let feats = match store::list_features(&conn, None) {
+        Ok(f) => f,
+        Err(e) => return fail(op, e),
+    };
+    let styles: Vec<render::LayerStyle> = layers
+        .iter()
+        .map(|l| render::LayerStyle {
+            id: l.id.clone(),
+            visible: l.visible,
+            color: tiles::parse_layer_color(&l.color).ok().flatten(),
+        })
+        .collect();
+    // Basemap: the first visible raster layer with a usable template, else the default.
+    let template = layers
+        .iter()
+        .filter(|l| l.visible && l.geom_type == "raster")
+        .filter_map(|l| l.source.strip_prefix("xyz:"))
+        .find(|t| tiles::is_usable_template(t))
+        .map(str::to_string)
+        .unwrap_or_else(tiles::tile_url_template);
+    let draw: Vec<render::Feature<'_>> = feats
+        .iter()
+        .map(|f| render::Feature {
+            layer_id: &f.layer_id,
+            lng: f.lng,
+            lat: f.lat,
+            geom_json: f.geom_json.as_deref(),
+        })
+        .collect();
+    let rendered = render::render(
+        &draw,
+        &styles,
+        width,
+        height,
+        None,
+        only,
+        with_tiles.then_some(template.as_str()),
+    );
+    let (img, view, stats) = match rendered {
+        Ok(r) => r,
+        Err(e) => return fail(op, e),
+    };
+    let png = match img.to_png() {
+        Ok(p) => p,
+        Err(e) => return fail(op, e),
+    };
+    let out = match path.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => std::path::PathBuf::from(p),
+        None => {
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            std::env::temp_dir().join(format!("giscraft-export-{secs}.png"))
+        }
+    };
+    if out
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_lowercase)
+        != Some("png".to_string())
+    {
+        return fail(op, "invalid input: path must end in .png");
+    }
+    if let Err(e) = std::fs::write(&out, &png) {
+        return fail(op, format!("writing {}: {e}", out.display()));
+    }
+    let mut res = json!({
+        "path": std::path::absolute(&out).unwrap_or(out).display().to_string(),
+        "bytes": png.len(),
+        "width": width,
+        "height": height,
+        "view": {"lng": view.lng, "lat": view.lat, "zoom": view.zoom},
+        "features_drawn": stats.features_drawn,
+        "tiles_drawn": stats.tiles_drawn,
+        "tiles_failed": stats.tiles_failed,
+    });
+    if with_tiles && stats.tiles_failed > 0 {
+        res["note"] = json!(format!(
+            "{} basemap tiles could not be loaded and are dark in the image",
+            stats.tiles_failed
+        ));
+    }
+    res
+}
+
+// ---------------------------------------------------------------- places
+
+/// The plain-language categories Find places offers.
+pub fn places_categories() -> Value {
+    let cats: Vec<Value> = places::PLACE_CATEGORIES
+        .iter()
+        .map(|c| json!({"label": c.label, "group": c.group, "tag": format!("{}={}", c.key, c.value)}))
+        .collect();
+    json!({"count": cats.len(), "categories": cats})
+}
+
+/// Where to search: an explicit box, or a radius around a point.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Area {
+    Bbox {
+        south: f64,
+        west: f64,
+        north: f64,
+        east: f64,
+    },
+    Near {
+        lat: f64,
+        lng: f64,
+        radius_m: f64,
+    },
+}
+
+pub const MAX_RADIUS_M: f64 = 5000.0;
+
+/// The bounding box for an area (radius boxes are approximate, fine for search).
+pub fn area_bbox(area: Area) -> Result<geo::Bbox, String> {
+    match area {
+        Area::Bbox {
+            south,
+            west,
+            north,
+            east,
+        } => geo::Bbox::new(west, south, east, north).map_err(|e| e.to_string()),
+        Area::Near { lat, lng, radius_m } => {
+            if !(50.0..=MAX_RADIUS_M).contains(&radius_m) {
+                return Err(format!(
+                    "invalid input: radius_m must be 50..{MAX_RADIUS_M}"
+                ));
+            }
+            geo::LonLat::new(lng, lat).map_err(|e| e.to_string())?;
+            let dlat = radius_m / 111_320.0;
+            let dlng = radius_m / (111_320.0 * lat.to_radians().cos().max(0.01));
+            geo::Bbox::new(lng - dlng, lat - dlat, lng + dlng, lat + dlat)
+                .map_err(|e| e.to_string())
+        }
+    }
+}
+
+/// Search one category in an area. With `ingest`, the results become (or
+/// replace) the layer `places-<value>` named by the category label, as in the app.
+pub fn places_find(db: Option<&str>, category: &str, area: Area, ingest: bool) -> Value {
+    let op = "places.find";
+    let Some(c) = places::category(category) else {
+        return fail(
+            op,
+            format!("invalid input: unknown category '{category}'; see places.categories"),
+        );
+    };
+    let bbox = match area_bbox(area) {
+        Ok(b) => b,
+        Err(e) => return fail(op, e),
+    };
+    let out = run(Command::OverpassQuery {
+        key: c.key.to_string(),
+        value: c.value.to_string(),
+        south: Some(bbox.min_lat),
+        west: Some(bbox.min_lng),
+        north: Some(bbox.max_lat),
+        east: Some(bbox.max_lng),
+        live: true,
+    });
+    if let Some(e) = out.get("error") {
+        return json!({"error": e, "op": op});
+    }
+    let hits = out.get("hits").cloned().unwrap_or(Value::Null);
+    let from = match area {
+        Area::Near { lat, lng, .. } => (lng, lat),
+        Area::Bbox { .. } => (
+            (bbox.min_lng + bbox.max_lng) / 2.0,
+            (bbox.min_lat + bbox.max_lat) / 2.0,
+        ),
+    };
+    let mut rows: Vec<(f64, Value)> = hits
+        .as_array()
+        .map(|a| a.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|h| {
+            let lng = h.get("lng")?.as_f64()?;
+            let lat = h.get("lat")?.as_f64()?;
+            let d = places::distance_m(from, lng, lat)?;
+            let name = h.get("name").and_then(Value::as_str).unwrap_or("");
+            Some((
+                d,
+                json!({"name": name, "distance_m": d.round(), "distance": places::human_distance(d), "lat": lat, "lng": lng}),
+            ))
+        })
+        .collect();
+    if let Area::Near { radius_m, .. } = area {
+        rows.retain(|(d, _)| *d <= radius_m);
+    }
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let count = rows.len();
+    let mut res = json!({
+        "category": c.label,
+        "tag": format!("{}={}", c.key, c.value),
+        "count": count,
+        "capped": hits.as_array().is_some_and(|a| a.len() >= places::MAX_RESULTS),
+        "distances_from": {"lng": from.0, "lat": from.1},
+        "nearest": rows.into_iter().take(20).map(|(_, v)| v).collect::<Vec<_>>(),
+    });
+    if ingest {
+        let layer = places::layer_id(&c);
+        res["ingest"] = ingest_hits(db, &layer, c.label, "places", "point", &hits, op);
+    }
+    res
+}
+
+// ---------------------------------------------------------------- visibility
+
+/// Show or hide one layer, or every layer with id "all".
+pub fn layer_visible(db: Option<&str>, id: &str, visible: bool) -> Value {
+    let op = "layer.visible";
+    let id = id.trim();
+    if id.is_empty() {
+        return fail(op, "invalid input: id must not be empty (or 'all')");
+    }
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    let ids: Vec<String> = if id == "all" {
+        match store::list_layers(&conn) {
+            Ok(l) => l.into_iter().map(|l| l.id).collect(),
+            Err(e) => return fail(op, e),
+        }
+    } else {
+        vec![id.to_string()]
+    };
+    let mut changed = Vec::new();
+    for lid in &ids {
+        match store::set_visible(&conn, lid, visible) {
+            Ok(true) => changed.push(lid.clone()),
+            Ok(false) => return fail(op, format!("invalid input: no layer with id '{lid}'")),
+            Err(e) => return fail(op, e),
+        }
+    }
+    json!({"visible": visible, "layers": changed})
+}
+
+// ---------------------------------------------------------------- setup
+
+/// The saved first-run setup and where it lives.
+pub fn setup_show() -> Value {
+    let path = setup::setup_path();
+    match setup::GisSetup::load(&path) {
+        Ok(Some(s)) => json!({"path": path.display().to_string(), "completed": true, "setup": s}),
+        Ok(None) => {
+            json!({"path": path.display().to_string(), "completed": false, "note": "no setup saved yet; the desktop app opens its wizard on next launch"})
+        }
+        Err(e) => fail("setup.show", e),
+    }
+}
+
+/// Real requests to the Photon geocoder, the tile server and each Overpass
+/// candidate (or the pinned URL). Nothing is reported as working unless it answered.
+pub fn setup_check() -> Value {
+    let res = |r: Result<String, giscraft_core::error::GisError>| match r {
+        Ok(m) => json!({"ok": true, "detail": m}),
+        Err(e) => json!({"ok": false, "detail": e.to_string()}),
+    };
+    let photon = giscraft_core::geocode::photon_base();
+    let template = tiles::tile_url_template();
+    let overpass: Vec<Value> = giscraft_core::overpass::candidate_urls()
+        .into_iter()
+        .map(|u| {
+            let r = res(setup::probe_overpass(&u));
+            json!({"url": u, "result": r})
+        })
+        .collect();
+    let any_overpass = overpass
+        .iter()
+        .any(|o| o.pointer("/result/ok").and_then(Value::as_bool) == Some(true));
+    json!({
+        "photon": {"url": photon, "result": res(setup::probe_photon(&photon))},
+        "tiles": {"template": template, "result": res(setup::probe_tiles(&template))},
+        "overpass": overpass,
+        "overpass_usable": any_overpass,
+    })
+}
+
+/// Changes to the saved setup. `Some("")` clears a value; None keeps it.
+#[derive(Debug, Default, Clone)]
+pub struct SetupChange {
+    pub project_db: Option<String>,
+    pub overpass_url: Option<String>,
+    pub photon_url: Option<String>,
+    /// City from the offline table or "lat, lng"; "" clears the home view.
+    pub home: Option<String>,
+    pub home_zoom: Option<f32>,
+}
+
+pub fn setup_set(change: &SetupChange) -> Value {
+    let op = "setup.set";
+    let path = setup::setup_path();
+    let mut s = match setup::GisSetup::load(&path) {
+        Ok(s) => s.unwrap_or_default(),
+        Err(e) => return fail(op, e),
+    };
+    if let Some(v) = &change.project_db {
+        s.project_db = Some(v.clone());
+    }
+    if let Some(v) = &change.overpass_url {
+        s.overpass_url = Some(v.clone());
+    }
+    if let Some(v) = &change.photon_url {
+        s.photon_url = Some(v.clone());
+    }
+    if let Some(h) = &change.home {
+        let h = h.trim();
+        if h.is_empty() {
+            s.home = None;
+        } else {
+            let found = match geo::parse_latlng(h) {
+                Ok(p) => Some((h.to_string(), p.lat, p.lng)),
+                Err(_) => giscraft_core::geocode::city_lookup(h)
+                    .map(|(n, lat, lng)| (n.to_string(), lat, lng)),
+            };
+            let Some((name, lat, lng)) = found else {
+                return fail(
+                    op,
+                    format!("invalid input: '{h}' is not in the offline city table; give lat, lng"),
+                );
+            };
+            s.home = Some(setup::HomeView {
+                name,
+                lat,
+                lng,
+                zoom: change.home_zoom.unwrap_or(11.0),
+            });
+        }
+    } else if let (Some(z), Some(home)) = (change.home_zoom, s.home.as_mut()) {
+        home.zoom = z;
+    }
+    match s.save(&path) {
+        Ok(()) => {
+            json!({"path": path.display().to_string(), "setup": s, "note": "the desktop app applies endpoint changes at its next launch (or right away via its wizard)"})
+        }
+        Err(e) => fail(op, e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_db(tag: &str) -> String {
+        let p = std::env::temp_dir().join(format!("gis-extras-{tag}-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        p.to_string_lossy().to_string()
+    }
+
+    fn seed(db: &str) -> Result<(), String> {
+        let conn = store::open_at(Some(db)).map_err(|e| e.to_string())?;
+        let layer = store::StoredLayer::new("sq".into(), "Square".into(), None, None, None);
+        store::add_layer(&conn, &layer).map_err(|e| e.to_string())?;
+        store::replace_features(
+            &conn,
+            "sq",
+            &[store::StoredFeature {
+                layer_id: "sq".into(),
+                name: "S".into(),
+                kind: "way".into(),
+                lng: 16.35,
+                lat: 48.225,
+                geom_json: Some(r#"{"type":"Polygon","coordinates":[[[16.3,48.2],[16.4,48.2],[16.4,48.25],[16.3,48.25],[16.3,48.2]]]}"#.into()),
+            }],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    #[test]
+    fn export_writes_a_real_png_offline() -> Result<(), String> {
+        let db = temp_db("export");
+        seed(&db)?;
+        let out = std::env::temp_dir().join(format!("gis-export-{}.png", std::process::id()));
+        let r = export_png(Some(&db), out.to_str(), 320, 200, false, None);
+        assert!(r.get("error").is_none(), "{r}");
+        assert_eq!(r.get("features_drawn").and_then(Value::as_u64), Some(1));
+        let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;
+        assert_eq!(&bytes[1..4], b"PNG");
+        assert!(export_png(Some(&db), Some("x.jpg"), 320, 200, false, None)
+            .get("error")
+            .is_some());
+        assert!(
+            export_png(Some(&db), out.to_str(), 320, 200, false, Some("nope"))
+                .get("error")
+                .is_some()
+        );
+        let _ = std::fs::remove_file(&out);
+        let _ = std::fs::remove_file(&db);
+        Ok(())
+    }
+
+    #[test]
+    fn hiding_every_layer_leaves_nothing_to_export() -> Result<(), String> {
+        let db = temp_db("visible");
+        seed(&db)?;
+        let r = layer_visible(Some(&db), "all", false);
+        assert_eq!(
+            r.get("layers").and_then(Value::as_array).map(Vec::len),
+            Some(1),
+            "{r}"
+        );
+        let e = export_png(Some(&db), None, 100, 100, false, None);
+        assert!(e.get("error").is_some(), "{e}");
+        assert!(layer_visible(Some(&db), "ghost", true)
+            .get("error")
+            .is_some());
+        let _ = std::fs::remove_file(&db);
+        Ok(())
+    }
+
+    #[test]
+    fn places_input_is_checked_before_any_network() {
+        let near = Area::Near {
+            lat: 48.22,
+            lng: 16.35,
+            radius_m: 800.0,
+        };
+        assert!(places_find(None, "Unicorns", near, false)
+            .get("error")
+            .is_some());
+        let wide = Area::Near {
+            lat: 48.22,
+            lng: 16.35,
+            radius_m: 50_000.0,
+        };
+        assert!(places_find(None, "Pharmacies", wide, false)
+            .get("error")
+            .is_some());
+        assert!(area_bbox(near)
+            .is_ok_and(|b| b.max_lat - b.min_lat > 0.01 && b.max_lat - b.min_lat < 0.02));
+        assert_eq!(
+            places_categories().get("count").and_then(Value::as_u64),
+            Some(places::PLACE_CATEGORIES.len() as u64)
+        );
+    }
+}

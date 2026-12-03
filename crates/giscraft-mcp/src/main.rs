@@ -7,6 +7,8 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
+mod extras;
+
 use clap::{Parser, Subcommand};
 use giscraft_core::control;
 use giscraft_core::{dispatch, Command};
@@ -311,6 +313,95 @@ enum Commands {
         id: i64,
         #[arg(long)]
         db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Render the visible layers to a PNG file
+    ExportPng {
+        /// Output .png (default: temp folder)
+        #[arg(long)]
+        path: Option<String>,
+        #[arg(long, default_value_t = 1280)]
+        width: u32,
+        #[arg(long, default_value_t = 860)]
+        height: u32,
+        /// Leave out the basemap (offline)
+        #[arg(long)]
+        no_tiles: bool,
+        /// Frame and draw only this layer
+        #[arg(long)]
+        layer: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the plain-language place categories
+    PlacesCategories {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Find places of a category near a point or in a bbox (nearest first)
+    PlacesFind {
+        /// Category label, e.g. "Pharmacies" (see places-categories)
+        #[arg(long)]
+        category: String,
+        /// Centre as "lat, lng" (with --radius-m)
+        #[arg(long)]
+        near: Option<String>,
+        #[arg(long, default_value_t = 800.0)]
+        radius_m: f64,
+        #[arg(long, allow_hyphen_values = true)]
+        south: Option<f64>,
+        #[arg(long, allow_hyphen_values = true)]
+        west: Option<f64>,
+        #[arg(long, allow_hyphen_values = true)]
+        north: Option<f64>,
+        #[arg(long, allow_hyphen_values = true)]
+        east: Option<f64>,
+        /// Only list, do not store a layer
+        #[arg(long)]
+        no_ingest: bool,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show or hide a layer (id, or "all")
+    LayerVisible {
+        #[arg(long)]
+        id: String,
+        /// Hide instead of show
+        #[arg(long)]
+        hide: bool,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show the saved first-run setup
+    SetupShow {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check Photon, the tile server and the Overpass mirrors for real
+    SetupCheck {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Change the saved setup ("" clears a value)
+    SetupSet {
+        #[arg(long)]
+        project_db: Option<String>,
+        #[arg(long)]
+        overpass_url: Option<String>,
+        #[arg(long)]
+        photon_url: Option<String>,
+        /// City from the offline table or "lat, lng"
+        #[arg(long)]
+        home: Option<String>,
+        #[arg(long)]
+        home_zoom: Option<f32>,
         #[arg(long)]
         json: bool,
     },
@@ -789,7 +880,13 @@ fn tools_list() -> Value {
             {"name": "map.forge", "description": "Forge a map from a MapSpec JSON file: path required; live=false dry-runs QL per layer else executes; ingest=true writes live hits to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "live": {"type": "boolean"}, "ingest": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "wkt.show", "description": "Show WKT geometry as a layer: wkt required (POINT/LINESTRING/POLYGON + MULTI, 2D only); layer_id, db optional; persists to db", "inputSchema": {"type": "object", "properties": {"wkt": {"type": "string"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["wkt"]}},
             {"name": "doppler.locate", "description": "Doppler geolocation: rank grid candidates by matching curves to ADS-B tracks; path to capture JSON required; bbox, step_deg, top_n, terrain_m, output_layer, db optional; persists top candidates to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "step_deg": {"type": "number"}, "top_n": {"type": "integer"}, "terrain_m": {"type": "number"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
-            {"name": "export.png", "description": "Export map PNG (Phase 1 render path)", "inputSchema": {"type": "object", "properties": {"width": {"type": "integer"}, "height": {"type": "integer"}}}},
+            {"name": "export.png", "description": "Render the visible layers (polygons, lines, points over the basemap) to a PNG file; returns path, view and what was drawn", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "output .png; default: temp folder"}, "width": {"type": "integer", "minimum": 64, "maximum": 4096}, "height": {"type": "integer", "minimum": 64, "maximum": 4096}, "tiles": {"type": "boolean", "description": "draw the basemap (default true)"}, "layer": {"type": "string", "description": "frame and draw only this layer"}, "db": {"type": "string"}}}},
+            {"name": "places.categories", "description": "Plain-language place categories for places.find (Pharmacies, Supermarkets, Playgrounds...) with their OSM tags", "inputSchema": {"type": "object", "properties": {}}},
+            {"name": "places.find", "description": "Find places of one category near a point (lat, lng, radius_m) or in a bbox (south, west, north, east); nearest first; ingest=true (default) stores them as a plainly named layer", "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "lat": {"type": "number"}, "lng": {"type": "number"}, "radius_m": {"type": "number", "minimum": 50, "maximum": 5000}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "ingest": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["category"]}},
+            {"name": "layer.visible", "description": "Show or hide a layer (id, or \"all\")", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "visible"]}},
+            {"name": "setup.show", "description": "The saved first-run setup (project file, Overpass/Photon URLs, home view) and its path", "inputSchema": {"type": "object", "properties": {}}},
+            {"name": "setup.check", "description": "Real requests to Photon, the tile server and each Overpass mirror; reports which answer", "inputSchema": {"type": "object", "properties": {}}},
+            {"name": "setup.set", "description": "Change the saved setup; empty string clears a value. home is a city from the offline table or \"lat, lng\"", "inputSchema": {"type": "object", "properties": {"project_db": {"type": "string"}, "overpass_url": {"type": "string"}, "photon_url": {"type": "string"}, "home": {"type": "string"}, "home_zoom": {"type": "number", "minimum": 2, "maximum": 19}}}},
             {"name": "task.list", "description": "List the map-project board (columns ideas, todo, doing, review, done), optionally one column (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"column": {"type": "string"}, "db": {"type": "string"}}}},
             {"name": "task.add", "description": "Add a card to the map-project board; column defaults to todo; layer links it to a layer id that must exist", "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}, "column": {"type": "string", "enum": ["ideas", "todo", "doing", "review", "done"]}, "note": {"type": "string"}, "layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["title"]}},
             {"name": "task.move", "description": "Move a board card to another column (appended at the end)", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}, "column": {"type": "string", "enum": ["ideas", "todo", "doing", "review", "done"]}, "db": {"type": "string"}}, "required": ["id", "column"]}},
@@ -1244,15 +1341,77 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
             }
             out
         }
-        "export.png" => run(Command::ExportPng {
-            width: args
-                .get("width")
-                .and_then(|v| v.as_u64())
-                .and_then(|n| u32::try_from(n).ok()),
-            height: args
-                .get("height")
-                .and_then(|v| v.as_u64())
-                .and_then(|n| u32::try_from(n).ok()),
+        "export.png" => {
+            let dim = |k: &str, d: u32| {
+                args.get(k)
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok())
+                    .unwrap_or(d)
+            };
+            let (w, h) = (dim("width", 1280), dim("height", 860));
+            if !(64..=4096).contains(&w) || !(64..=4096).contains(&h) {
+                json!({"error": "invalid input: width and height must be 64..4096", "op": "export.png"})
+            } else {
+                extras::export_png(
+                    str_arg(args, "db").as_deref(),
+                    str_arg(args, "path").as_deref(),
+                    w,
+                    h,
+                    args.get("tiles").and_then(Value::as_bool).unwrap_or(true),
+                    str_arg(args, "layer").as_deref().filter(|l| !l.is_empty()),
+                )
+            }
+        }
+        "places.categories" => extras::places_categories(),
+        "places.find" => {
+            let f = |k: &str| args.get(k).and_then(Value::as_f64);
+            let area = match (f("lat"), f("lng"), f("south"), f("west"), f("north"), f("east")) {
+                (Some(lat), Some(lng), None, None, None, None) => Ok(extras::Area::Near {
+                    lat,
+                    lng,
+                    radius_m: f("radius_m").unwrap_or(800.0),
+                }),
+                (None, None, Some(south), Some(west), Some(north), Some(east)) => {
+                    Ok(extras::Area::Bbox {
+                        south,
+                        west,
+                        north,
+                        east,
+                    })
+                }
+                _ => Err("invalid input: give lat and lng (and radius_m), or south, west, north and east"),
+            };
+            match area {
+                Ok(a) => extras::places_find(
+                    str_arg(args, "db").as_deref(),
+                    str_arg(args, "category").unwrap_or_default().as_str(),
+                    a,
+                    args.get("ingest").and_then(Value::as_bool).unwrap_or(true),
+                ),
+                Err(e) => json!({"error": e, "op": "places.find"}),
+            }
+        }
+        "layer.visible" => match args.get("visible").and_then(Value::as_bool) {
+            Some(v) => extras::layer_visible(
+                str_arg(args, "db").as_deref(),
+                str_arg(args, "id").unwrap_or_default().as_str(),
+                v,
+            ),
+            None => {
+                json!({"error": "invalid input: visible must be true or false", "op": "layer.visible"})
+            }
+        },
+        "setup.show" => extras::setup_show(),
+        "setup.check" => extras::setup_check(),
+        "setup.set" => extras::setup_set(&extras::SetupChange {
+            project_db: str_arg(args, "project_db"),
+            overpass_url: str_arg(args, "overpass_url"),
+            photon_url: str_arg(args, "photon_url"),
+            home: str_arg(args, "home"),
+            home_zoom: args
+                .get("home_zoom")
+                .and_then(Value::as_f64)
+                .map(|z| z as f32),
         }),
         "giscraft_skill_read" => {
             let n = str_arg(args, "name").unwrap_or_default();
@@ -1420,7 +1579,25 @@ fn negotiate_protocol(params: Option<&Value>) -> &'static str {
         .find(|v| Some(*v) == asked)
         .unwrap_or(PROTOCOL_VERSION)
 }
+/// Windows gives the main thread 1 MB of stack. In debug builds the CLI dispatch below
+/// (one large match full of `json!` temporaries) needs more than that and overflowed,
+/// so the real entry point runs on a thread with an explicit 16 MB stack.
 fn main() {
+    let worker = std::thread::Builder::new()
+        .name("giscraft-mcp".to_string())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(real_main);
+    match worker.map(|h| h.join()) {
+        Ok(Ok(())) => {}
+        Ok(Err(_)) => std::process::exit(101),
+        Err(e) => {
+            eprintln!("giscraft-mcp: could not start: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn real_main() {
     let cli = Cli::parse();
     match cli.command {
         Commands::Status { json } => show(run(Command::Status), json, "giscraft-mcp status"),
@@ -1953,6 +2130,92 @@ fn main() {
         Commands::TaskRemove { id, db, json } => {
             show(task_remove(db.as_deref(), id), json, "task.remove");
         }
+        Commands::ExportPng {
+            path,
+            width,
+            height,
+            no_tiles,
+            layer,
+            db,
+            json,
+        } => {
+            let out = if (64..=4096).contains(&width) && (64..=4096).contains(&height) {
+                extras::export_png(
+                    db.as_deref(),
+                    path.as_deref(),
+                    width,
+                    height,
+                    !no_tiles,
+                    layer.as_deref(),
+                )
+            } else {
+                json!({"error": "invalid input: width and height must be 64..4096", "op": "export.png"})
+            };
+            show(out, json, "export.png");
+        }
+        Commands::PlacesCategories { json } => {
+            show(extras::places_categories(), json, "places.categories");
+        }
+        Commands::PlacesFind {
+            category,
+            near,
+            radius_m,
+            south,
+            west,
+            north,
+            east,
+            no_ingest,
+            db,
+            json,
+        } => {
+            let area = match (near, south, west, north, east) {
+                (Some(n), None, None, None, None) => giscraft_core::geo::parse_latlng(&n)
+                    .map(|p| extras::Area::Near {
+                        lat: p.lat,
+                        lng: p.lng,
+                        radius_m,
+                    })
+                    .map_err(|e| e.to_string()),
+                (None, Some(south), Some(west), Some(north), Some(east)) => Ok(extras::Area::Bbox {
+                    south,
+                    west,
+                    north,
+                    east,
+                }),
+                _ => Err("invalid input: give --near \"lat, lng\" or all of --south --west --north --east".to_string()),
+            };
+            let out = match area {
+                Ok(a) => extras::places_find(db.as_deref(), &category, a, !no_ingest),
+                Err(e) => json!({"error": e, "op": "places.find"}),
+            };
+            show(out, json, "places.find");
+        }
+        Commands::LayerVisible { id, hide, db, json } => {
+            show(
+                extras::layer_visible(db.as_deref(), &id, !hide),
+                json,
+                "layer.visible",
+            );
+        }
+        Commands::SetupShow { json } => show(extras::setup_show(), json, "setup.show"),
+        Commands::SetupCheck { json } => show(extras::setup_check(), json, "setup.check"),
+        Commands::SetupSet {
+            project_db,
+            overpass_url,
+            photon_url,
+            home,
+            home_zoom,
+            json,
+        } => {
+            let change = extras::SetupChange {
+                project_db,
+                overpass_url,
+                photon_url,
+                home,
+                home_zoom,
+            };
+            show(extras::setup_set(&change), json, "setup.set");
+        }
         Commands::Mcp { connect } => run_mcp_stdio(connect),
     }
 }
@@ -1976,7 +2239,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 23);
+        assert_eq!(tools.len(), 29);
     }
 
     #[test]
