@@ -1,0 +1,29 @@
+# Local Overpass API for giscraft (Austria extract, hourly Geofabrik diffs).
+# Up:    docker compose -f deploy/overpass/compose.yaml up -d
+# Logs:  docker logs -f giscraft-overpass   (first import: tens of minutes)
+# Use:   GISCRAFT_OVERPASS_URL=http://127.0.0.1:11264/api/interpreter
+# Data lives in the named volume giscraft-overpass-db; delete it to re-import.
+services:
+  overpass:
+    image: wiktorn/overpass-api:latest
+    container_name: giscraft-overpass
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11264:80"
+    environment:
+      OVERPASS_MODE: init
+      OVERPASS_META: "no"
+      OVERPASS_PLANET_URL: https://download.geofabrik.de/europe/austria-latest.osm.pbf
+      OVERPASS_DIFF_URL: https://download.geofabrik.de/europe/austria-updates/
+      OVERPASS_PLANET_PREPROCESS: mv /db/planet.osm.bz2 /db/planet.osm.pbf && osmium cat -o /db/planet.osm.bz2 /db/planet.osm.pbf && rm /db/planet.osm.pbf
+      OVERPASS_COMPRESSION: gz
+      OVERPASS_UPDATE_SLEEP: "3600"
+      OVERPASS_RULES_LOAD: "10"
+      OVERPASS_USE_AREAS: "false"
+      OVERPASS_STOP_AFTER_INIT: "false"
+      OVERPASS_FASTCGI_PROCESSES: "8"
+      OVERPASS_MAX_TIMEOUT: 300s
+    volumes:
+      - giscraft-overpass-db:/db
+volumes:
+  giscraft-overpass-db:

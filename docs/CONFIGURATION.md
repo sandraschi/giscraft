@@ -8,6 +8,8 @@ All tuning is environment variables. No config files, no registry.
 | `GISCRAFT_TILES_URL` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | XYZ tile template (`{z}/{x}/{y}` substituted). Point at a mirror or local tileserver to go offline. |
 | `GISCRAFT_PHOTON_URL` | `https://photon.komoot.io/api/` | Photon geocoder base (Komoot public instance, keyless). |
 | `GISCRAFT_OVERPASS_URL` | unset: mirror chain overpass.openstreetmap.fr, overpass.private.coffee, overpass-api.de | Overpass interpreter. Unset tries the public mirrors in that order (one try each); set it to pin one server (3 tries). Public instances are keyless and rate-limited; run your own for heavy use. |
+| `GISCRAFT_OVERPASS_LOCAL` | `http://127.0.0.1:11264/api/interpreter` | Local Overpass (`deploy/overpass/compose.yaml`), asked before the mirrors when the query's bbox lies inside its coverage; refused at once when not running. `off` disables it. An empty local answer is checked against a mirror. |
+| `GISCRAFT_OVERPASS_LOCAL_BBOX` | `46.37,9.53,49.02,17.16` (Austria) | Coverage of the local instance as `south,west,north,east`. Set it when you load another extract. |
 
 ## Setting variables
 

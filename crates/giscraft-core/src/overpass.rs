@@ -195,13 +195,109 @@ pub fn overpass_url() -> String {
     pinned_url().unwrap_or_else(|| MIRRORS[0].1.to_string())
 }
 
-/// URLs a query may use, in order. A pinned URL is used alone (with retries):
-/// the user chose it, so no silent switch to a public mirror.
-pub fn candidate_urls() -> Vec<String> {
-    match pinned_url() {
-        Some(u) => vec![u],
-        None => MIRRORS.iter().map(|(_, u)| u.to_string()).collect(),
+/// URL of the local Overpass from `deploy/overpass/compose.yaml`.
+pub const LOCAL_DEFAULT_URL: &str = "http://127.0.0.1:11264/api/interpreter";
+
+/// What the default local instance holds: the Geofabrik Austria extract, as
+/// Austria's bounding box (south, west, north, east). Coarse: the box also
+/// covers bits of the neighbours, which the extract does not hold.
+pub const LOCAL_DEFAULT_COVERAGE: (f64, f64, f64, f64) = (46.37, 9.53, 49.02, 17.16);
+
+/// A local Overpass instance and the area its database covers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalOverpass {
+    pub url: String,
+    /// (south, west, north, east)
+    pub coverage: (f64, f64, f64, f64),
+}
+
+/// The local instance: `GISCRAFT_OVERPASS_LOCAL` (URL, or `off`), default
+/// [`LOCAL_DEFAULT_URL`]; coverage from `GISCRAFT_OVERPASS_LOCAL_BBOX`
+/// ("south,west,north,east"), default Austria. When nothing listens there the
+/// connection is refused at once and the query moves on to the mirrors.
+pub fn local_overpass() -> Option<LocalOverpass> {
+    let url = match std::env::var("GISCRAFT_OVERPASS_LOCAL") {
+        Ok(v) if v.trim().eq_ignore_ascii_case("off") => return None,
+        Ok(v) if !v.trim().is_empty() => v.trim().to_string(),
+        _ => LOCAL_DEFAULT_URL.to_string(),
+    };
+    let coverage = std::env::var("GISCRAFT_OVERPASS_LOCAL_BBOX")
+        .ok()
+        .and_then(|s| parse_bbox4(&s))
+        .unwrap_or(LOCAL_DEFAULT_COVERAGE);
+    Some(LocalOverpass { url, coverage })
+}
+
+/// "south,west,north,east" as four finite numbers with south <= north and
+/// west <= east.
+pub fn parse_bbox4(s: &str) -> Option<(f64, f64, f64, f64)> {
+    let v: Vec<f64> = s
+        .split(',')
+        .map(|p| p.trim().parse::<f64>())
+        .collect::<Result<_, _>>()
+        .ok()?;
+    if v.len() != 4 || v.iter().any(|x| !x.is_finite()) || v[0] > v[2] || v[1] > v[3] {
+        return None;
     }
+    Some((v[0], v[1], v[2], v[3]))
+}
+
+/// Every bbox filter in a QL string: `(s,w,n,e)` and `[bbox:s,w,n,e]`.
+pub fn ql_bboxes(ql: &str) -> Vec<(f64, f64, f64, f64)> {
+    let mut out = Vec::new();
+    for (open, close) in [('(', ')'), ('[', ']')] {
+        let mut rest = ql;
+        while let Some(i) = rest.find(open) {
+            rest = &rest[i + 1..];
+            if let Some(j) = rest.find(close) {
+                let inner = rest[..j].strip_prefix("bbox:").unwrap_or(&rest[..j]);
+                if let Some(b) = parse_bbox4(inner) {
+                    out.push(b);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// True when the query names at least one bbox and every one lies inside
+/// `coverage`. A query without a bbox could be about anywhere: not covered.
+pub fn covered(ql: &str, coverage: (f64, f64, f64, f64)) -> bool {
+    let (cs, cw, cn, ce) = coverage;
+    let boxes = ql_bboxes(ql);
+    !boxes.is_empty()
+        && boxes
+            .iter()
+            .all(|&(s, w, n, e)| s >= cs && w >= cw && n <= cn && e <= ce)
+}
+
+/// Every server giscraft may ask, in order (for probes): a pinned URL alone,
+/// else the local instance, then the public mirrors.
+pub fn candidate_urls() -> Vec<String> {
+    if let Some(u) = pinned_url() {
+        return vec![u];
+    }
+    let mut v: Vec<String> = local_overpass().map(|l| l.url).into_iter().collect();
+    v.extend(MIRRORS.iter().map(|(_, u)| u.to_string()));
+    v
+}
+
+/// The servers for one query. A pinned URL is used alone (with retries): the
+/// user chose it, so no silent switch to a public mirror. Otherwise the local
+/// instance comes first when it covers every bbox in the query, then the
+/// mirrors.
+pub fn candidates_for(ql: &str) -> Vec<String> {
+    if let Some(u) = pinned_url() {
+        return vec![u];
+    }
+    let mut v = Vec::new();
+    if let Some(l) = local_overpass() {
+        if covered(ql, l.coverage) {
+            v.push(l.url);
+        }
+    }
+    v.extend(MIRRORS.iter().map(|(_, u)| u.to_string()));
+    v
 }
 
 /// An error with its causes ("error sending request" alone hides the reason).
@@ -292,7 +388,9 @@ async fn attempt(client: &reqwest::Client, url: &str, ql: &str) -> Attempt {
 }
 
 /// Execute a builder-produced QL against Overpass. Keyless; 60s timeout per
-/// attempt. Unpinned: each mirror once, moving on at the first busy/unreachable
+/// attempt. Unpinned: the local instance first when it covers the query's
+/// bbox (an empty local answer is checked against a mirror, since the extract
+/// can miss a border strip), then each mirror once, moving on at the first busy/unreachable
 /// answer (a server "at capacity" says so in 0.2 s, so this is fast). Pinned:
 /// that URL up to 3 times with backoff. The error lists what every server said.
 /// The classification helpers are unit-tested; live mirrors are checked by hand.
@@ -305,12 +403,21 @@ pub async fn execute_ql(ql: &str) -> Result<Vec<OverpassHit>, GisError> {
         .user_agent(USER_AGENT)
         .build()
         .map_err(|e| GisError::Offline(format!("http client: {e}")))?;
-    let urls = candidate_urls();
+    let urls = candidates_for(ql);
     let tries_each: u32 = if urls.len() == 1 { 3 } else { 1 };
+    let local = local_overpass().map(|l| l.url);
+    let mut local_empty = false;
     let mut notes = Vec::new();
-    for url in &urls {
+    for (i, url) in urls.iter().enumerate() {
         for n in 1..=tries_each {
             match attempt(&client, url, ql).await {
+                Attempt::Hits(h)
+                    if h.is_empty() && local.as_ref() == Some(url) && i + 1 < urls.len() =>
+                {
+                    local_empty = true;
+                    notes.push(format!("{url}: no hits, asking a mirror"));
+                    break;
+                }
                 Attempt::Hits(h) => return Ok(h),
                 Attempt::Fatal(e) => return Err(e),
                 Attempt::Busy(why) => {
@@ -321,6 +428,10 @@ pub async fn execute_ql(ql: &str) -> Result<Vec<OverpassHit>, GisError> {
                 }
             }
         }
+    }
+    if local_empty {
+        // The local database answered (empty) and no mirror could check it.
+        return Ok(Vec::new());
     }
     Err(GisError::Offline(format!(
         "no Overpass server answered ({})",
@@ -349,6 +460,47 @@ fn backoff_sleep(attempt: u32) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn local_instance_is_used_only_inside_its_coverage() {
+        let vienna = Bbox {
+            min_lng: 16.33,
+            min_lat: 48.20,
+            max_lng: 16.38,
+            max_lat: 48.23,
+        };
+        let tokyo = Bbox {
+            min_lng: 139.69,
+            min_lat: 35.65,
+            max_lng: 139.72,
+            max_lat: 35.68,
+        };
+        let qv = super::build_tag_query("amenity", "pharmacy", Some(vienna));
+        let qt = super::build_tag_query("amenity", "pharmacy", Some(tokyo));
+        assert!(qv.is_ok() && qt.is_ok(), "builder refused a valid query");
+        let (qv, qt) = (qv.unwrap_or_default(), qt.unwrap_or_default());
+        assert_eq!(super::ql_bboxes(&qv).len(), 3, "node, way, relation: {qv}");
+        assert!(super::covered(&qv, super::LOCAL_DEFAULT_COVERAGE));
+        assert!(!super::covered(&qt, super::LOCAL_DEFAULT_COVERAGE));
+        assert!(!super::covered(
+            "[out:json];node[amenity=cafe];out;",
+            super::LOCAL_DEFAULT_COVERAGE
+        ));
+        let global = "[out:json][bbox:48.1,16.2,48.3,16.5];node[shop];out;";
+        assert!(super::covered(global, super::LOCAL_DEFAULT_COVERAGE));
+        // One box outside spoils it: the local extract cannot answer that part.
+        let mixed = format!("{qv}\n{qt}");
+        assert!(!super::covered(&mixed, super::LOCAL_DEFAULT_COVERAGE));
+    }
+
+    #[test]
+    fn bbox4_parsing_rejects_junk() {
+        assert_eq!(super::parse_bbox4(" 1, 2,3 ,4"), Some((1.0, 2.0, 3.0, 4.0)));
+        assert_eq!(super::parse_bbox4("3,2,1,4"), None, "south above north");
+        assert_eq!(super::parse_bbox4("1,2,3"), None);
+        assert_eq!(super::parse_bbox4("1,2,3,x"), None);
+        assert_eq!(super::parse_bbox4("1,2,3,inf"), None);
+    }
+
     use super::*;
 
     #[test]
