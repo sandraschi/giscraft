@@ -21,6 +21,7 @@ pub mod import;
 pub mod llm;
 pub mod mapforge;
 pub mod overpass;
+pub mod places;
 pub mod processing;
 pub mod project;
 pub mod setup;

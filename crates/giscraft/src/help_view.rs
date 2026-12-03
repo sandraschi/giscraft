@@ -116,6 +116,7 @@ pub enum PaletteAction {
     OpenConfig,
     OpenLlmSettings,
     ToggleBoard,
+    FindPlaces,
     ToggleTheme,
     OpenSetup,
 }
@@ -229,6 +230,12 @@ pub const PALETTE_ENTRIES: &[PaletteEntry] = &[
         shortcut: "F6",
         category: "View",
         action: PaletteAction::ToggleAttributes,
+    },
+    PaletteEntry {
+        label: "Find places (cafes, pharmacies, playgrounds...)",
+        shortcut: "F3",
+        category: "View",
+        action: PaletteAction::FindPlaces,
     },
     PaletteEntry {
         label: "View: Project Board",
@@ -424,6 +431,7 @@ impl HelpState {
                     "F9",
                     "Toggle Project Board (kanban in the project file)",
                 );
+                shortcut_row(ui, "F3", "Find places in the visible map area");
                 shortcut_row(ui, "Delete", "Remove selected layer");
 
                 ui.add_space(8.0);

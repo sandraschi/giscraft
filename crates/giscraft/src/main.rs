@@ -12,6 +12,7 @@ mod attribute_table;
 mod board_ui;
 mod canvas_tiles;
 mod chat_dock;
+mod find_ui;
 mod help_view;
 mod onboard;
 mod settings_view;
@@ -187,6 +188,8 @@ struct GisCraftApp {
     setup: giscraft_core::setup::GisSetup,
     /// Endpoint variables the user set at launch; the saved setup never overrides them.
     user_env: Vec<String>,
+    /// Find places panel (plain-language categories in the visible map area).
+    find: find_ui::FindState,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -259,6 +262,7 @@ impl GisCraftApp {
             onboard: onboard::Onboarding::closed(),
             setup: giscraft_core::setup::GisSetup::default(),
             user_env: Vec::new(),
+            find: find_ui::FindState::default(),
         };
         // Seed an empty project the way QGIS opens with a default basemap.
         match store::open_default() {
@@ -629,6 +633,20 @@ impl GisCraftApp {
                 }
             }
         }
+        let busy_elsewhere = self.pending.is_some() && !self.find.busy();
+        let action = self
+            .find
+            .show(ctx, self.zoom, &self.features, busy_elsewhere);
+        match action {
+            Some(find_ui::FindAction::Search(c)) => self.search_places(&c),
+            Some(find_ui::FindAction::FlyTo(lng, lat, name)) => {
+                self.jump_view(lat, lng, 17.0, &name);
+            }
+            None => {}
+        }
+        if self.find.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        }
         match self.onboard.show(ctx, &mut self.skin) {
             onboard::Outcome::Finished(setup) => self.apply_setup(setup),
             onboard::Outcome::Skipped => self.push_log(
@@ -636,6 +654,27 @@ impl GisCraftApp {
             ),
             onboard::Outcome::None => {}
         }
+    }
+
+    /// Find places: one category in the visible map area, into a layer named in plain
+    /// words. A repeat search replaces that layer instead of piling up copies.
+    fn search_places(&mut self, c: &giscraft_core::places::PlaceCategory) {
+        if self.zoom < giscraft_core::places::MIN_SEARCH_ZOOM {
+            self.push_log("find places: zoom in to a town or district first".to_string());
+            return;
+        }
+        let Some(bbox) = self.view_bbox() else {
+            self.push_log("find places: the map has not been drawn yet".to_string());
+            return;
+        };
+        self.find.started(c, (self.center_lng, self.center_lat));
+        self.start_tag_download(
+            c.key.to_string(),
+            c.value.to_string(),
+            Some(bbox),
+            giscraft_core::places::layer_id(c),
+            c.label.to_string(),
+        );
     }
 
     /// Use a just-saved setup. Photon and Overpass are read per request, so they switch
@@ -1440,6 +1479,21 @@ impl GisCraftApp {
         }
         let bbox = if use_view { self.view_bbox() } else { None };
         let (key, value) = (key.trim().to_string(), value.trim().to_string());
+        let layer_id = slug(&format!("{key}-{value}"));
+        let layer_name = format!("{key}={value}");
+        self.start_tag_download(key, value, bbox, layer_id, layer_name);
+    }
+
+    /// Overpass tag download on a worker thread into layer `layer_id`. Shared by the
+    /// expert dialog (key=value) and Find places (plain-language categories).
+    fn start_tag_download(
+        &mut self,
+        key: String,
+        value: String,
+        bbox: Option<giscraft_core::geo::Bbox>,
+        layer_id: String,
+        layer_name: String,
+    ) {
         let (tx, rx) = std::sync::mpsc::channel();
         self.pending = Some(rx);
         self.push_log(format!("downloading {key}={value} ..."));
@@ -1451,7 +1505,7 @@ impl GisCraftApp {
                 let hits = rt
                     .block_on(giscraft_core::overpass::execute_ql(&ql))
                     .map_err(|e| e.to_string())?;
-                let slug = slug(&format!("{key}-{value}"));
+                let slug = layer_id;
                 let feats = hits
                     .into_iter()
                     .map(|h| store::StoredFeature {
@@ -1465,7 +1519,7 @@ impl GisCraftApp {
                     .collect();
                 Ok(IngestBatch {
                     layer_id: slug.clone(),
-                    layer_name: format!("{key}={value}"),
+                    layer_name,
                     features: feats,
                 })
             })();
@@ -1618,13 +1672,17 @@ impl GisCraftApp {
                         }
                         Err(e) => format!("db open failed: {e}"),
                     };
+                    self.find.finished(&batch.layer_id, n);
                     self.selected = Some(batch.layer_id.clone());
                     self.refresh();
                     self.fit_only = Some(batch.layer_id);
                     self.fit_requested = true;
                     self.push_log(outcome);
                 }
-                Err(e) => self.push_log(format!("download failed: {e}")),
+                Err(e) => {
+                    self.find.failed(&e);
+                    self.push_log(format!("download failed: {e}"));
+                }
             }
         }
     }
@@ -1807,6 +1865,10 @@ impl GisCraftApp {
                 egui::Window::new("Go to place").show(ui.ctx(), |ui| {
                     ui.label("Place name or lat, lng (e.g. Tokyo, or 35.68, 139.77):");
                     let resp = ui.text_edit_singleline(text);
+                    // Ctrl+G then type: the field takes focus when the dialog opens empty.
+                    if text.is_empty() && ui.memory(|m| m.focused().is_none()) {
+                        resp.request_focus();
+                    }
                     if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                         submit = true;
                     }
@@ -2456,6 +2518,9 @@ impl eframe::App for GisCraftApp {
         if ui.input(|input| input.key_pressed(egui::Key::F9)) {
             self.board.toggle();
         }
+        if ui.input(|input| input.key_pressed(egui::Key::F3)) {
+            self.find.toggle();
+        }
         if ui.input(|input| input.key_pressed(egui::Key::Delete)) {
             self.remove_selected();
         }
@@ -2574,6 +2639,10 @@ impl eframe::App for GisCraftApp {
                         self.status = "reset".to_string();
                     }
                     ui.separator();
+                    if ui.button("Find places (F3)").clicked() {
+                        self.find.toggle();
+                        ui.close();
+                    }
                     if ui.button("Project Board (F9)").clicked() {
                         self.board.toggle();
                         ui.close();
@@ -2671,6 +2740,13 @@ impl eframe::App for GisCraftApp {
                     .clicked()
                 {
                     self.chat_dock.open = !self.chat_dock.open;
+                }
+                if ui
+                    .selectable_label(self.find.open, "Find places (F3)")
+                    .on_hover_text("Cafes, pharmacies, playgrounds... in the visible map area")
+                    .clicked()
+                {
+                    self.find.toggle();
                 }
                 if skins::theme_toggle_button(ui, self.skin.skin.is_light()) {
                     self.skin.toggle_daylight();
@@ -2854,6 +2930,7 @@ impl eframe::App for GisCraftApp {
                 PaletteAction::OpenConfig => self.show_settings = true,
                 PaletteAction::OpenLlmSettings => self.show_llm_settings = true,
                 PaletteAction::ToggleBoard => self.board.toggle(),
+                PaletteAction::FindPlaces => self.find.toggle(),
                 PaletteAction::ToggleTheme => self.skin.toggle_daylight(),
                 PaletteAction::OpenSetup => self.onboard.reopen(&self.setup),
             }
@@ -3551,6 +3628,16 @@ fn fit_view(
         max_lng = max_lng.max(feat.lng);
         min_lat = min_lat.min(feat.lat);
         max_lat = max_lat.max(feat.lat);
+        // Lines and polygons fit their whole extent, not just the centroid
+        // (a ring road fitted to its centre point opened at z19 on empty streets).
+        if let Some(Geom::Line(pts) | Geom::Poly(pts)) = parse_geom(feat) {
+            for (lng, lat) in pts {
+                min_lng = min_lng.min(lng);
+                max_lng = max_lng.max(lng);
+                min_lat = min_lat.min(lat);
+                max_lat = max_lat.max(lat);
+            }
+        }
     }
     if !any {
         return None;
@@ -3927,6 +4014,9 @@ fn main() {
         Box::new(move |cc| {
             // The shared kanban draws in a "semibold" family that only exists after this.
             craft_biz_ui::theme::install_fonts(&cc.egui_ctx);
+            // Ctrl+minus/plus zoom the map (see the shortcut handler). egui's own keyboard
+            // zoom would scale the whole UI at the same time; UI zoom stays on Ctrl+wheel.
+            cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
             let mut app = GisCraftApp::open_with_seed(control_rx);
             app.skin.apply_to_ctx(&cc.egui_ctx);
             app.onboard = onboard::Onboarding::new(saved.as_ref());
@@ -4029,6 +4119,33 @@ mod tests {
     }
 
     #[test]
+    fn fit_view_covers_a_whole_line_not_its_centroid() {
+        let line = store::StoredFeature {
+            layer_id: "rx".to_string(),
+            name: "loop".to_string(),
+            kind: "way".to_string(),
+            lng: 139.7367,
+            lat: 35.6841,
+            geom_json: Some(
+                r#"{"type":"LineString","coordinates":[[139.7006,35.6896],[139.7387,35.6284],[139.7774,35.7138]]}"#
+                    .to_string(),
+            ),
+        };
+        let layers = vec![LayerRow {
+            id: "rx".to_string(),
+            name: "Rx".to_string(),
+            source: "wkt".to_string(),
+            geom_type: "line".to_string(),
+            visible: true,
+            color: String::new(),
+            features: 1,
+        }];
+        let fit = fit_view(&[line], &layers, 800.0, 600.0, None);
+        let zoom = fit.map(|(_, _, z)| z).unwrap_or(99.0);
+        assert!(zoom < 15.0, "a 9 km loop must not open at z{zoom}");
+    }
+
+    #[test]
     fn fit_view_empty_is_none() {
         assert!(fit_view(&[], &test_layers(), 800.0, 600.0, None).is_none());
     }
@@ -4074,15 +4191,27 @@ mod tests {
         // One square polygon, no tiles: the view center must carry the
         // blended fill color (35% layer color over near-black bg).
         let feat = geom_feature(
-            r#"{"type":"Polygon","coordinates":[[[16.3,48.2],[16.4,48.2],[16.4,48.25],[16.3,48.2]]]}"#,
+            r#"{"type":"Polygon","coordinates":[[[16.3,48.2],[16.4,48.2],[16.4,48.25],[16.3,48.25],[16.3,48.2]]]}"#,
+        );
+        // Sample a point well inside the square, away from the outline and from the
+        // centroid marker, projected with the same fit the preview uses.
+        let fit = fit_view(
+            std::slice::from_ref(&feat),
+            &test_layers(),
+            320.0,
+            200.0,
+            None,
         );
         let bmp = render_preview(&[feat], &test_layers(), 320, 200, false, "");
         assert!(bmp.is_ok());
-        if let Ok(bytes) = bmp {
+        assert!(fit.is_some());
+        if let (Ok(bytes), Some((clng, clat, zoom))) = (bmp, fit) {
             let w = 320_usize;
             let h = 200_usize;
             let stride = w * 3; // 960, already multiple of 4
-            let (cx, cy) = (160_usize, 100_usize);
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(320.0, 200.0));
+            let pt = project(16.32, 48.21, clng, clat, zoom, &rect);
+            let (cx, cy) = (pt.x.round() as usize, pt.y.round() as usize);
             let i = 54 + (h - 1 - cy) * stride + cx * 3;
             let c = layer_color("rx");
             let exp_b = (u32::from(c.b()) * 35 + 7 * 65) / 100;
@@ -4185,6 +4314,7 @@ mod tests {
             onboard: onboard::Onboarding::closed(),
             setup: giscraft_core::setup::GisSetup::default(),
             user_env: Vec::new(),
+            find: find_ui::FindState::default(),
         }
     }
 

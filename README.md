@@ -39,6 +39,7 @@ command bus. SQLite project file *is* the project (our `.qgz`). Zero ports
 for the native track; no accounts, no keys (Photon/Overpass/tiles are keyless).
 
 - Geocode places (Photon live, offline table of 15 cities), search the map
+- Find places (F3): pick "Pharmacies", "Playgrounds", "Public toilets" and 23 more in plain words; results for the visible area appear on the map and in a nearest-first list
 - Query OpenStreetMap via fenced Overpass builder (dry-run QL or live execute)
 - Ingest hits as layers (points, lines, polygons) into the project DB
 - Render vectors over cached XYZ tiles: per-layer colors, concave fills, labels
