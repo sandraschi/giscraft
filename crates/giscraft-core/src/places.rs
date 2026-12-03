@@ -65,12 +65,14 @@ pub const MAX_RESULTS: usize = 100;
 pub const MIN_SEARCH_ZOOM: f32 = 11.0;
 
 /// Look a category up by its label, case-insensitive.
+/// A category by its label ("Pharmacies") or, failing that, its OSM value
+/// ("pharmacy", "fast_food"), case-insensitive.
 pub fn category(label: &str) -> Option<PlaceCategory> {
     let l = label.trim().to_lowercase();
-    PLACE_CATEGORIES
-        .iter()
-        .copied()
+    let all = || PLACE_CATEGORIES.iter().copied();
+    all()
         .find(|c| c.label.to_lowercase() == l)
+        .or_else(|| all().find(|c| c.value.to_lowercase() == l))
 }
 
 /// Categories whose label or tag contains the filter text (empty filter: all).
@@ -133,6 +135,18 @@ mod tests {
     #[test]
     fn lookup_and_filter_use_plain_words() {
         assert_eq!(category("pharmacies").map(|c| c.value), Some("pharmacy"));
+        assert_eq!(
+            category(" PHARMACY ").map(|c| c.label),
+            Some("Pharmacies"),
+            "OSM value works too"
+        );
+        let values: std::collections::HashSet<_> =
+            PLACE_CATEGORIES.iter().map(|c| c.value).collect();
+        assert_eq!(
+            values.len(),
+            PLACE_CATEGORIES.len(),
+            "OSM values are unique, so a value names one category"
+        );
         assert!(category("nope").is_none());
         let f = filter("toilet");
         assert_eq!(f.len(), 1);
