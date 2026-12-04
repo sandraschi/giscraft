@@ -1,0 +1,279 @@
+//! Layer operations: visibility, removal, import/export, XYZ and scratch layers.
+#[allow(unused_imports)]
+use super::*;
+
+impl GisCraftApp {
+    /// Show/hide every layer at once.
+    pub(crate) fn set_all_visible(&mut self, visible: bool) {
+        let ids: Vec<String> = self.layers.iter().map(|l| l.id.clone()).collect();
+        let mut done = 0_usize;
+        for id in ids {
+            let ok = match store::open_default() {
+                Ok(conn) => store::set_visible(&conn, id.as_str(), visible).unwrap_or(false),
+                Err(_) => false,
+            };
+            if ok {
+                done += 1;
+            }
+        }
+        self.refresh();
+        self.push_log(format!(
+            "{} {done} layers",
+            if visible { "showed" } else { "hid" }
+        ));
+    }
+
+    /// Remove the selected layer (dock button, Layer menu, Delete key).
+    pub(crate) fn remove_selected(&mut self) {
+        if let Some(id) = self.selected.clone() {
+            match store::open_default().and_then(|c| store::remove_layer(&c, id.as_str())) {
+                Ok(true) => {
+                    self.push_log(format!("removed {id}"));
+                    self.selected = None;
+                    self.selected_feature = None;
+                    self.refresh();
+                }
+                Ok(false) => self.push_log(format!("not found: {id}")),
+                Err(e) => self.push_log(format!("remove failed: {e}")),
+            }
+        } else {
+            self.push_log("nothing selected".to_string());
+        }
+    }
+
+    /// Persist one batch of parsed/imported features under `layer_id`
+    /// (replace semantics). Shared by file import and background downloads.
+    pub(crate) fn persist_batch(
+        &mut self,
+        layer_id: &str,
+        layer_name: &str,
+        source: &str,
+        geom_type: &str,
+        feats: &[import::RawFeature],
+    ) {
+        let outcome = match store::open_default() {
+            Ok(conn) => {
+                let layer = store::StoredLayer {
+                    id: layer_id.to_string(),
+                    name: layer_name.to_string(),
+                    source: source.to_string(),
+                    geom_type: geom_type.to_string(),
+                    crs: "EPSG:4326".to_string(),
+                    visible: true,
+                    color: String::new(),
+                };
+                match store::add_layer(&conn, &layer) {
+                    Ok(()) => {
+                        let rows: Vec<store::StoredFeature> = feats
+                            .iter()
+                            .map(|f| store::StoredFeature {
+                                layer_id: layer_id.to_string(),
+                                name: f.name.clone(),
+                                kind: f.kind.clone(),
+                                lng: f.lng,
+                                lat: f.lat,
+                                geom_json: f.geom_json.clone(),
+                            })
+                            .collect();
+                        match store::replace_features(&conn, layer_id, &rows) {
+                            Ok(n) => format!("imported {n} into {layer_id}"),
+                            Err(e) => format!("features failed: {e}"),
+                        }
+                    }
+                    Err(e) => format!("layer failed: {e}"),
+                }
+            }
+            Err(e) => format!("db open failed: {e}"),
+        };
+        self.selected = Some(layer_id.to_string());
+        self.refresh();
+        self.fit_only = Some(layer_id.to_string());
+        self.fit_requested = true;
+        self.push_log(outcome);
+    }
+
+    /// Vector > Add Vector Layer (GeoJSON via file picker).
+    pub(crate) fn import_geojson_file(&mut self, path: &std::path::Path) {
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "import".to_string());
+        let layer_id = slug(&stem);
+        match std::fs::read_to_string(path) {
+            Ok(text) => match import::parse_geojson(&text) {
+                Ok(feats) => {
+                    let geom = feats
+                        .iter()
+                        .find_map(|f| f.geom_json.as_ref())
+                        .map(|g| {
+                            if g.contains("\"Polygon\"") {
+                                "polygon"
+                            } else {
+                                "line"
+                            }
+                        })
+                        .unwrap_or("point");
+                    self.persist_batch(&layer_id, &stem, "import", geom, &feats);
+                }
+                Err(e) => self.push_log(format!("parse failed: {e}")),
+            },
+            Err(e) => self.push_log(format!("read failed: {e}")),
+        }
+    }
+
+    /// Vector > Add Delimited Text Layer (CSV via file picker).
+    pub(crate) fn import_csv_file(&mut self, path: &std::path::Path) {
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "import".to_string());
+        let layer_id = slug(&stem);
+        match std::fs::read_to_string(path) {
+            Ok(text) => match import::parse_csv(&text, None, None) {
+                Ok(feats) => self.persist_batch(&layer_id, &stem, "import", "point", &feats),
+                Err(e) => self.push_log(format!("parse failed: {e}")),
+            },
+            Err(e) => self.push_log(format!("read failed: {e}")),
+        }
+    }
+
+    /// Vector > Export Layer as GeoJSON (selected layer).
+    pub(crate) fn export_geojson_file(&mut self, path: &std::path::Path) {
+        let Some(id) = self.selected.clone() else {
+            self.push_log("nothing selected".to_string());
+            return;
+        };
+        let outcome = match store::open_default() {
+            Ok(conn) => match store::list_features(&conn, Some(id.as_str())) {
+                Ok(feats) => {
+                    let pairs: Vec<(String, String, f64, f64, Option<String>)> = feats
+                        .iter()
+                        .map(|f| {
+                            (
+                                f.name.clone(),
+                                f.kind.clone(),
+                                f.lng,
+                                f.lat,
+                                f.geom_json.clone(),
+                            )
+                        })
+                        .collect();
+                    let refs: Vec<(&str, &str, f64, f64, Option<&str>)> = pairs
+                        .iter()
+                        .map(|(n, k, lng, lat, g)| {
+                            (n.as_str(), k.as_str(), *lng, *lat, g.as_deref())
+                        })
+                        .collect();
+                    match import::export_geojson(&refs) {
+                        Ok(text) => match std::fs::write(path, text) {
+                            Ok(()) => format!("exported {} features", pairs.len()),
+                            Err(e) => format!("write failed: {e}"),
+                        },
+                        Err(e) => format!("export failed: {e}"),
+                    }
+                }
+                Err(e) => format!("list failed: {e}"),
+            },
+            Err(e) => format!("db open failed: {e}"),
+        };
+        self.push_log(outcome);
+    }
+
+    /// Raster > Add XYZ Tile Layer (validated template).
+    pub(crate) fn add_xyz_layer(&mut self, name: &str, url: &str) {
+        if name.trim().is_empty() {
+            self.push_log("name must not be empty".to_string());
+            return;
+        }
+        if !tiles::is_usable_template(url) {
+            self.push_log("URL must be http(s) with {z}/{x}/{y}".to_string());
+            return;
+        }
+        let id = slug(name);
+        let outcome = match store::open_default() {
+            Ok(conn) => {
+                let layer = store::StoredLayer {
+                    id: id.clone(),
+                    name: name.trim().to_string(),
+                    source: format!("xyz:{url}"),
+                    geom_type: "raster".to_string(),
+                    crs: "EPSG:3857".to_string(),
+                    visible: true,
+                    color: String::new(),
+                };
+                match store::add_layer(&conn, &layer) {
+                    Ok(()) => format!("xyz layer {id} added"),
+                    Err(e) => format!("add failed: {e}"),
+                }
+            }
+            Err(e) => format!("db open failed: {e}"),
+        };
+        self.refresh();
+        self.push_log(outcome);
+    }
+
+    /// Database > New Scratch Layer (empty, QGIS equivalent).
+    pub(crate) fn add_scratch_layer(&mut self, name: &str, geom: &str) {
+        if name.trim().is_empty() {
+            self.push_log("name must not be empty".to_string());
+            return;
+        }
+        if !["point", "line", "polygon"].contains(&geom) {
+            self.push_log("geometry must be point/line/polygon".to_string());
+            return;
+        }
+        let id = slug(name);
+        let outcome = match store::open_default() {
+            Ok(conn) => {
+                let layer = store::StoredLayer::new(
+                    id.clone(),
+                    name.trim().to_string(),
+                    Some("scratch".to_string()),
+                    Some(geom.to_string()),
+                    None,
+                );
+                match store::add_layer(&conn, &layer) {
+                    Ok(()) => format!("scratch layer {id} ({geom}) ready"),
+                    Err(e) => format!("add failed: {e}"),
+                }
+            }
+            Err(e) => format!("db open failed: {e}"),
+        };
+        self.selected = Some(id);
+        self.refresh();
+        self.push_log(outcome);
+    }
+
+    /// Web > [preset]: swap the basemap to a known XYZ endpoint.
+    pub(crate) fn use_xyz_preset(&mut self, id: &str, url: &str) {
+        let outcome = match store::open_default() {
+            Ok(conn) => {
+                let layer = store::StoredLayer {
+                    id: id.to_string(),
+                    name: id.to_string(),
+                    source: format!("xyz:{url}"),
+                    geom_type: "raster".to_string(),
+                    crs: "EPSG:3857".to_string(),
+                    visible: true,
+                    color: String::new(),
+                };
+                match store::add_layer(&conn, &layer) {
+                    Ok(()) => {
+                        if let Ok(layers) = store::list_layers(&conn) {
+                            for l in layers {
+                                if l.geom_type == "raster" && l.id != id {
+                                    let _ = store::set_visible(&conn, l.id.as_str(), false);
+                                }
+                            }
+                        }
+                        format!("basemap {id}")
+                    }
+                    Err(e) => format!("add failed: {e}"),
+                }
+            }
+            Err(e) => format!("db open failed: {e}"),
+        };
+        self.refresh();
+        self.push_log(outcome);
+    }
+}

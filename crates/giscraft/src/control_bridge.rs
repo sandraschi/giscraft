@@ -1,0 +1,295 @@
+//! The live-app control channel (`--control`): polling and command execution.
+#[allow(unused_imports)]
+use super::*;
+
+impl GisCraftApp {
+    /// Poll the control channel (called every frame when `--control` runs).
+    /// Drains first, executes after, so no borrow of self overlaps the queue.
+    pub(crate) fn poll_control(&mut self) {
+        let mut pending = Vec::new();
+        if let Some(rx) = self.control_rx.as_ref() {
+            while let Ok(req) = rx.try_recv() {
+                let control::ControlRequest {
+                    method,
+                    params,
+                    respond,
+                    ..
+                } = req;
+                pending.push((method, params, respond));
+            }
+        }
+        for (method, params, respond) in pending {
+            let reply = self.execute_control(method.as_str(), &params);
+            let _ = respond.send(reply);
+        }
+    }
+
+    /// Execute one validated control request against live app state.
+    /// Pure dispatch: every arm returns data, never panics.
+    pub(crate) fn execute_control(
+        &mut self,
+        method: &str,
+        params: &serde_json::Value,
+    ) -> serde_json::Value {
+        let str_param = |key: &str| {
+            params
+                .get(key)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        };
+        let opt_str = |key: &str| {
+            params
+                .get(key)
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+        };
+        match method {
+            "project.status" => serde_json::json!({
+                "db": self.db_path,
+                "crs": "EPSG:3857",
+                "layers": self.layers.len(),
+                "center": [self.center_lng, self.center_lat],
+                "zoom": self.zoom,
+                "selected": self.selected,
+            }),
+            "layer.add" => {
+                let id = str_param("id");
+                let name = str_param("name");
+                if id.trim().is_empty() || name.trim().is_empty() {
+                    return serde_json::json!({"error": "invalid params: id and name required"});
+                }
+                let layer = store::StoredLayer::new(
+                    id,
+                    name,
+                    opt_str("source"),
+                    opt_str("geom_type"),
+                    opt_str("crs"),
+                );
+                match store::open_default().and_then(|c| store::add_layer(&c, &layer)) {
+                    Ok(()) => {
+                        self.refresh();
+                        serde_json::json!({"added": layer.id})
+                    }
+                    Err(e) => serde_json::json!({"error": e.to_string()}),
+                }
+            }
+            "layer.list" => match store::open_default() {
+                Ok(conn) => match store::list_layers(&conn) {
+                    Ok(layers) => {
+                        let counts = store::feature_counts(&conn).unwrap_or_default();
+                        let rows: Vec<serde_json::Value> = layers
+                            .into_iter()
+                            .map(|l| {
+                                let n = counts
+                                    .iter()
+                                    .find(|(id, _)| *id == l.id)
+                                    .map(|(_, n)| *n)
+                                    .unwrap_or(0);
+                                serde_json::json!({"id": l.id, "name": l.name, "visible": l.visible, "features": n})
+                            })
+                            .collect();
+                        serde_json::json!({"count": rows.len(), "layers": rows})
+                    }
+                    Err(e) => serde_json::json!({"error": e.to_string()}),
+                },
+                Err(e) => serde_json::json!({"error": e.to_string()}),
+            },
+            "layer.remove" => {
+                let id = str_param("id");
+                if id.trim().is_empty() {
+                    return serde_json::json!({"error": "invalid params: id required"});
+                }
+                match store::open_default().and_then(|c| store::remove_layer(&c, id.as_str())) {
+                    Ok(removed) => {
+                        if removed {
+                            self.selected = None;
+                            self.selected_feature = None;
+                            self.refresh();
+                        }
+                        serde_json::json!({"id": id, "removed": removed})
+                    }
+                    Err(e) => serde_json::json!({"error": e.to_string()}),
+                }
+            }
+            "layer.color" => {
+                let id = str_param("id");
+                let color = str_param("color");
+                if id.trim().is_empty() {
+                    return serde_json::json!({"error": "invalid params: id required"});
+                }
+                match tiles::parse_layer_color(&color) {
+                    Err(e) => serde_json::json!({"error": e.to_string()}),
+                    Ok(_) => match store::open_default()
+                        .and_then(|c| store::set_color(&c, id.as_str(), color.trim()))
+                    {
+                        Ok(updated) => {
+                            self.refresh();
+                            serde_json::json!({"id": id, "color": color.trim(), "updated": updated})
+                        }
+                        Err(e) => serde_json::json!({"error": e.to_string()}),
+                    },
+                }
+            }
+            "ui.inspect" => {
+                let canvas = self
+                    .last_rect
+                    .map(|r| serde_json::json!({"w": r.width(), "h": r.height()}));
+                serde_json::json!({
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "center": [self.center_lng, self.center_lat],
+                    "zoom": self.zoom,
+                    "selected": self.selected,
+                    "layers": self.layers.len(),
+                    "db": self.db_path,
+                    "canvas": canvas,
+                })
+            }
+            "map.fit" => {
+                let only = opt_str("layer_id");
+                self.fit_only = only.filter(|s| !s.trim().is_empty());
+                self.fit_requested = true;
+                serde_json::json!({"queued": true})
+            }
+            "map.render" => {
+                let w = params
+                    .get("width")
+                    .and_then(|v| v.as_u64())
+                    .and_then(|n| u32::try_from(n).ok())
+                    .unwrap_or(1280)
+                    .clamp(64, 2048);
+                let h = params
+                    .get("height")
+                    .and_then(|v| v.as_u64())
+                    .and_then(|n| u32::try_from(n).ok())
+                    .unwrap_or(860)
+                    .clamp(64, 2048);
+                let with_tiles = params
+                    .get("tiles")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                match store::open_default() {
+                    Ok(conn) => {
+                        let layers = store::list_layers(&conn).unwrap_or_default();
+                        let feats = store::list_features(&conn, None).unwrap_or_default();
+                        let rows: Vec<LayerRow> = layers
+                            .into_iter()
+                            .map(|l| {
+                                let n = store::feature_counts(&conn)
+                                    .unwrap_or_default()
+                                    .iter()
+                                    .find(|(id, _)| *id == l.id)
+                                    .map(|(_, n)| *n)
+                                    .unwrap_or(0);
+                                LayerRow {
+                                    id: l.id,
+                                    name: l.name,
+                                    source: l.source,
+                                    geom_type: l.geom_type,
+                                    visible: l.visible,
+                                    color: l.color,
+                                    features: n,
+                                }
+                            })
+                            .collect();
+                        let tmpl = resolve_tile_template(&rows);
+                        match render_preview(&feats, &rows, w, h, with_tiles, &tmpl) {
+                            Ok(bytes) => {
+                                let mut path = std::env::temp_dir();
+                                path.push(format!("giscraft-control-{}.bmp", std::process::id()));
+                                match std::fs::write(&path, &bytes) {
+                                    Ok(()) => serde_json::json!({"path": path.to_string_lossy()}),
+                                    Err(e) => serde_json::json!({"error": format!("write: {e}")}),
+                                }
+                            }
+                            Err(e) => serde_json::json!({"error": e}),
+                        }
+                    }
+                    Err(e) => serde_json::json!({"error": e.to_string()}),
+                }
+            }
+            "processing.buffer" => {
+                let layer_id = str_param("layer_id");
+                let distance_m = params
+                    .get("distance")
+                    .or_else(|| params.get("distance_m"))
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(200.0);
+                if layer_id.trim().is_empty() {
+                    return serde_json::json!({"error": "invalid params: layer_id required"});
+                }
+                if distance_m <= 0.0 || !distance_m.is_finite() || distance_m > 1_000_000.0 {
+                    return serde_json::json!({"error": "invalid params: distance must be 0..1000000 m"});
+                }
+                let segments = params
+                    .get("segments")
+                    .and_then(|v| v.as_u64())
+                    .and_then(|n| usize::try_from(n).ok())
+                    .unwrap_or(24);
+                let output_layer = opt_str("output_layer");
+                let conn = match store::open_default() {
+                    Ok(c) => c,
+                    Err(e) => return serde_json::json!({"error": e.to_string()}),
+                };
+                let feats = match store::list_features(&conn, Some(layer_id.as_str())) {
+                    Ok(f) => f,
+                    Err(e) => return serde_json::json!({"error": e.to_string()}),
+                };
+                if feats.is_empty() {
+                    return serde_json::json!({"error": format!("layer not found or empty: {layer_id}")});
+                }
+                let raw: Vec<giscraft_core::import::RawFeature> = feats
+                    .into_iter()
+                    .map(|f| giscraft_core::import::RawFeature {
+                        name: f.name,
+                        kind: f.kind,
+                        lng: f.lng,
+                        lat: f.lat,
+                        geom_json: f.geom_json,
+                    })
+                    .collect();
+                let buffered =
+                    match giscraft_core::processing::buffer_features(&raw, distance_m, segments) {
+                        Ok(b) => b,
+                        Err(e) => return serde_json::json!({"error": e.to_string()}),
+                    };
+                let out_id = output_layer.unwrap_or_else(|| format!("{layer_id}-buffer"));
+                let out_name = format!("{layer_id} buffer ({distance_m}m)");
+                let new_layer = store::StoredLayer::new(
+                    out_id.clone(),
+                    out_name,
+                    Some("processing:buffer".to_string()),
+                    Some("polygon".to_string()),
+                    None,
+                );
+                if let Err(e) = store::add_layer(&conn, &new_layer) {
+                    return serde_json::json!({"error": e.to_string()});
+                }
+                let stored_feats: Vec<store::StoredFeature> = buffered
+                    .into_iter()
+                    .map(|f| store::StoredFeature {
+                        layer_id: out_id.clone(),
+                        name: f.name,
+                        kind: f.kind,
+                        lng: f.lng,
+                        lat: f.lat,
+                        geom_json: f.geom_json,
+                    })
+                    .collect();
+                match store::replace_features(&conn, &out_id, &stored_feats) {
+                    Ok(n) => {
+                        self.refresh();
+                        serde_json::json!({
+                            "input_layer": layer_id,
+                            "output_layer": out_id,
+                            "distance_m": distance_m,
+                            "buffered": n,
+                        })
+                    }
+                    Err(e) => serde_json::json!({"error": e.to_string()}),
+                }
+            }
+            _ => serde_json::json!({"error": format!("unknown method: {method}")}),
+        }
+    }
+}

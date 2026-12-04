@@ -1,0 +1,717 @@
+//! Panels and windows drawn each frame: modals, status bar, docks, map canvas.
+#[allow(unused_imports)]
+use super::*;
+
+impl GisCraftApp {
+    /// Help modals, palette actions, About and Configuration windows.
+    pub(crate) fn show_windows(&mut self, ui: &mut egui::Ui) {
+        self.help.show_help_center(ui.ctx());
+        self.help.show_shortcuts_modal(ui.ctx());
+        self.help.show_licenses_modal(ui.ctx());
+        if let Some(action) = self.help.show_command_palette(ui.ctx()) {
+            use help_view::PaletteAction;
+            match action {
+                PaletteAction::OpenHelp(tab) => self.help.open_tab(tab),
+                PaletteAction::OpenShortcuts => self.help.show_shortcuts = true,
+                PaletteAction::OpenLicenses => self.help.show_licenses = true,
+                PaletteAction::OpenAbout => self.show_about = true,
+                PaletteAction::Refresh => {
+                    self.refresh();
+                    self.push_log("refreshed".to_string());
+                }
+                PaletteAction::ZoomIn => {
+                    self.zoom = (self.zoom + 1.0).clamp(2.0, 19.0);
+                    self.status = "zoom".to_string();
+                }
+                PaletteAction::ZoomOut => {
+                    self.zoom = (self.zoom - 1.0).clamp(2.0, 19.0);
+                    self.status = "zoom".to_string();
+                }
+                PaletteAction::FitData => {
+                    self.fit_only = None;
+                    self.fit_requested = true;
+                }
+                PaletteAction::GoToPlace => {
+                    self.dialog = Dialog::ZoomTo {
+                        text: String::new(),
+                    };
+                }
+                PaletteAction::ToggleAttributes => {
+                    self.show_attributes = !self.show_attributes;
+                }
+                PaletteAction::ResetVienna => {
+                    self.center_lng = 16.3738;
+                    self.center_lat = 48.2082;
+                    self.zoom = 15.0;
+                    self.status = "reset".to_string();
+                }
+                PaletteAction::ToggleChat => {
+                    self.chat_dock.open = !self.chat_dock.open;
+                }
+                PaletteAction::ShowAllLayers => self.set_all_visible(true),
+                PaletteAction::HideAllLayers => self.set_all_visible(false),
+                PaletteAction::RemoveSelectedLayer => self.remove_selected(),
+                PaletteAction::ZoomToSelectedLayer => self.zoom_to_selected(),
+                PaletteAction::OpenOsmDownload => {
+                    self.dialog = Dialog::OsmDownload {
+                        key: "amenity".to_string(),
+                        value: "pharmacy".to_string(),
+                        use_view: true,
+                    };
+                }
+                PaletteAction::OpenGeocode => {
+                    self.dialog = Dialog::Geocode {
+                        query: String::new(),
+                        limit: "5".to_string(),
+                    };
+                }
+                PaletteAction::OpenWkt => {
+                    self.dialog = Dialog::Wkt {
+                        text: String::new(),
+                        layer_id: "wkt".to_string(),
+                    };
+                }
+                PaletteAction::OpenConfig => self.show_settings = true,
+                PaletteAction::OpenLlmSettings => self.show_llm_settings = true,
+                PaletteAction::ToggleBoard => self.board.toggle(),
+                PaletteAction::FindPlaces => self.find.toggle(),
+                PaletteAction::ToggleTheme => self.skin.toggle_daylight(),
+                PaletteAction::OpenSetup => self.onboard.reopen(&self.setup),
+            }
+        }
+        if self.show_about {
+            egui::Window::new("About GISCraft").show(ui.ctx(), |ui| {
+                ui.label(format!("GISCraft {}", env!("CARGO_PKG_VERSION")));
+                ui.label("Desktop GIS workbench: clean-room pure-Rust spatial core.");
+                ui.label("100% Safe Rust (#![deny(clippy::unwrap_used, expect_used, panic)]).");
+                ui.label("CLI + MCP (stdio) + native egui, one command bus.");
+                ui.label(
+                    "License: MIT OR Apache-2.0 | Tiles: (c) OpenStreetMap contributors (ODbL).",
+                );
+                ui.label("Workflow: overpass.query --live --ingest, then Fit data.");
+                if ui.button("Close").clicked() {
+                    self.show_about = false;
+                }
+            });
+        }
+        if self.show_settings {
+            egui::Window::new("Configuration").show(ui.ctx(), |ui| {
+                ui.label("Effective endpoints (read-only this session):");
+                ui.monospace(format!("project db : {}", self.db_path));
+                ui.monospace(format!(
+                    "tiles      : {}",
+                    giscraft_core::tiles::tile_url_template()
+                ));
+                ui.monospace(format!(
+                    "photon     : {}",
+                    giscraft_core::geocode::photon_base()
+                ));
+                ui.monospace(format!(
+                    "overpass   : {}",
+                    giscraft_core::overpass::overpass_url()
+                ));
+                ui.label("Override via environment before launch:");
+                ui.monospace("GISCRAFT_DB / GISCRAFT_TILES_URL / GISCRAFT_PHOTON_URL / GISCRAFT_OVERPASS_URL");
+                ui.label("Restart the app to apply changes.");
+                ui.monospace(format!(
+                    "setup file : {}",
+                    giscraft_core::setup::setup_path().display()
+                ));
+                ui.separator();
+                ui.label(egui::RichText::new("Look").strong());
+                skins::skin_settings_card(ui, &mut self.skin);
+                if ui.button("Close").clicked() {
+                    self.show_settings = false;
+                }
+            });
+        }
+    }
+
+    /// Bottom status bar with the last log line.
+    pub(crate) fn status_bar(&mut self, ui: &mut egui::Ui) {
+        // Bottom status + log (QGIS status bar + Log Messages parity)
+        egui::Panel::bottom("statusbar").show(ui, |ui| {
+            let db_name = std::path::Path::new(&self.db_path)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| self.db_path.clone());
+            ui.horizontal(|ui| {
+                // Web Mercator scale at 96 dpi: meters/px * px/m.
+                let mpp = tiles::meters_per_pixel(self.center_lat, self.zoom);
+                let (bar_m, _bar_px) = tiles::nice_scale_bar(mpp, 140.0);
+                let bar_label = if bar_m >= 1000.0 {
+                    format!("{:.0} km", bar_m / 1000.0)
+                } else {
+                    format!("{:.0} m", bar_m)
+                };
+                ui.label(format!(
+                    "{} | EPSG:3857 | z{:.1} 1:{} | bar {} | {}",
+                    db_name,
+                    self.zoom,
+                    (mpp * 3779.527).round() as u64,
+                    bar_label,
+                    self.status.clone()
+                ));
+                if let Some(last) = self.log.last() {
+                    ui.separator();
+                    ui.monospace(last.clone());
+                }
+            });
+        });
+    }
+
+    /// Left stack: browser and layers docks.
+    pub(crate) fn left_docks(&mut self, ui: &mut egui::Ui) {
+        // Left: Browser + Layers docks (QGIS default left stack)
+        egui::Panel::left("browser_layers")
+            .resizable(true)
+            .default_size(250.0)
+            .size_range(170.0..=420.0)
+            .show(ui, |ui| {
+                ui.heading("Browser");
+                ui.label("XYZ Tiles / GeoPackage / PostGIS / WMS (Phase 0.1)");
+                ui.separator();
+                ui.heading("Layers");
+                let mut toggle: Option<(String, bool)> = None;
+                let mut remove_id: Option<String> = None;
+                let mut idx = 0_usize;
+                while idx < self.layers.len() {
+                    let (id, name, mut visible, features) = if let Some(row) = self.layers.get(idx)
+                    {
+                        (row.id.clone(), row.name.clone(), row.visible, row.features)
+                    } else {
+                        idx += 1;
+                        continue;
+                    };
+                    ui.horizontal(|ui| {
+                        ui.colored_label(self.layer_draw_color(&id), "●");
+                        if ui.checkbox(&mut visible, name.as_str()).changed() {
+                            toggle = Some((id.clone(), visible));
+                        }
+                        ui.label(format!("({features})"));
+                        if ui
+                            .selectable_label(self.selected.as_ref() == Some(&id), "sel")
+                            .clicked()
+                        {
+                            self.selected = Some(id.clone());
+                            let layer_id = id.clone();
+                            self.selected_feature = match self.selected_feature {
+                                Some(idx) => match self.features.get(idx) {
+                                    Some(feature) if feature.layer_id == layer_id => Some(idx),
+                                    _ => None,
+                                },
+                                None => None,
+                            };
+                        }
+                    });
+                    if self.selected.as_ref() == Some(&id) && ui.button("Remove selected").clicked()
+                    {
+                        remove_id = Some(id.clone());
+                    }
+                    idx += 1;
+                }
+                if let Some((id, visible)) = toggle {
+                    match store::open_default()
+                        .and_then(|c| store::set_visible(&c, id.as_str(), visible))
+                    {
+                        Ok(true) => self.refresh(),
+                        Ok(false) => self.push_log(format!("not found: {id}")),
+                        Err(e) => self.push_log(format!("visible failed: {e}")),
+                    }
+                }
+                if let Some(id) = remove_id {
+                    match store::open_default().and_then(|c| store::remove_layer(&c, id.as_str())) {
+                        Ok(true) => {
+                            self.push_log(format!("removed {id}"));
+                            self.selected = None;
+                            self.selected_feature = None;
+                            self.refresh();
+                        }
+                        Ok(false) => self.push_log(format!("not found: {id}")),
+                        Err(e) => self.push_log(format!("remove failed: {e}")),
+                    }
+                }
+                if ui.button("Add OSM data...").clicked() {
+                    self.dialog = Dialog::OsmDownload {
+                        key: String::new(),
+                        value: String::new(),
+                        use_view: true,
+                    };
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Fit data").clicked() {
+                        self.fit_requested = true;
+                    }
+                    if ui.button("Refresh (F5)").clicked() {
+                        self.refresh();
+                        self.push_log("refreshed".to_string());
+                    }
+                });
+                if ui.button("Attribute table (F6)").clicked() {
+                    self.show_attributes = !self.show_attributes;
+                }
+            });
+    }
+
+    /// Right stack: layer styling and processing toolbox.
+    pub(crate) fn right_docks(&mut self, ui: &mut egui::Ui) {
+        // Right: Layer Styling + Processing Toolbox (QGIS default right stack)
+        egui::Panel::right("styling_processing")
+            .resizable(true)
+            .default_size(280.0)
+            .size_range(200.0..=480.0)
+            .show(ui, |ui| {
+                ui.heading("Layer Styling");
+                if let Some(id) = self.selected.clone() {
+                    let stored = self
+                        .layers
+                        .iter()
+                        .find(|l| l.id == id)
+                        .map(|l| l.color.clone())
+                        .unwrap_or_default();
+                    let (r, g, b) = tiles::parse_layer_color(&stored)
+                        .unwrap_or(None)
+                        .unwrap_or_else(|| tiles::layer_color(&id));
+                    let mut rgb = [r, g, b];
+                    ui.label(format!("Single symbol: {id}"));
+                    if ui.color_edit_button_srgb(&mut rgb).changed() {
+                        let hex = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+                        match store::open_default().and_then(|c| store::set_color(&c, &id, &hex)) {
+                            Ok(true) => {
+                                self.refresh();
+                                self.push_log(format!("color {id} -> {hex}"));
+                            }
+                            Ok(false) => self.push_log("color failed: no such layer".to_string()),
+                            Err(e) => self.push_log(format!("color failed: {e}")),
+                        }
+                    }
+                    if !stored.is_empty() && ui.button("Reset to palette").clicked() {
+                        match store::open_default().and_then(|c| store::set_color(&c, &id, "")) {
+                            Ok(_) => {
+                                self.refresh();
+                                self.push_log(format!("color {id} reset to palette"));
+                            }
+                            Err(e) => self.push_log(format!("color failed: {e}")),
+                        }
+                    }
+                } else {
+                    ui.label("Select a layer to style its symbol color.");
+                }
+                ui.separator();
+                ui.heading("Processing Toolbox");
+                ui.text_edit_singleline(&mut self.toolbox_query);
+                ui.label("Search algorithms. Click to run (dialog opens).");
+                let query = self.toolbox_query.trim().to_lowercase();
+                let mut open: Option<Dialog> = None;
+                for (name, about) in [
+                    (
+                        "Download OSM features",
+                        "Overpass tag query into a new layer",
+                    ),
+                    (
+                        "Geocode places to layer",
+                        "Photon search into a point layer",
+                    ),
+                    ("Buffer points", "Circle polygons around selected points"),
+                    ("Create grid", "Rect or hex grid over a bbox"),
+                    ("Nearest neighbor join", "Hub lines to closest features"),
+                    ("Geodesic shape", "True-distance circle, ellipse or line"),
+                    (
+                        "Doppler locate",
+                        "Match curves to ADS-B tracks (colsto method)",
+                    ),
+                ] {
+                    if !query.is_empty()
+                        && !name.to_lowercase().contains(&query)
+                        && !about.to_lowercase().contains(&query)
+                    {
+                        continue;
+                    }
+                    if ui.button(name).clicked() {
+                        self.push_log(about.to_string());
+                        open = Some(match name {
+                            "Download OSM features" => Dialog::OsmDownload {
+                                key: "amenity".to_string(),
+                                value: "pharmacy".to_string(),
+                                use_view: true,
+                            },
+                            "Geocode places to layer" => Dialog::Geocode {
+                                query: String::new(),
+                                limit: "5".to_string(),
+                            },
+                            "Create grid" => {
+                                let (s, w, n, e) = match self.view_bbox() {
+                                    Some(b) => (
+                                        b.min_lat.to_string(),
+                                        b.min_lng.to_string(),
+                                        b.max_lat.to_string(),
+                                        b.max_lng.to_string(),
+                                    ),
+                                    None => (
+                                        "48.195".to_string(),
+                                        "16.355".to_string(),
+                                        "48.225".to_string(),
+                                        "16.395".to_string(),
+                                    ),
+                                };
+                                Dialog::Grid {
+                                    south: s,
+                                    west: w,
+                                    north: n,
+                                    east: e,
+                                    cell_size_m: "500".to_string(),
+                                    hex: false,
+                                    layer_id: "grid".to_string(),
+                                }
+                            }
+                            "Nearest neighbor join" => Dialog::Nearest {
+                                source: self.selected.clone().unwrap_or_default(),
+                                target: String::new(),
+                                output: String::new(),
+                            },
+                            "Geodesic shape" => {
+                                let (lng, lat) = match self.view_bbox() {
+                                    Some(b) => (
+                                        ((b.min_lng + b.max_lng) / 2.0).to_string(),
+                                        ((b.min_lat + b.max_lat) / 2.0).to_string(),
+                                    ),
+                                    None => ("16.3738".to_string(), "48.2082".to_string()),
+                                };
+                                Dialog::Geodesic {
+                                    shape: "circle".to_string(),
+                                    lng,
+                                    lat,
+                                    radius_m: "1000".to_string(),
+                                    major_m: "1000".to_string(),
+                                    minor_m: "500".to_string(),
+                                    bearing: "0".to_string(),
+                                    lng2: String::new(),
+                                    lat2: String::new(),
+                                    layer_id: "geodesic".to_string(),
+                                }
+                            }
+                            "Doppler locate" => Dialog::Doppler {
+                                capture: String::new(),
+                                layer_id: "doppler-hits".to_string(),
+                            },
+                            _ => Dialog::Buffer {
+                                radius_m: "500".to_string(),
+                            },
+                        });
+                    }
+                }
+                if let Some(dlg) = open {
+                    self.dialog = dlg;
+                }
+            });
+    }
+
+    /// Central map canvas: tiles, features, picking, pan and zoom.
+    pub(crate) fn map_canvas(&mut self, ui: &mut egui::Ui) {
+        egui::CentralPanel::default().show(ui, |ui| {
+            if self.show_llm_settings {
+                ui.horizontal(|ui| {
+                    if ui.button("← Zurück zur Karte").clicked() {
+                        self.show_llm_settings = false;
+                    }
+                });
+                ui.separator();
+                settings_view::ui_llm_settings(ui, &mut self.settings, &mut self.chat_dock);
+                return;
+            }
+            let shown: usize = self
+                .features
+                .iter()
+                .filter(|f| self.is_visible(f.layer_id.as_str()))
+                .count();
+            ui.heading(format!(
+                "Map canvas ({shown} points, z{:.1}, zoom: wheel)",
+                self.zoom
+            ));
+            let (resp, painter) =
+                ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
+            let rect = resp.rect;
+            self.last_rect = Some(rect);
+            painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x05, 0x05, 0x07));
+            if self.fit_requested {
+                self.fit_requested = false;
+                self.fit_to_data(&rect);
+            }
+            self.paint_tile_underlay(ui, &painter, rect);
+            // Geometry: polygons filled, lines stroked, points dotted.
+            // Per-layer palette; selected layer also gets name labels.
+            for (feat_idx, feat) in self.features.iter().enumerate() {
+                if !self.is_visible(feat.layer_id.as_str()) {
+                    continue;
+                }
+                let color = self.layer_draw_color(feat.layer_id.as_str());
+                let selected = self.selected.as_ref() == Some(&feat.layer_id);
+                let feature_selected = self.selected_feature == Some(feat_idx);
+                match parse_geom(feat) {
+                    Some(Geom::Poly(ring)) => {
+                        // Ear-clipped fill (concave-safe) + outline.
+                        let tris = triangulate::earcut_tris(&ring);
+                        let mut mesh = egui::Mesh::default();
+                        let fill = egui::Color32::from_rgba_unmultiplied(
+                            color.r(),
+                            color.g(),
+                            color.b(),
+                            70,
+                        );
+                        for t in tris.as_chunks::<3>().0 {
+                            let [ia, ib, ic] = *t;
+                            for idx in [ia, ib, ic] {
+                                if let Some(&(lng, lat)) = ring.get(idx) {
+                                    mesh.colored_vertex(
+                                        project(
+                                            lng,
+                                            lat,
+                                            self.center_lng,
+                                            self.center_lat,
+                                            self.zoom,
+                                            &rect,
+                                        ),
+                                        fill,
+                                    );
+                                }
+                            }
+                        }
+                        painter.add(mesh);
+                        let pts: Vec<egui::Pos2> = ring
+                            .iter()
+                            .map(|(lng, lat)| {
+                                project(
+                                    *lng,
+                                    *lat,
+                                    self.center_lng,
+                                    self.center_lat,
+                                    self.zoom,
+                                    &rect,
+                                )
+                            })
+                            .collect();
+                        if pts.iter().any(|p| rect.contains(*p)) {
+                            if feature_selected {
+                                painter.add(egui::Shape::closed_line(
+                                    pts.clone(),
+                                    egui::Stroke::new(5.0, egui::Color32::WHITE),
+                                ));
+                            }
+                            painter
+                                .add(egui::Shape::closed_line(pts, egui::Stroke::new(2.0, color)));
+                        }
+                    }
+                    Some(Geom::Line(line)) => {
+                        let pts: Vec<egui::Pos2> = line
+                            .iter()
+                            .map(|(lng, lat)| {
+                                project(
+                                    *lng,
+                                    *lat,
+                                    self.center_lng,
+                                    self.center_lat,
+                                    self.zoom,
+                                    &rect,
+                                )
+                            })
+                            .collect();
+                        if pts.iter().any(|p| rect.contains(*p)) {
+                            if feature_selected {
+                                painter.add(egui::Shape::line(
+                                    pts.clone(),
+                                    egui::Stroke::new(5.0, egui::Color32::WHITE),
+                                ));
+                            }
+                            painter.add(egui::Shape::line(pts, egui::Stroke::new(2.0, color)));
+                        }
+                    }
+                    None => {
+                        let pos = project(
+                            feat.lng,
+                            feat.lat,
+                            self.center_lng,
+                            self.center_lat,
+                            self.zoom,
+                            &rect,
+                        );
+                        if !rect.contains(pos) {
+                            continue;
+                        }
+                        painter.circle_filled(pos, 5.5, egui::Color32::WHITE);
+                        painter.circle_filled(pos, 4.0, color);
+                        if feature_selected {
+                            painter.circle_stroke(
+                                pos,
+                                8.0,
+                                egui::Stroke::new(2.0, egui::Color32::WHITE),
+                            );
+                        }
+                    }
+                }
+                if selected {
+                    let pos = project(
+                        feat.lng,
+                        feat.lat,
+                        self.center_lng,
+                        self.center_lat,
+                        self.zoom,
+                        &rect,
+                    );
+                    if rect.contains(pos) {
+                        painter.text(
+                            pos + egui::Vec2::new(6.0, -6.0),
+                            egui::Align2::LEFT_BOTTOM,
+                            feat.name.clone(),
+                            egui::FontId::proportional(11.0),
+                            egui::Color32::WHITE,
+                        );
+                    }
+                }
+            }
+            painter.rect_stroke(
+                rect,
+                0.0,
+                egui::Stroke::new(1.5, egui::Color32::WHITE),
+                egui::StrokeKind::Inside,
+            );
+            painter.text(
+                rect.right_bottom() + egui::Vec2::new(-8.0, -20.0),
+                egui::Align2::RIGHT_BOTTOM,
+                "(c) OpenStreetMap contributors",
+                egui::FontId::proportional(10.0),
+                egui::Color32::WHITE,
+            );
+            // Scale bar (bottom-left) + north arrow (top-right): QGIS chrome.
+            {
+                let mpp = tiles::meters_per_pixel(self.center_lat, self.zoom);
+                let (bar_m, bar_px) = tiles::nice_scale_bar(mpp, 140.0);
+                if bar_px > 20.0 {
+                    let base = rect.left_bottom() + egui::Vec2::new(14.0, -20.0);
+                    let end = base + egui::Vec2::new(bar_px as f32, 0.0);
+                    painter.line_segment([base, end], egui::Stroke::new(2.0, egui::Color32::WHITE));
+                    for x in [base.x, end.x] {
+                        painter.line_segment(
+                            [
+                                egui::Pos2::new(x, base.y - 4.0),
+                                egui::Pos2::new(x, base.y + 4.0),
+                            ],
+                            egui::Stroke::new(2.0, egui::Color32::WHITE),
+                        );
+                    }
+                    let label = if bar_m >= 1000.0 {
+                        format!("{:.0} km", bar_m / 1000.0)
+                    } else {
+                        format!("{:.0} m", bar_m)
+                    };
+                    painter.text(
+                        end + egui::Vec2::new(6.0, 0.0),
+                        egui::Align2::LEFT_CENTER,
+                        label,
+                        egui::FontId::proportional(11.0),
+                        egui::Color32::WHITE,
+                    );
+                }
+                let nc = rect.right_top() + egui::Vec2::new(-30.0, 34.0);
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        nc + egui::Vec2::new(0.0, -10.0),
+                        nc + egui::Vec2::new(-6.0, 6.0),
+                        nc + egui::Vec2::new(6.0, 6.0),
+                    ],
+                    egui::Color32::WHITE,
+                    egui::Stroke::NONE,
+                ));
+                painter.text(
+                    nc + egui::Vec2::new(0.0, -12.0),
+                    egui::Align2::CENTER_BOTTOM,
+                    "N",
+                    egui::FontId::proportional(12.0),
+                    egui::Color32::WHITE,
+                );
+            }
+            // Wheel zoom (QGIS default: plain wheel zooms; Ctrl+wheel and
+            // pinch arrive as a multiplicative factor - egui routes
+            // Ctrl+scroll into zoom_delta and leaves the scroll channel
+            // empty by design, so both paths must be read).
+            let (zoom_factor, scroll, hover) = ui.input(|input| {
+                (
+                    input.zoom_delta(),
+                    input.smooth_scroll_delta().y,
+                    input.pointer.hover_pos(),
+                )
+            });
+            if resp.hovered() {
+                let anchor = hover.unwrap_or(rect.center());
+                if zoom_factor != 1.0 {
+                    let target = self.zoom + zoom_factor.log2().clamp(-2.0, 2.0);
+                    self.zoom_to(anchor, target, &rect);
+                } else if scroll != 0.0 {
+                    // Smoothed line deltas: ~+0.2 zoom per wheel notch.
+                    self.zoom_to(anchor, self.zoom + scroll * 0.005, &rect);
+                }
+            }
+            if resp.dragged() {
+                // Grab-and-drag: content follows the cursor, so the new
+                // center is the geo that sat one drag-vector up-left.
+                let delta = resp.drag_delta();
+                let c = rect.center();
+                let (nclng, nclat) = unproject(
+                    egui::Pos2::new(c.x - delta.x, c.y - delta.y),
+                    self.center_lng,
+                    self.center_lat,
+                    self.zoom,
+                    &rect,
+                );
+                self.center_lng = nclng;
+                self.center_lat = nclat;
+                self.status = "pan".to_string();
+            }
+            // Identify on hover + click: topmost visible feature wins.
+            // QGIS behavior: tooltip on hover, click selects the layer
+            // and pins the details; empty click clears the selection.
+            if let Some(pos) = hover {
+                if rect.contains(pos) && !resp.dragged() {
+                    if let Some((index, hit)) = self.pick_at(pos, &rect) {
+                        let detail = format!("{} · {:.5}, {:.5}", hit.kind, hit.lat, hit.lng);
+                        let pad = egui::Vec2::new(8.0, 6.0);
+                        let w = 260.0;
+                        let anchor = egui::Pos2::new(
+                            (pos.x + 14.0).min(rect.max.x - w - 4.0),
+                            (pos.y + 16.0).min(rect.max.y - 52.0),
+                        );
+                        let card = egui::Rect::from_min_size(anchor, egui::Vec2::new(w, 44.0));
+                        painter.rect_filled(card, 4.0, egui::Color32::from_rgb(0x16, 0x16, 0x1a));
+                        painter.rect_stroke(
+                            card,
+                            4.0,
+                            egui::Stroke::new(1.0, egui::Color32::WHITE),
+                            egui::StrokeKind::Inside,
+                        );
+                        painter.text(
+                            anchor + egui::Vec2::new(pad.x, pad.y),
+                            egui::Align2::LEFT_TOP,
+                            hit.name.clone(),
+                            egui::FontId::proportional(12.0),
+                            egui::Color32::WHITE,
+                        );
+                        painter.text(
+                            anchor + egui::Vec2::new(pad.x, pad.y + 16.0),
+                            egui::Align2::LEFT_TOP,
+                            detail,
+                            egui::FontId::proportional(11.0),
+                            egui::Color32::WHITE,
+                        );
+                        if resp.clicked() {
+                            self.selected = Some(hit.layer_id);
+                            self.selected_feature = Some(index);
+                            self.status = format!("{} ({})", hit.name, hit.kind);
+                        }
+                    } else if resp.clicked() {
+                        self.selected = None;
+                        self.selected_feature = None;
+                    }
+                }
+            }
+        });
+    }
+}

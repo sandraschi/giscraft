@@ -1,0 +1,524 @@
+//! Modal dialogs (one open at a time) and their submit handlers' entry.
+#[allow(unused_imports)]
+use super::*;
+
+/// Modal dialog state. Only one open at a time; Cancel closes without doing.
+pub(crate) enum Dialog {
+    None,
+    XyzTile {
+        name: String,
+        url: String,
+    },
+    Scratch {
+        name: String,
+        geom: usize,
+    },
+    OsmDownload {
+        key: String,
+        value: String,
+        use_view: bool,
+    },
+    Geocode {
+        query: String,
+        limit: String,
+    },
+    Wkt {
+        text: String,
+        layer_id: String,
+    },
+    ZoomTo {
+        text: String,
+    },
+    Grid {
+        south: String,
+        west: String,
+        north: String,
+        east: String,
+        cell_size_m: String,
+        hex: bool,
+        layer_id: String,
+    },
+    Nearest {
+        source: String,
+        target: String,
+        output: String,
+    },
+    Geodesic {
+        shape: String,
+        lng: String,
+        lat: String,
+        radius_m: String,
+        major_m: String,
+        minor_m: String,
+        bearing: String,
+        lng2: String,
+        lat2: String,
+        layer_id: String,
+    },
+    Doppler {
+        capture: String,
+        layer_id: String,
+    },
+    Buffer {
+        radius_m: String,
+    },
+}
+
+impl GisCraftApp {
+    /// Render the open modal dialog, if any. Dialogs close on submit or
+    /// cancel; the outcome always lands in the log. The dialog state is
+    /// taken out of `self` first so arms can freely call `&mut self`.
+    pub(crate) fn show_dialog(&mut self, ui: &mut egui::Ui) {
+        if matches!(self.dialog, Dialog::None) {
+            return;
+        }
+        let mut dlg = std::mem::replace(&mut self.dialog, Dialog::None);
+        let mut keep = true;
+        match &mut dlg {
+            Dialog::None => {}
+            Dialog::XyzTile { name, url } => {
+                let mut submit: Option<(String, String)> = None;
+                let mut cancel = false;
+                egui::Window::new("Add XYZ Tile Layer").show(ui.ctx(), |ui| {
+                    ui.label("Name:");
+                    ui.text_edit_singleline(name);
+                    ui.label("URL template ({z}/{x}/{y}):");
+                    ui.text_edit_singleline(url);
+                    ui.horizontal(|ui| {
+                        if ui.button("Add").clicked() {
+                            submit = Some((name.clone(), url.clone()));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some((n, u)) = submit {
+                    self.add_xyz_layer(&n, &u);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Scratch { name, geom } => {
+                let mut submit: Option<(String, String)> = None;
+                let mut cancel = false;
+                egui::Window::new("New Scratch Layer").show(ui.ctx(), |ui| {
+                    ui.label("Name:");
+                    ui.text_edit_singleline(name);
+                    ui.label("Geometry:");
+                    for (i, kind) in GEOM_KINDS.iter().enumerate() {
+                        if ui.selectable_label(*geom == i, *kind).clicked() {
+                            *geom = i;
+                        }
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Create").clicked() {
+                            let g = GEOM_KINDS.get(*geom).unwrap_or(&"point").to_string();
+                            submit = Some((name.clone(), g));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some((n, g)) = submit {
+                    self.add_scratch_layer(&n, &g);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::OsmDownload {
+                key,
+                value,
+                use_view,
+            } => {
+                let mut submit: Option<(String, String, bool)> = None;
+                let mut cancel = false;
+                egui::Window::new("Download OSM features").show(ui.ctx(), |ui| {
+                    ui.label("Tag key:");
+                    ui.text_edit_singleline(key);
+                    ui.label("Tag value:");
+                    ui.text_edit_singleline(value);
+                    ui.label("Common POIs (tap to fill):");
+                    ui.horizontal_wrapped(|ui| {
+                        for (label, k, v) in [
+                            ("Cafes", "amenity", "cafe"),
+                            ("Pharmacies", "amenity", "pharmacy"),
+                            ("Bike shops", "shop", "bicycle"),
+                            ("Restaurants", "amenity", "restaurant"),
+                            ("Bars", "amenity", "bar"),
+                            ("ATMs", "amenity", "atm"),
+                            ("Locksmiths", "craft", "locksmith"),
+                            ("Bakeries", "shop", "bakery"),
+                            ("Supermarkets", "shop", "supermarket"),
+                        ] {
+                            if ui.button(label).clicked() {
+                                *key = k.to_string();
+                                *value = v.to_string();
+                            }
+                        }
+                    });
+                    ui.checkbox(use_view, "Restrict to map canvas extent");
+                    ui.horizontal(|ui| {
+                        if ui.button("Download").clicked() {
+                            submit = Some((key.clone(), value.clone(), *use_view));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some((k, v, uv)) = submit {
+                    self.start_osm_download(&k, &v, uv);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Geocode { query, limit } => {
+                let mut submit: Option<(String, u8)> = None;
+                let mut cancel = false;
+                egui::Window::new("Geocode places to layer").show(ui.ctx(), |ui| {
+                    ui.label("Place query:");
+                    ui.text_edit_singleline(query);
+                    ui.label("Limit (1-50):");
+                    ui.text_edit_singleline(limit);
+                    ui.horizontal(|ui| {
+                        if ui.button("Geocode").clicked() {
+                            let lim = limit.trim().parse::<u8>().unwrap_or(0);
+                            submit = Some((query.clone(), lim));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some((q, lim)) = submit {
+                    if lim == 0 || lim > 50 {
+                        self.push_log("limit must be 1..50".to_string());
+                    } else {
+                        self.start_geocode(&q, lim);
+                        keep = false;
+                    }
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Wkt { text, layer_id } => {
+                let mut submit = false;
+                let mut cancel = false;
+                egui::Window::new("Show WKT as layer").show(ui.ctx(), |ui| {
+                    ui.label("WKT (POINT / LINESTRING / POLYGON + MULTI, 2D):");
+                    ui.text_edit_multiline(text);
+                    ui.label("Layer id:");
+                    ui.text_edit_singleline(layer_id);
+                    ui.horizontal(|ui| {
+                        if ui.button("Show").clicked() {
+                            submit = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if submit {
+                    let id = if layer_id.trim().is_empty() {
+                        "wkt".to_string()
+                    } else {
+                        layer_id.trim().to_string()
+                    };
+                    let body = text.clone();
+                    self.submit_wkt(&body, &id);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::ZoomTo { text } => {
+                let mut submit = false;
+                let mut cancel = false;
+                let mut pick: Option<String> = None;
+                egui::Window::new("Go to place").show(ui.ctx(), |ui| {
+                    ui.label("Place name or lat, lng (e.g. Tokyo, or 35.68, 139.77):");
+                    let resp = ui.text_edit_singleline(text);
+                    // Ctrl+G then type: the field takes focus when the dialog opens empty.
+                    if text.is_empty() && ui.memory(|m| m.focused().is_none()) {
+                        resp.request_focus();
+                    }
+                    if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        submit = true;
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        for c in [
+                            "Wien", "Graz", "Tokyo", "Kyoto", "Osaka", "Berlin", "London", "Paris",
+                        ] {
+                            if ui.small_button(c).clicked() {
+                                pick = Some(c.to_string());
+                            }
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button("Go").clicked() {
+                            submit = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some(c) = pick {
+                    self.go_to(&c);
+                    keep = false;
+                } else if submit {
+                    let body = text.clone();
+                    self.go_to(&body);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Grid {
+                south,
+                west,
+                north,
+                east,
+                cell_size_m,
+                hex,
+                layer_id,
+            } => {
+                let mut submit = false;
+                let mut cancel = false;
+                egui::Window::new("Create grid").show(ui.ctx(), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("South:");
+                        ui.text_edit_singleline(south);
+                        ui.label("West:");
+                        ui.text_edit_singleline(west);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("North:");
+                        ui.text_edit_singleline(north);
+                        ui.label("East:");
+                        ui.text_edit_singleline(east);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Cell size (m):");
+                        ui.text_edit_singleline(cell_size_m);
+                        ui.checkbox(hex, "Hex (unchecked = rectangles)");
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Layer id:");
+                        ui.text_edit_singleline(layer_id);
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button("Build").clicked() {
+                            submit = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if submit {
+                    let args = (
+                        south.clone(),
+                        west.clone(),
+                        north.clone(),
+                        east.clone(),
+                        cell_size_m.clone(),
+                        *hex,
+                        if layer_id.trim().is_empty() {
+                            "grid".to_string()
+                        } else {
+                            layer_id.trim().to_string()
+                        },
+                    );
+                    self.submit_grid(args);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Nearest {
+                source,
+                target,
+                output,
+            } => {
+                let mut submit = false;
+                let mut cancel = false;
+                egui::Window::new("Nearest neighbor join").show(ui.ctx(), |ui| {
+                    ui.label("Source layer (hubs start here):");
+                    ui.text_edit_singleline(source);
+                    ui.label("Target layer (nearest match):");
+                    ui.text_edit_singleline(target);
+                    ui.label("Output layer (empty = <source>-nearest):");
+                    ui.text_edit_singleline(output);
+                    ui.horizontal(|ui| {
+                        if ui.button("Join").clicked() {
+                            submit = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if submit {
+                    let args = (source.clone(), target.clone(), output.clone());
+                    self.submit_nearest(args);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Geodesic {
+                shape,
+                lng,
+                lat,
+                radius_m,
+                major_m,
+                minor_m,
+                bearing,
+                lng2,
+                lat2,
+                layer_id,
+            } => {
+                let mut submit = false;
+                let mut cancel = false;
+                egui::Window::new("Geodesic shape").show(ui.ctx(), |ui| {
+                    ui.label("Shape: circle, ellipse or line:");
+                    ui.text_edit_singleline(shape);
+                    ui.horizontal(|ui| {
+                        ui.label("Center lng:");
+                        ui.text_edit_singleline(lng);
+                        ui.label("Center lat:");
+                        ui.text_edit_singleline(lat);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Circle radius (m):");
+                        ui.text_edit_singleline(radius_m);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Ellipse major/minor/bearing:");
+                        ui.text_edit_singleline(major_m);
+                        ui.text_edit_singleline(minor_m);
+                        ui.text_edit_singleline(bearing);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Line end lng/lat:");
+                        ui.text_edit_singleline(lng2);
+                        ui.text_edit_singleline(lat2);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Layer id:");
+                        ui.text_edit_singleline(layer_id);
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button("Build").clicked() {
+                            submit = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if submit {
+                    let args = (
+                        shape.clone(),
+                        lng.clone(),
+                        lat.clone(),
+                        radius_m.clone(),
+                        major_m.clone(),
+                        minor_m.clone(),
+                        bearing.clone(),
+                        lng2.clone(),
+                        lat2.clone(),
+                        if layer_id.trim().is_empty() {
+                            "geodesic".to_string()
+                        } else {
+                            layer_id.trim().to_string()
+                        },
+                    );
+                    self.submit_geodesic(args);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Doppler { capture, layer_id } => {
+                let mut submit = false;
+                let mut cancel = false;
+                let mut picked: Option<String> = None;
+                egui::Window::new("Doppler locate").show(ui.ctx(), |ui| {
+                    ui.label("Capture JSON (tracks + curves):");
+                    ui.horizontal(|ui| {
+                        ui.text_edit_singleline(capture);
+                        if ui.button("Browse...").clicked() {
+                            if let Some(path) = rfd::FileDialog::new()
+                                .add_filter("JSON", &["json"])
+                                .pick_file()
+                            {
+                                picked = Some(path.to_string_lossy().to_string());
+                            }
+                        }
+                    });
+                    ui.label("Output layer (bbox = current canvas):");
+                    ui.text_edit_singleline(layer_id);
+                    ui.horizontal(|ui| {
+                        if ui.button("Locate").clicked() {
+                            submit = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some(p) = picked {
+                    *capture = p;
+                }
+                if submit {
+                    let id = if layer_id.trim().is_empty() {
+                        "doppler-hits".to_string()
+                    } else {
+                        layer_id.trim().to_string()
+                    };
+                    let path = capture.clone();
+                    self.submit_doppler(&path, &id);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Buffer { radius_m } => {
+                let mut cancel = false;
+                let mut submit: Option<f64> = None;
+                egui::Window::new("Buffer points").show(ui.ctx(), |ui| {
+                    ui.label("Radius in meters (selected layer, points only):");
+                    ui.text_edit_singleline(radius_m);
+                    ui.horizontal(|ui| {
+                        if ui.button("Buffer").clicked() {
+                            if let Ok(r) = radius_m.trim().parse::<f64>() {
+                                submit = Some(r);
+                            } else {
+                                self.push_log("radius must be a number".to_string());
+                            }
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some(r) = submit {
+                    self.run_buffer(r);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+        }
+        if keep {
+            self.dialog = dlg;
+        }
+    }
+}
