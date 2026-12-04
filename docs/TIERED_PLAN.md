@@ -71,7 +71,9 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] CJK coverage and a tofu guard test (2026-12-04): system Japanese, Chinese and Korean faces at the end of the craft-biz font chain (not bundled: about 45 MB of fonts); the test checks every translated string in all 7 locales, enforced where the faces exist (Windows always).
 - [ ] `egui_kittest` snapshot tests. Interaction tests exist (board, wizard, find, menu bar); image snapshots do not.
 - [ ] First release cut through `scripts/release.ps1`: plain exes, launcher zip as an extra only,
-      NSIS installer, mcpb. Scaffold exists since 2026-11-12, unproven.
+      NSIS installer, mcpb. Scaffold exists since 2026-11-12. Dry run proven 2026-12-04 (preflight, release
+      build, smoke of app, CLI and MCP initialize, giscraft.exe, giscraft-mcp.exe, setup.exe, portable zip
+      as an extra, mcpb, SHA256SUMS). Not published: needs a version bump (0.2.1 is taken) and -Publish.
 
 ## Tier 5 - Lens (shared engine, decided 2026-11-14)
 The lens engine is a shared crate set in its own repo (working name `lenscraft`), used by travelcraft
