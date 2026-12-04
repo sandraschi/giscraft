@@ -25,7 +25,9 @@ mod preview;
 mod project_files;
 mod settings_view;
 mod tile_worker;
+mod toast_kind;
 mod ui_panels;
+mod undo;
 
 use craft_biz_ui::skins::{self, SkinId, SkinState};
 use eframe::egui;
@@ -40,6 +42,7 @@ use std::collections::HashMap;
 
 use dialogs::Dialog;
 use preview::{fit_view, render_preview};
+use toast_kind::{toast_kind, ToastKind};
 
 /// One finished background download, ready to ingest on the UI thread.
 struct IngestBatch {
@@ -144,6 +147,16 @@ struct GisCraftApp {
     recent: Vec<String>,
     /// File > Export Map as PNG result from the render worker.
     export_rx: Option<std::sync::mpsc::Receiver<String>>,
+    /// Failures and a few milestones as toasts; the log keeps everything.
+    toasts: craft_biz_ui::shell::Toasts,
+    /// Undo/redo of layer edits.
+    history: undo::History,
+    /// Set while undo/redo or a project switch refreshes, so re-appearing layers
+    /// are not recorded as new edits.
+    history_quiet: bool,
+    /// Layer ids at the last refresh; None until the first one (no steps for
+    /// what a project already holds when it opens).
+    known_layer_ids: Option<std::collections::HashSet<String>>,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -220,6 +233,10 @@ impl GisCraftApp {
             find: find_ui::FindState::default(),
             recent,
             export_rx: None,
+            toasts: craft_biz_ui::shell::Toasts::default(),
+            history: undo::History::default(),
+            history_quiet: false,
+            known_layer_ids: None,
         };
         // Seed an empty project the way QGIS opens with a default basemap.
         match app.open_db() {
@@ -307,6 +324,7 @@ impl GisCraftApp {
                     && f.lat.to_bits() == lat_bits
             })
         });
+        self.note_new_layers();
     }
 
     fn is_visible(&self, layer_id: &str) -> bool {
@@ -560,6 +578,7 @@ impl GisCraftApp {
         self.selected = None;
         self.selected_feature = None;
         self.confirm_new = false;
+        self.reset_history();
         self.refresh();
         self.push_log(outcome);
     }
@@ -730,6 +749,11 @@ impl GisCraftApp {
     }
 
     fn push_log(&mut self, line: String) {
+        match toast_kind(&line) {
+            ToastKind::Error => self.toasts.err(line.clone()),
+            ToastKind::Done => self.toasts.ok(line.clone()),
+            ToastKind::None => {}
+        }
         self.log.push(line);
         while self.log.len() > 50 {
             self.log.remove(0);
@@ -885,6 +909,9 @@ impl eframe::App for GisCraftApp {
                 });
         }
         self.map_canvas(ui);
+        self.handle_dropped_files(&ctx);
+        self.drop_hint(&ctx);
+        self.toasts.show(ui.ctx());
     }
 }
 
@@ -1300,6 +1327,10 @@ mod tests {
             find: find_ui::FindState::default(),
             recent: Vec::new(),
             export_rx: None,
+            toasts: craft_biz_ui::shell::Toasts::default(),
+            history: undo::History::default(),
+            history_quiet: false,
+            known_layer_ids: None,
         }
     }
 
@@ -1489,5 +1520,81 @@ mod tests {
         let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
         out.textures_delta.clear();
         assert!(missing.is_empty(), "glyphs missing (tofu): {missing:?}");
+    }
+
+    /// The user flow on a real project file: remove a layer, undo, redo; a layer
+    /// that appears (download, import, agent) is one undo away.
+    #[test]
+    fn undo_flow_on_a_project_file() {
+        let path = std::env::temp_dir()
+            .join(format!("gis-undo-flow-{}.db", std::process::id()))
+            .to_string_lossy()
+            .to_string();
+        let _ = std::fs::remove_file(&path);
+        let mut app = test_app(Vec::new(), true);
+        app.db_path = path.clone();
+        let made = store::open_at(Some(&path))
+            .map_err(|e| e.to_string())
+            .and_then(|c| {
+                let l = store::StoredLayer::new(
+                    "cafes".into(),
+                    "Cafes".into(),
+                    None,
+                    Some("point".into()),
+                    None,
+                );
+                store::add_layer(&c, &l).map_err(|e| e.to_string())?;
+                let f = store::StoredFeature {
+                    layer_id: "cafes".into(),
+                    name: "Cafe Landtmann".into(),
+                    kind: "node".into(),
+                    lng: 16.361,
+                    lat: 48.212,
+                    geom_json: None,
+                };
+                store::replace_features(&c, "cafes", &[f]).map_err(|e| e.to_string())
+            });
+        assert!(made.is_ok(), "{made:?}");
+        app.reset_history();
+        app.refresh();
+        assert!(app.history.undo_label().is_none(), "opening is not an edit");
+
+        app.remove_layer_undoable("cafes");
+        assert!(!app.layers.iter().any(|l| l.id == "cafes"));
+        assert_eq!(app.history.undo_label().as_deref(), Some("remove Cafes"));
+        app.undo();
+        assert!(app
+            .layers
+            .iter()
+            .any(|l| l.id == "cafes" && l.features == 1));
+        assert!(
+            app.history.undo_label().is_none(),
+            "undo did not record a new add"
+        );
+        app.redo();
+        assert!(!app.layers.iter().any(|l| l.id == "cafes"));
+        app.undo();
+
+        // A layer arriving from outside the undo system (a download, an agent).
+        let added = store::open_at(Some(&path))
+            .map_err(|e| e.to_string())
+            .and_then(|c| {
+                let l = store::StoredLayer::new(
+                    "bars".into(),
+                    "Bars".into(),
+                    None,
+                    Some("point".into()),
+                    None,
+                );
+                store::add_layer(&c, &l).map_err(|e| e.to_string())
+            });
+        assert!(added.is_ok());
+        app.refresh();
+        assert_eq!(app.history.undo_label().as_deref(), Some("add Bars"));
+        app.undo();
+        assert!(!app.layers.iter().any(|l| l.id == "bars"));
+        app.redo();
+        assert!(app.layers.iter().any(|l| l.id == "bars"));
+        let _ = std::fs::remove_file(&path);
     }
 }

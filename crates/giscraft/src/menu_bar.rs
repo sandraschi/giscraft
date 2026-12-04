@@ -24,6 +24,23 @@ fn switch_on_hover(ctx: &egui::Context, titles: &[egui::Response]) {
 impl GisCraftApp {
     /// File-menu and Edit-menu keyboard shortcuts.
     fn menu_shortcuts(&mut self, ui: &mut egui::Ui) {
+        // Text fields keep Ctrl+Z for their own text; the board has its own undo.
+        let typing = ui.ctx().egui_wants_keyboard_input();
+        let (z, y) = ui.input(|i| {
+            let c = i.modifiers.command;
+            (
+                c && i.key_pressed(egui::Key::Z),
+                c && i.key_pressed(egui::Key::Y),
+            )
+        });
+        let shift_now = ui.input(|i| i.modifiers.shift);
+        if !typing && !self.board.open {
+            if z && !shift_now {
+                self.undo();
+            } else if y || (z && shift_now) {
+                self.redo();
+            }
+        }
         let (n, o, s, e, q, comma, shift) = ui.input(|i| {
             let c = i.modifiers.command;
             (
@@ -158,6 +175,31 @@ impl GisCraftApp {
 
                 titles.push(
                     ui.menu_button(t(I18nKey::MenuEdit, loc), |ui| {
+                        let undo = self.history.undo_label();
+                        let redo = self.history.redo_label();
+                        let undo_text = match &undo {
+                            Some(l) => format!("Undo {l} (Ctrl+Z)"),
+                            None => "Undo (Ctrl+Z)".to_string(),
+                        };
+                        let redo_text = match &redo {
+                            Some(l) => format!("Redo {l} (Ctrl+Y)"),
+                            None => "Redo (Ctrl+Y)".to_string(),
+                        };
+                        if ui
+                            .add_enabled(undo.is_some(), egui::Button::new(undo_text))
+                            .clicked()
+                        {
+                            ui.close();
+                            self.undo();
+                        }
+                        if ui
+                            .add_enabled(redo.is_some(), egui::Button::new(redo_text))
+                            .clicked()
+                        {
+                            ui.close();
+                            self.redo();
+                        }
+                        ui.separator();
                         if ui.button("Remove Selected Layer (Delete)").clicked() {
                             ui.close();
                             self.remove_selected();

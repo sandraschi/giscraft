@@ -107,6 +107,7 @@ impl GisCraftApp {
         }
         self.fit_only = None;
         self.fit_requested = true;
+        self.reset_history();
         self.refresh();
         push_recent(&mut self.recent, path);
         if let Err(e) = save_recent(&recent_file(), &self.recent) {
@@ -295,12 +296,113 @@ impl GisCraftApp {
     }
 }
 
+/// What a file dropped on the window does, by extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DropAction {
+    ImportGeoJson,
+    ImportCsv,
+    OpenProject,
+    Unsupported,
+}
+
+pub(crate) fn drop_action(path: &Path) -> DropAction {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_lowercase)
+        .unwrap_or_default();
+    match ext.as_str() {
+        "geojson" | "json" => DropAction::ImportGeoJson,
+        "csv" | "txt" => DropAction::ImportCsv,
+        "db" | "giscraft" => DropAction::OpenProject,
+        _ => DropAction::Unsupported,
+    }
+}
+
+impl GisCraftApp {
+    /// Files dropped on the window: layers are imported, a project file opens
+    /// (several projects in one drop: the last one wins, the rest are logged).
+    pub(crate) fn handle_dropped_files(&mut self, ctx: &egui::Context) {
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect()
+        });
+        let mut project = None;
+        for path in dropped {
+            match drop_action(&path) {
+                DropAction::ImportGeoJson => self.import_geojson_file(&path),
+                DropAction::ImportCsv => self.import_csv_file(&path),
+                DropAction::OpenProject => {
+                    if let Some(prev) = project.replace(path) {
+                        self.push_log(format!("{} skipped: one project at a time", prev.display()));
+                    }
+                }
+                DropAction::Unsupported => self.push_log(format!(
+                    "not opened: {} (drop GeoJSON, CSV or a .db project)",
+                    path.display()
+                )),
+            }
+        }
+        if let Some(p) = project {
+            self.open_project_path(&p);
+        }
+    }
+
+    /// While files hover over the window, say what a drop will do.
+    pub(crate) fn drop_hint(&self, ctx: &egui::Context) {
+        let hovering: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .hovered_files
+                .iter()
+                .filter_map(|f| f.path.clone())
+                .collect()
+        });
+        if hovering.is_empty() {
+            return;
+        }
+        let text = if hovering
+            .iter()
+            .all(|p| drop_action(p) == DropAction::Unsupported)
+        {
+            "GISCraft opens GeoJSON, CSV and .db projects".to_string()
+        } else {
+            format!("Drop to import {} file(s)", hovering.len())
+        };
+        egui::Area::new(egui::Id::unique("giscraft_drop_hint"))
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style())
+                    .inner_margin(egui::Margin::same(18))
+                    .show(ui, |ui| {
+                        ui.heading(text);
+                    });
+            });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn temp(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!("gis-project-{tag}-{}", std::process::id()))
+    }
+
+    #[test]
+    fn drops_go_where_their_extension_says() {
+        assert_eq!(
+            drop_action(Path::new("a/B.GeoJSON")),
+            DropAction::ImportGeoJson
+        );
+        assert_eq!(drop_action(Path::new("x.json")), DropAction::ImportGeoJson);
+        assert_eq!(drop_action(Path::new("c.CSV")), DropAction::ImportCsv);
+        assert_eq!(drop_action(Path::new("wien.db")), DropAction::OpenProject);
+        assert_eq!(drop_action(Path::new("photo.png")), DropAction::Unsupported);
+        assert_eq!(drop_action(Path::new("noext")), DropAction::Unsupported);
     }
 
     #[test]

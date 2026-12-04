@@ -5,16 +5,27 @@ use super::*;
 impl GisCraftApp {
     /// Show/hide every layer at once.
     pub(crate) fn set_all_visible(&mut self, visible: bool) {
-        let ids: Vec<String> = self.layers.iter().map(|l| l.id.clone()).collect();
+        let ids: Vec<(String, bool)> = self
+            .layers
+            .iter()
+            .map(|l| (l.id.clone(), l.visible))
+            .collect();
         let mut done = 0_usize;
-        for id in ids {
+        let mut changed = Vec::new();
+        for (id, before) in ids {
             let ok = match self.open_db() {
                 Ok(conn) => store::set_visible(&conn, id.as_str(), visible).unwrap_or(false),
                 Err(_) => false,
             };
             if ok {
                 done += 1;
+                if before != visible {
+                    changed.push((id, before, visible));
+                }
             }
+        }
+        if !changed.is_empty() {
+            self.history.record(undo::Edit::Visible(changed));
         }
         self.refresh();
         self.push_log(format!(
@@ -26,19 +37,7 @@ impl GisCraftApp {
     /// Remove the selected layer (dock button, Layer menu, Delete key).
     pub(crate) fn remove_selected(&mut self) {
         if let Some(id) = self.selected.clone() {
-            match self
-                .open_db()
-                .and_then(|c| store::remove_layer(&c, id.as_str()))
-            {
-                Ok(true) => {
-                    self.push_log(format!("removed {id}"));
-                    self.selected = None;
-                    self.selected_feature = None;
-                    self.refresh();
-                }
-                Ok(false) => self.push_log(format!("not found: {id}")),
-                Err(e) => self.push_log(format!("remove failed: {e}")),
-            }
+            self.remove_layer_undoable(&id);
         } else {
             self.push_log("nothing selected".to_string());
         }
