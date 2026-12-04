@@ -1,6 +1,6 @@
 # Changelog - giscraft
 
-## Unreleased
+## 0.3.0 (2026-12-04, alpha)
 - Feature attributes are kept: GeoJSON properties, extra CSV columns (numbers stay numbers) and every OSM tag from Overpass (cuisine, opening_hours, wheelchair...) are stored per feature (`features.props`, migrated on open), carried through buffer and undo, and written back by GeoJSON export. Before, everything except the name was dropped on import. The attribute table is now a grid with the attribute columns (the 12 most common keys).
 - Categorized and graduated symbology: colour a layer by an attribute, one colour per value (the 12 most frequent; the rest as "other") or numeric classes (2..9, equal interval or quantile) on a ramp from a pale tint to the layer colour. Features without the attribute are grey and counted as "(no value)", never dropped. Styling dock with a legend (swatch, label, count); stored per layer (`layers.classify`), undoable, drawn by the canvas, PNG export, `export.png` and the web preview. `layer.style` / `layer-style` take `classify_mode`, `classify_field`, `classes`, `method` and return the legend.
 - Fixed: the map, File > Export, `export.png`, the web preview, buffer and nearest read at most 500 features (the agent listing cap): a 2,000-point import showed 500 points, and undoing the removal of a large layer brought back 500 (undo is from yesterday). Everything that needs all features now reads them uncapped (`list_features_all`); only `features.list` keeps the 500-row listing. Feature writes run in one transaction.

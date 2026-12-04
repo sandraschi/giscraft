@@ -26,18 +26,24 @@ an offline city table, point buffer, grid, nearest hub, geodesic shapes, doppler
 Web Mercator canvas with XYZ tile underlay (fetched off the UI thread), per-layer color, identify,
 Go to place, an F6 attribute table (name, kind, coordinates), 18 MCP tools.
 
+**Added in 0.3.0 (2026-12-04):** project files (New, Open, Open Recent, Save As, drag and drop),
+Find places, undo/redo of layer edits, symbology (point size, line width, opacity, categorized and
+graduated by attribute), kept feature attributes (GeoJSON properties, CSV columns, OSM tags),
+PNG export, a Project Board, a first-run setup, an Overpass mirror chain plus an optional local
+Overpass, 29 MCP tools.
+
 ---
 
 ## 2. Core Functional Requirements (goals, not status)
 
 1. **Spatial Data Engine (`giscraft-core`):**
    - Goal: more formats (GPX, KML, Shapefile, GeoTIFF, MBTiles). Today: GeoJSON, CSV, WKT.
-   - Goal: attribute table with filtering, sorting, and spatial joins. Today: F6 lists the selected layer (name, kind, coordinates) and a row click highlights that feature. No filter, no sort, no extra property columns.
+   - Goal: attribute table with filtering, sorting, and spatial joins. Today: F6 lists the selected layer (name, kind, coordinates) and a row click highlights that feature. Since 0.3.0 the table also shows attribute columns (GeoJSON properties, CSV columns, OSM tags). No filter, no sort yet.
    - Goal: R-tree index, layer reprojection, clip, Voronoi. Today: linear scans, display-only
      Web Mercator, buffer for points.
 2. **Command registry and MCP (`giscraft-mcp`):**
    - Today: one binary with CLI subcommands and a hand-rolled MCP stdio server (not FastMCP).
-   - Goal: every processing dialog has an MCP twin; PNG export.
+   - Goal: every processing dialog has an MCP twin. PNG export exists since 0.3.0 (`export.png`).
 3. **Desktop workstation (`giscraft`):**
    - Today: 2D canvas with pan/zoom, layer dock, identify, F6 attribute table.
    - Goal: symbology beyond a single color, print layout. A 3D canvas is not planned.
