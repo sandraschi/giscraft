@@ -63,6 +63,7 @@ impl GisCraftApp {
                     crs: "EPSG:4326".to_string(),
                     visible: true,
                     color: String::new(),
+                    symbology: Default::default(),
                 };
                 match store::add_layer(&conn, &layer) {
                     Ok(()) => {
@@ -202,6 +203,7 @@ impl GisCraftApp {
                     crs: "EPSG:3857".to_string(),
                     visible: true,
                     color: String::new(),
+                    symbology: Default::default(),
                 };
                 match store::add_layer(&conn, &layer) {
                     Ok(()) => format!("xyz layer {id} added"),
@@ -258,6 +260,7 @@ impl GisCraftApp {
                     crs: "EPSG:3857".to_string(),
                     visible: true,
                     color: String::new(),
+                    symbology: Default::default(),
                 };
                 match store::add_layer(&conn, &layer) {
                     Ok(()) => {

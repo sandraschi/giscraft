@@ -380,6 +380,27 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Point size, line width and/or opacity of a layer (or --reset)
+    LayerStyle {
+        #[arg(long)]
+        id: String,
+        /// Point marker radius in pixels (1..20)
+        #[arg(long)]
+        point_radius: Option<f32>,
+        /// Line and outline width in pixels (0.5..12)
+        #[arg(long)]
+        line_width: Option<f32>,
+        /// 0.05..1
+        #[arg(long)]
+        opacity: Option<f32>,
+        /// Back to the default look
+        #[arg(long)]
+        reset: bool,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Show the saved first-run setup
     SetupShow {
         #[arg(long)]
@@ -885,6 +906,7 @@ fn tools_list() -> Value {
             {"name": "places.categories", "description": "Plain-language place categories for places.find (Pharmacies, Supermarkets, Playgrounds...) with their OSM tags", "inputSchema": {"type": "object", "properties": {}}},
             {"name": "places.find", "description": "Find places of one category near a point (lat, lng, radius_m) or in a bbox (south, west, north, east); nearest first; ingest=true (default) stores them as a plainly named layer", "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "lat": {"type": "number"}, "lng": {"type": "number"}, "radius_m": {"type": "number", "minimum": 50, "maximum": 5000}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "ingest": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["category"]}},
             {"name": "layer.visible", "description": "Show or hide a layer (id, or \"all\")", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "visible"]}},
+        {"name": "layer.style", "description": "Set a layer's point size, line width and/or opacity (only what is given changes), or reset to the default look", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "point_radius": {"type": "number", "description": "1..20 px"}, "line_width": {"type": "number", "description": "0.5..12 px"}, "opacity": {"type": "number", "description": "0.05..1"}, "reset": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id"]}},
             {"name": "setup.show", "description": "The saved first-run setup (project file, Overpass/Photon URLs, home view) and its path", "inputSchema": {"type": "object", "properties": {}}},
             {"name": "setup.check", "description": "Real requests to Photon, the tile server and each Overpass mirror; reports which answer", "inputSchema": {"type": "object", "properties": {}}},
             {"name": "setup.set", "description": "Change the saved setup; empty string clears a value. home is a city from the offline table or \"lat, lng\"", "inputSchema": {"type": "object", "properties": {"project_db": {"type": "string"}, "overpass_url": {"type": "string"}, "photon_url": {"type": "string"}, "home": {"type": "string"}, "home_zoom": {"type": "number", "minimum": 2, "maximum": 19}}}},
@@ -930,6 +952,8 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 | "layer.list"
                 | "layer.remove"
                 | "layer.color"
+                | "layer.style"
+                | "layer.visible"
                 | "layer.import"
                 | "processing.buffer"
         );
@@ -1402,6 +1426,17 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 json!({"error": "invalid input: visible must be true or false", "op": "layer.visible"})
             }
         },
+        "layer.style" => {
+            let f = |k: &str| args.get(k).and_then(Value::as_f64).map(|v| v as f32);
+            extras::layer_style(
+                str_arg(args, "db").as_deref(),
+                str_arg(args, "id").unwrap_or_default().as_str(),
+                f("point_radius"),
+                f("line_width"),
+                f("opacity"),
+                args.get("reset").and_then(Value::as_bool).unwrap_or(false),
+            )
+        }
         "setup.show" => extras::setup_show(),
         "setup.check" => extras::setup_check(),
         "setup.set" => extras::setup_set(&extras::SetupChange {
@@ -2198,6 +2233,19 @@ fn real_main() {
                 "layer.visible",
             );
         }
+        Commands::LayerStyle {
+            id,
+            point_radius,
+            line_width,
+            opacity,
+            reset,
+            db,
+            json,
+        } => show(
+            extras::layer_style(db.as_deref(), &id, point_radius, line_width, opacity, reset),
+            json,
+            "layer.style",
+        ),
         Commands::SetupShow { json } => show(extras::setup_show(), json, "setup.show"),
         Commands::SetupCheck { json } => show(extras::setup_check(), json, "setup.check"),
         Commands::SetupSet {
@@ -2240,7 +2288,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 29);
+        assert_eq!(tools.len(), 30);
     }
 
     #[test]

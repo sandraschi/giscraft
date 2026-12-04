@@ -135,6 +135,72 @@ impl GisCraftApp {
                     },
                 }
             }
+            "layer.style" => {
+                let id = str_param("id");
+                let f = |k: &str| params.get(k).and_then(|v| v.as_f64()).map(|v| v as f32);
+                let reset = params
+                    .get("reset")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let Some(row) = self.layers.iter().find(|l| l.id == id) else {
+                    return serde_json::json!({"error": format!("no layer with id '{id}'")});
+                };
+                let before = row.symbology;
+                let after = if reset {
+                    store::Symbology::default()
+                } else {
+                    before.with(f("point_radius"), f("line_width"), f("opacity"))
+                };
+                match self
+                    .open_db()
+                    .and_then(|c| store::set_symbology(&c, &id, &after))
+                {
+                    Ok(_) => {
+                        self.history.record(undo::Edit::Style {
+                            id: id.clone(),
+                            before,
+                            after,
+                        });
+                        self.refresh();
+                        serde_json::json!({"id": id, "before": before, "symbology": after})
+                    }
+                    Err(e) => serde_json::json!({"error": e.to_string()}),
+                }
+            }
+            "layer.visible" => {
+                let id = str_param("id");
+                let Some(visible) = params.get("visible").and_then(|v| v.as_bool()) else {
+                    return serde_json::json!({"error": "invalid params: visible must be true or false"});
+                };
+                let targets: Vec<(String, bool)> = self
+                    .layers
+                    .iter()
+                    .filter(|l| id == "all" || l.id == id)
+                    .map(|l| (l.id.clone(), l.visible))
+                    .collect();
+                if targets.is_empty() {
+                    return serde_json::json!({"error": format!("no layer with id '{id}'")});
+                }
+                let mut changed = Vec::new();
+                for (lid, before) in &targets {
+                    match self
+                        .open_db()
+                        .and_then(|c| store::set_visible(&c, lid, visible))
+                    {
+                        Ok(_) if *before != visible => {
+                            changed.push((lid.clone(), *before, visible))
+                        }
+                        Ok(_) => {}
+                        Err(e) => return serde_json::json!({"error": e.to_string()}),
+                    }
+                }
+                if !changed.is_empty() {
+                    self.history.record(undo::Edit::Visible(changed));
+                }
+                self.refresh();
+                let ids: Vec<String> = targets.into_iter().map(|(l, _)| l).collect();
+                serde_json::json!({"visible": visible, "layers": ids})
+            }
             "ui.inspect" => {
                 let canvas = self
                     .last_rect
@@ -192,6 +258,7 @@ impl GisCraftApp {
                                     geom_type: l.geom_type,
                                     visible: l.visible,
                                     color: l.color,
+                                    symbology: l.symbology,
                                     features: n,
                                 }
                             })

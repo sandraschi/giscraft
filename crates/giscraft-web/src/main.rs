@@ -278,12 +278,19 @@ async fn preview_png(Query(q): Query<PreviewQuery>) -> axum::response::Response 
         .unwrap_or_else(giscraft_core::tiles::tile_url_template);
     let styles: Vec<giscraft_core::render::LayerStyle> = layers
         .iter()
-        .map(|l| giscraft_core::render::LayerStyle {
-            id: l.id.clone(),
-            visible: l.visible,
-            color: giscraft_core::tiles::parse_layer_color(&l.color)
-                .ok()
-                .flatten(),
+        .map(|l| {
+            giscraft_core::render::LayerStyle::new(
+                l.id.clone(),
+                l.visible,
+                giscraft_core::tiles::parse_layer_color(&l.color)
+                    .ok()
+                    .flatten(),
+            )
+            .with_symbology(
+                l.symbology.point_radius,
+                l.symbology.line_width,
+                l.symbology.opacity,
+            )
         })
         .collect();
     // The shared renderer (same picture as `giscraft-mcp export.png`). It does

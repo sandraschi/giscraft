@@ -54,11 +54,12 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] File pickers for import/export; processing toolbox dock; 7-locale menu strings.
 - [x] Async tile worker (the frame uploads decoded textures; fetch runs off the UI thread).
 - [x] Attribute table dock (F6) (name, kind, coordinates; row click highlights the feature).
-- [ ] Symbology: point size, stroke, opacity, categorized and graduated (1-2 days).
-- [ ] Undo/redo for layer and feature edits (1 day).
+- [x] Symbology: point size, line width, opacity per layer, in canvas, PNG export and web preview, with MCP/CLI `layer.style` (2026-12-04).
+- [ ] Categorized and graduated symbology (1 day).
+- [x] Undo/redo for layer edits: show/hide, color, style, remove, added layers (2026-12-04, unit tests plus an app-level flow test). Feature-level edits do not exist yet, so there is nothing to undo there.
 - [x] Project files instead of one implicit DB: File > New, Open, Open Recent, Save As; every operation uses the open project (2026-12-04, tests for the recent list and the project-file check).
-- [ ] Drag and drop files (0.5 day).
-- [ ] Errors surfaced as a toast or banner, not only the log panel (0.5 day).
+- [x] Drag and drop files: GeoJSON, CSV, .db projects (2026-12-04).
+- [x] Errors surfaced as toasts, not only the log panel (2026-12-04).
 - [x] Split `main.rs` (4,371 lines by then) into modules; about 1,400 lines left (2026-12-04).
 
 ## Tier 4 - Craft menu bar, help suite, look, packaging (2-3 days)
@@ -101,8 +102,8 @@ model loop; capped and retried once. Ollama reports `audio` capability for gemma
 so speech in (L5) may not need a separate STT engine: test before choosing speech-mcp or speechcraft.
 
 ## Order
-State on 2026-12-04: Tier 0 to 2 essentially done; Tier 3 and 4 open items are drag and drop, error
-toasts, undo, symbology, kittest image snapshots and the first release through `scripts/release.ps1`.
+State on 2026-12-04 (evening of the same night): Tier 0 to 3 done except categorized/graduated symbology;
+Tier 4 open items are kittest image snapshots and publishing the first release through `scripts/release.ps1`.
 
 Original order (2026-11-14):
 1. Tier 0 (0.5 day).

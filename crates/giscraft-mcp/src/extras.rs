@@ -43,10 +43,17 @@ pub fn export_png(
     };
     let styles: Vec<render::LayerStyle> = layers
         .iter()
-        .map(|l| render::LayerStyle {
-            id: l.id.clone(),
-            visible: l.visible,
-            color: tiles::parse_layer_color(&l.color).ok().flatten(),
+        .map(|l| {
+            render::LayerStyle::new(
+                l.id.clone(),
+                l.visible,
+                tiles::parse_layer_color(&l.color).ok().flatten(),
+            )
+            .with_symbology(
+                l.symbology.point_radius,
+                l.symbology.line_width,
+                l.symbology.opacity,
+            )
         })
         .collect();
     // Basemap: the first visible raster layer with a usable template, else the default.
@@ -278,6 +285,49 @@ pub fn layer_visible(db: Option<&str>, id: &str, visible: bool) -> Value {
     json!({"visible": visible, "layers": changed})
 }
 
+/// Set a layer's point size, line width and/or opacity (the rest stays), or
+/// `reset` to the default look. Returns the style before and after.
+pub fn layer_style(
+    db: Option<&str>,
+    id: &str,
+    point_radius: Option<f32>,
+    line_width: Option<f32>,
+    opacity: Option<f32>,
+    reset: bool,
+) -> Value {
+    let op = "layer.style";
+    let id = id.trim();
+    if id.is_empty() {
+        return fail(op, "invalid input: id must not be empty");
+    }
+    if !reset && point_radius.is_none() && line_width.is_none() && opacity.is_none() {
+        return fail(
+            op,
+            "invalid input: give point_radius, line_width, opacity or reset",
+        );
+    }
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    let before = match store::list_layers(&conn) {
+        Ok(l) => match l.into_iter().find(|l| l.id == id) {
+            Some(l) => l.symbology,
+            None => return fail(op, format!("invalid input: no layer with id '{id}'")),
+        },
+        Err(e) => return fail(op, e),
+    };
+    let after = if reset {
+        store::Symbology::default()
+    } else {
+        before.with(point_radius, line_width, opacity)
+    };
+    match store::set_symbology(&conn, id, &after) {
+        Ok(_) => json!({"id": id, "before": before, "symbology": after}),
+        Err(e) => fail(op, e),
+    }
+}
+
 // ---------------------------------------------------------------- setup
 
 /// The saved first-run setup and where it lives.
@@ -377,6 +427,39 @@ pub fn setup_set(change: &SetupChange) -> Value {
             json!({"path": path.display().to_string(), "setup": s, "note": "the desktop app applies endpoint changes at its next launch (or right away via its wizard)"})
         }
         Err(e) => fail(op, e),
+    }
+}
+
+#[cfg(test)]
+mod style_tests {
+    use super::*;
+
+    #[test]
+    fn layer_style_changes_only_what_is_given_and_refuses_junk() {
+        let path = std::env::temp_dir().join(format!("gis-mcp-style-{}.db", std::process::id()));
+        let db = path.to_string_lossy().to_string();
+        let _ = std::fs::remove_file(&path);
+        let made = store::open_at(Some(&db)).and_then(|c| {
+            store::add_layer(
+                &c,
+                &store::StoredLayer::new("pts".into(), "Pts".into(), None, None, None),
+            )
+        });
+        assert!(made.is_ok());
+        let v = layer_style(Some(&db), "pts", Some(9.0), None, Some(0.5), false);
+        assert_eq!(v["symbology"]["point_radius"], 9.0, "{v}");
+        assert_eq!(v["symbology"]["line_width"], 2.0, "untouched");
+        assert_eq!(v["symbology"]["opacity"], 0.5);
+        assert!(
+            layer_style(Some(&db), "pts", Some(99.0), None, None, false)["error"]
+                .as_str()
+                .is_some_and(|e| e.contains("point_radius"))
+        );
+        assert!(layer_style(Some(&db), "nope", Some(5.0), None, None, false)["error"].is_string());
+        assert!(layer_style(Some(&db), "pts", None, None, None, false)["error"].is_string());
+        let r = layer_style(Some(&db), "pts", None, None, None, true);
+        assert_eq!(r["symbology"]["point_radius"], 4.0, "{r}");
+        let _ = std::fs::remove_file(&path);
     }
 }
 

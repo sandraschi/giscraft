@@ -435,6 +435,20 @@ impl HelpState {
                 shortcut_row(ui, "Ctrl + Q", "Quit");
 
                 ui.add_space(8.0);
+                ui.heading("Editing");
+                shortcut_row(
+                    ui,
+                    "Ctrl + Z",
+                    "Undo the last layer edit (show/hide, color, style, remove, add)",
+                );
+                shortcut_row(ui, "Ctrl + Y / Ctrl + Shift + Z", "Redo");
+                shortcut_row(
+                    ui,
+                    "Drop files",
+                    "GeoJSON / CSV become layers, a .db project opens",
+                );
+
+                ui.add_space(8.0);
                 ui.heading("Canvas & Navigation");
                 shortcut_row(ui, "Left-drag", "Pan map canvas");
                 shortcut_row(ui, "Mouse wheel", "Zoom centered at cursor");
@@ -652,7 +666,7 @@ fn render_usage(ui: &mut egui::Ui) {
     ui.heading("MCP stdio & Live GUI Bridge");
     ui.label("• Headless: giscraft-mcp mcp (reads/writes $GISCRAFT_DB or ./giscraft.db).");
     ui.label("• Live Bridge: Start GUI with `giscraft -- --control 19250`, then run `giscraft-mcp mcp --connect 19250` so all DB mutations render live on the canvas without SQLite lock contention.");
-    ui.label("• 18 MCP Tools: status, project.status, layer.add, layer.list, layer.import, layer.remove, layer.color, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, map.forge, wkt.show, doppler.locate, export.png (currently unsupported).");
+    ui.label("• 29 MCP Tools (full list: docs/TOOLS.md), among them: status, project.status, layer.add, layer.list, layer.import, layer.remove, layer.color, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, map.forge, wkt.show, doppler.locate, export.png (currently unsupported).");
 }
 
 fn render_tips_tricks(ui: &mut egui::Ui) {

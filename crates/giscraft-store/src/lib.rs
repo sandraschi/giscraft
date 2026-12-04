@@ -21,6 +21,69 @@ pub struct StoredLayer {
     pub visible: bool,
     /// Display color as `#rrggbb`. Empty = deterministic palette by id.
     pub color: String,
+    /// Point size, line width, opacity. Old projects and JSON without it get
+    /// the defaults (the look before symbology existed).
+    #[serde(default)]
+    pub symbology: Symbology,
+}
+
+/// How a layer is drawn, beyond its color.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Symbology {
+    /// Point marker radius in pixels (1..=20).
+    pub point_radius: f32,
+    /// Line and polygon outline width in pixels (0.5..=12).
+    pub line_width: f32,
+    /// 0.05..=1.0; polygon fill is drawn at 35% of this.
+    pub opacity: f32,
+}
+
+impl Default for Symbology {
+    fn default() -> Self {
+        Self {
+            point_radius: 4.0,
+            line_width: 2.0,
+            opacity: 1.0,
+        }
+    }
+}
+
+impl Symbology {
+    pub const POINT_RADIUS: std::ops::RangeInclusive<f32> = 1.0..=20.0;
+    pub const LINE_WIDTH: std::ops::RangeInclusive<f32> = 0.5..=12.0;
+    pub const OPACITY: std::ops::RangeInclusive<f32> = 0.05..=1.0;
+
+    /// This style with the given values replaced (the rest stays).
+    pub fn with(
+        self,
+        point_radius: Option<f32>,
+        line_width: Option<f32>,
+        opacity: Option<f32>,
+    ) -> Self {
+        Self {
+            point_radius: point_radius.unwrap_or(self.point_radius),
+            line_width: line_width.unwrap_or(self.line_width),
+            opacity: opacity.unwrap_or(self.opacity),
+        }
+    }
+
+    /// Out-of-range or non-finite values are an error, never clamped silently.
+    pub fn validate(&self) -> Result<(), StoreError> {
+        let check = |name: &str, v: f32, r: &std::ops::RangeInclusive<f32>| {
+            if v.is_finite() && r.contains(&v) {
+                Ok(())
+            } else {
+                Err(StoreError::InvalidInput(format!(
+                    "{name} must be {}..={}, got {v}",
+                    r.start(),
+                    r.end()
+                )))
+            }
+        };
+        check("point_radius", self.point_radius, &Self::POINT_RADIUS)?;
+        check("line_width", self.line_width, &Self::LINE_WIDTH)?;
+        check("opacity", self.opacity, &Self::OPACITY)
+    }
 }
 
 /// One ingested point feature. Overpass hits land here via `replace_features`.
@@ -53,6 +116,7 @@ impl StoredLayer {
             crs: crs.unwrap_or_else(|| "EPSG:4326".to_string()),
             visible: true,
             color: String::new(),
+            symbology: Symbology::default(),
         }
     }
 }
@@ -83,7 +147,10 @@ pub fn init_db(conn: &Connection) -> Result<(), StoreError> {
             geom_type TEXT NOT NULL DEFAULT 'point',
             crs TEXT NOT NULL DEFAULT 'EPSG:4326',
             visible INTEGER NOT NULL DEFAULT 1,
-            color TEXT NOT NULL DEFAULT ''
+            color TEXT NOT NULL DEFAULT '',
+            point_radius REAL NOT NULL DEFAULT 4.0,
+            line_width REAL NOT NULL DEFAULT 2.0,
+            opacity REAL NOT NULL DEFAULT 1.0
         );
         CREATE TABLE IF NOT EXISTS features (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -112,6 +179,9 @@ pub fn init_db(conn: &Connection) -> Result<(), StoreError> {
         "ALTER TABLE layers ADD COLUMN crs TEXT NOT NULL DEFAULT 'EPSG:4326'",
         "ALTER TABLE layers ADD COLUMN visible INTEGER NOT NULL DEFAULT 1",
         "ALTER TABLE layers ADD COLUMN color TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE layers ADD COLUMN point_radius REAL NOT NULL DEFAULT 4.0",
+        "ALTER TABLE layers ADD COLUMN line_width REAL NOT NULL DEFAULT 2.0",
+        "ALTER TABLE layers ADD COLUMN opacity REAL NOT NULL DEFAULT 1.0",
         "ALTER TABLE features ADD COLUMN geom_json TEXT",
     ] {
         match conn.execute_batch(alter) {
@@ -137,7 +207,7 @@ pub fn add_layer(conn: &Connection, layer: &StoredLayer) -> Result<(), StoreErro
         ));
     }
     conn.execute(
-        "INSERT OR REPLACE INTO layers (id, name, source, geom_type, crs, visible, color) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT OR REPLACE INTO layers (id, name, source, geom_type, crs, visible, color, point_radius, line_width, opacity) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             layer.id,
             layer.name,
@@ -145,7 +215,10 @@ pub fn add_layer(conn: &Connection, layer: &StoredLayer) -> Result<(), StoreErro
             layer.geom_type,
             layer.crs,
             layer.visible as i64,
-            layer.color
+            layer.color,
+            f64::from(layer.symbology.point_radius),
+            f64::from(layer.symbology.line_width),
+            f64::from(layer.symbology.opacity)
         ],
     )
     .map_err(|e| StoreError::Sql(e.to_string()))?;
@@ -154,12 +227,16 @@ pub fn add_layer(conn: &Connection, layer: &StoredLayer) -> Result<(), StoreErro
 
 pub fn list_layers(conn: &Connection) -> Result<Vec<StoredLayer>, StoreError> {
     let mut stmt = conn
-        .prepare("SELECT id, name, source, geom_type, crs, visible, color FROM layers ORDER BY id")
+        .prepare("SELECT id, name, source, geom_type, crs, visible, color, point_radius, line_width, opacity FROM layers ORDER BY id")
         .map_err(|e| StoreError::Sql(e.to_string()))?;
     let rows = stmt
         .query_map([], |row| {
             let visible: i64 = row.get(5)?;
             let color: Option<String> = row.get(6).unwrap_or(None);
+            let d = Symbology::default();
+            let num = |i: usize, default: f32| -> f32 {
+                row.get::<_, f64>(i).map(|v| v as f32).unwrap_or(default)
+            };
             Ok(StoredLayer {
                 id: row.get(0)?,
                 name: row.get(1)?,
@@ -168,6 +245,11 @@ pub fn list_layers(conn: &Connection) -> Result<Vec<StoredLayer>, StoreError> {
                 crs: row.get(4)?,
                 visible: visible != 0,
                 color: color.unwrap_or_default(),
+                symbology: Symbology {
+                    point_radius: num(7, d.point_radius),
+                    line_width: num(8, d.line_width),
+                    opacity: num(9, d.opacity),
+                },
             })
         })
         .map_err(|e| StoreError::Sql(e.to_string()))?;
@@ -224,6 +306,27 @@ pub fn set_visible(conn: &Connection, id: &str, visible: bool) -> Result<bool, S
         .execute(
             "UPDATE layers SET visible = ?1 WHERE id = ?2",
             params![visible as i64, id],
+        )
+        .map_err(|e| StoreError::Sql(e.to_string()))?;
+    Ok(n > 0)
+}
+
+/// Set a layer's point size, line width and opacity. Ok(false) when the layer
+/// does not exist; out-of-range values are an `InvalidInput` error.
+pub fn set_symbology(conn: &Connection, id: &str, sym: &Symbology) -> Result<bool, StoreError> {
+    if id.trim().is_empty() {
+        return Err(StoreError::InvalidInput("id must not be empty".to_string()));
+    }
+    sym.validate()?;
+    let n = conn
+        .execute(
+            "UPDATE layers SET point_radius = ?1, line_width = ?2, opacity = ?3 WHERE id = ?4",
+            params![
+                f64::from(sym.point_radius),
+                f64::from(sym.line_width),
+                f64::from(sym.opacity),
+                id
+            ],
         )
         .map_err(|e| StoreError::Sql(e.to_string()))?;
     Ok(n > 0)
@@ -882,6 +985,63 @@ mod tests {
                 assert!(!layers[0].visible);
             }
         }
+    }
+
+    #[test]
+    fn symbology_roundtrip_fence_and_old_schema_migration() {
+        let path = std::env::temp_dir().join(format!("gis-store-sym-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        // An old project: the 7-column layers table without symbology.
+        let old = Connection::open(&path).and_then(|c| {
+            c.execute_batch(
+                "CREATE TABLE layers (id TEXT PRIMARY KEY, name TEXT NOT NULL, source TEXT NOT NULL,
+                 geom_type TEXT NOT NULL DEFAULT 'point', crs TEXT NOT NULL DEFAULT 'EPSG:4326',
+                 visible INTEGER NOT NULL DEFAULT 1, color TEXT NOT NULL DEFAULT '');
+                 INSERT INTO layers (id, name, source) VALUES ('old', 'Old', 'osm');",
+            )
+        });
+        assert!(old.is_ok(), "{old:?}");
+        let conn = open_at(Some(&path.to_string_lossy()));
+        assert!(conn.is_ok(), "migration failed: {:?}", conn.err());
+        let Ok(conn) = conn else { return };
+        let layers = list_layers(&conn).unwrap_or_default();
+        assert_eq!(layers.len(), 1);
+        assert_eq!(
+            layers[0].symbology,
+            Symbology::default(),
+            "old rows get the old look"
+        );
+        let s = Symbology {
+            point_radius: 9.0,
+            line_width: 4.5,
+            opacity: 0.4,
+        };
+        assert_eq!(set_symbology(&conn, "old", &s).ok(), Some(true));
+        assert_eq!(list_layers(&conn).unwrap_or_default()[0].symbology, s);
+        assert_eq!(set_symbology(&conn, "missing", &s).ok(), Some(false));
+        for bad in [
+            Symbology {
+                point_radius: 0.0,
+                ..s
+            },
+            Symbology {
+                line_width: 40.0,
+                ..s
+            },
+            Symbology {
+                opacity: f32::NAN,
+                ..s
+            },
+        ] {
+            assert!(set_symbology(&conn, "old", &bad).is_err(), "{bad:?}");
+        }
+        // add_layer (upsert) keeps a style, so undo of a remove restores it.
+        let mut l = list_layers(&conn).unwrap_or_default().remove(0);
+        l.name = "Renamed".to_string();
+        assert!(add_layer(&conn, &l).is_ok());
+        assert_eq!(list_layers(&conn).unwrap_or_default()[0].symbology, s);
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

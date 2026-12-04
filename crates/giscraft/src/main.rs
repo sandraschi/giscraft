@@ -96,6 +96,7 @@ struct LayerRow {
     geom_type: String,
     visible: bool,
     color: String,
+    symbology: store::Symbology,
     features: u64,
 }
 
@@ -302,6 +303,7 @@ impl GisCraftApp {
                                     geom_type: l.geom_type,
                                     visible: l.visible,
                                     color: l.color,
+                                    symbology: l.symbology,
                                     features: n,
                                 }
                             })
@@ -325,6 +327,15 @@ impl GisCraftApp {
             })
         });
         self.note_new_layers();
+    }
+
+    /// Point size, line width and opacity of a layer (defaults for unknown ids).
+    fn layer_symbology(&self, layer_id: &str) -> store::Symbology {
+        self.layers
+            .iter()
+            .find(|l| l.id == layer_id)
+            .map(|l| l.symbology)
+            .unwrap_or_default()
     }
 
     fn is_visible(&self, layer_id: &str) -> bool {
@@ -1093,6 +1104,7 @@ mod tests {
             visible: true,
             color: String::new(),
             features: 2,
+            symbology: store::Symbology::default(),
         }]
     }
 
@@ -1149,6 +1161,7 @@ mod tests {
             visible: true,
             color: String::new(),
             features: 1,
+            symbology: store::Symbology::default(),
         }];
         let fit = fit_view(&[line], &layers, 800.0, 600.0, None);
         let zoom = fit.map(|(_, _, z)| z).unwrap_or(99.0);
@@ -1291,6 +1304,7 @@ mod tests {
                 visible,
                 color: String::new(),
                 features: features.len() as u64,
+                symbology: store::Symbology::default(),
             }],
             features,
             selected: None,

@@ -13,6 +13,34 @@ pub struct LayerStyle {
     pub visible: bool,
     /// Stored colour; None uses the palette colour for the id.
     pub color: Option<(u8, u8, u8)>,
+    /// Point marker radius in pixels.
+    pub point_radius: f32,
+    /// Line and polygon outline width in pixels (same as the app canvas).
+    pub line_width: f32,
+    /// 0..=1 for points and lines; polygon fill uses 35% of it.
+    pub opacity: f32,
+}
+
+impl LayerStyle {
+    /// The default look: 4 px points, 2 px lines, opaque.
+    pub fn new(id: impl Into<String>, visible: bool, color: Option<(u8, u8, u8)>) -> Self {
+        Self {
+            id: id.into(),
+            visible,
+            color,
+            point_radius: 4.0,
+            line_width: 2.0,
+            opacity: 1.0,
+        }
+    }
+
+    /// The same with a stored point size, line width and opacity.
+    pub fn with_symbology(mut self, point_radius: f32, line_width: f32, opacity: f32) -> Self {
+        self.point_radius = point_radius;
+        self.line_width = line_width;
+        self.opacity = opacity;
+        self
+    }
 }
 
 /// One feature to draw: centroid plus optional GeoJSON geometry.
@@ -162,30 +190,58 @@ impl Canvas {
             }
         }
     }
-    /// 35% colour over what is there.
-    fn blend(&mut self, x: i32, y: i32, c: (u8, u8, u8)) {
+    /// `alpha` (0..=1) of the colour over what is there.
+    fn blend(&mut self, x: i32, y: i32, c: (u8, u8, u8), alpha: f32) {
+        let a = (alpha.clamp(0.0, 1.0) * 256.0) as u32;
         if let Some(i) = self.idx(x, y) {
             if let Some(p) = self.px.get_mut(i..i + 3) {
                 for (dst, src) in p.iter_mut().zip([c.0, c.1, c.2]) {
-                    *dst = ((u32::from(src) * 35 + u32::from(*dst) * 65) / 100) as u8;
+                    *dst = ((u32::from(src) * a + u32::from(*dst) * (256 - a)) / 256) as u8;
                 }
             }
         }
     }
-    fn seg(&mut self, a: (i32, i32), b: (i32, i32), c: (u8, u8, u8), thick: bool) {
+    /// Pixels of a round brush of `radius` at (x, y).
+    fn stamp(set: &mut std::collections::HashSet<(i32, i32)>, x: i32, y: i32, radius: f32) {
+        let r = radius.max(0.0);
+        let ri = r.ceil() as i32;
+        let r2 = r * r + 0.25;
+        for dy in -ri..=ri {
+            for dx in -ri..=ri {
+                if (dx * dx + dy * dy) as f32 <= r2 {
+                    set.insert((x + dx, y + dy));
+                }
+            }
+        }
+    }
+    /// A segment `width` pixels wide, added to `set`.
+    fn seg(
+        set: &mut std::collections::HashSet<(i32, i32)>,
+        a: (i32, i32),
+        b: (i32, i32),
+        width: f32,
+    ) {
         let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).max(1);
+        let r = (width - 1.0).max(0.0) / 2.0;
         for i in 0..=steps {
             let t = i as f32 / steps as f32;
             let x = (a.0 as f32 + (b.0 - a.0) as f32 * t).round() as i32;
             let y = (a.1 as f32 + (b.1 - a.1) as f32 * t).round() as i32;
-            self.put(x, y, c);
-            if thick {
-                self.put(x + 1, y, c);
-                self.put(x, y + 1, c);
+            Self::stamp(set, x, y, r);
+        }
+    }
+    /// Blend every pixel of a shape once (overlapping brush stamps must not
+    /// darken a translucent line).
+    fn paint(&mut self, set: &std::collections::HashSet<(i32, i32)>, c: (u8, u8, u8), alpha: f32) {
+        for &(x, y) in set {
+            if alpha >= 1.0 {
+                self.put(x, y, c);
+            } else {
+                self.blend(x, y, c, alpha);
             }
         }
     }
-    fn tri(&mut self, a: (i32, i32), b: (i32, i32), c: (i32, i32), col: (u8, u8, u8)) {
+    fn tri(&mut self, a: (i32, i32), b: (i32, i32), c: (i32, i32), col: (u8, u8, u8), alpha: f32) {
         let edge = |p: (i32, i32), q: (i32, i32), r: (i32, i32)| {
             i64::from(r.0 - p.0) * i64::from(q.1 - p.1)
                 - i64::from(r.1 - p.1) * i64::from(q.0 - p.0)
@@ -212,7 +268,7 @@ impl Canvas {
                     w0 <= 0 && w1 <= 0 && w2 <= 0
                 };
                 if inside {
-                    self.blend(x, y, col);
+                    self.blend(x, y, col, alpha);
                 }
             }
         }
@@ -292,10 +348,15 @@ pub fn render(
         if !drawn(styles, only, f.layer_id) {
             continue;
         }
-        let col = style(styles, f.layer_id)
+        let st = style(styles, f.layer_id);
+        let col = st
             .and_then(|s| s.color)
             .unwrap_or_else(|| tiles::layer_color(f.layer_id));
+        let (radius, width, opacity) = st
+            .map(|s| (s.point_radius, s.line_width, s.opacity))
+            .unwrap_or((4.0, 2.0, 1.0));
         stats.features_drawn += 1;
+        let mut px = std::collections::HashSet::new();
         match parse_geom(f.geom_json) {
             Some(Geom::Poly(ring)) => {
                 let idx = triangulate::earcut_tris(&ring);
@@ -303,29 +364,30 @@ pub fn render(
                     if let (Some(a), Some(b), Some(c)) =
                         (ring.get(t[0]), ring.get(t[1]), ring.get(t[2]))
                     {
-                        cv.tri(proj(a.0, a.1), proj(b.0, b.1), proj(c.0, c.1), col);
+                        cv.tri(
+                            proj(a.0, a.1),
+                            proj(b.0, b.1),
+                            proj(c.0, c.1),
+                            col,
+                            0.35 * opacity,
+                        );
                     }
                 }
                 for w in ring.windows(2) {
-                    cv.seg(proj(w[0].0, w[0].1), proj(w[1].0, w[1].1), col, false);
+                    Canvas::seg(&mut px, proj(w[0].0, w[0].1), proj(w[1].0, w[1].1), width);
                 }
             }
             Some(Geom::Line(pts)) => {
                 for w in pts.windows(2) {
-                    cv.seg(proj(w[0].0, w[0].1), proj(w[1].0, w[1].1), col, true);
+                    Canvas::seg(&mut px, proj(w[0].0, w[0].1), proj(w[1].0, w[1].1), width);
                 }
             }
             None => {
                 let (cx, cy) = proj(f.lng, f.lat);
-                for dy in -3..=3 {
-                    for dx in -3..=3 {
-                        if dx * dx + dy * dy <= 9 {
-                            cv.put(cx + dx, cy + dy, col);
-                        }
-                    }
-                }
+                Canvas::stamp(&mut px, cx, cy, radius);
             }
         }
+        cv.paint(&px, col, opacity);
     }
     Ok((
         Raster {
@@ -363,17 +425,93 @@ mod tests {
 
     fn styles() -> Vec<LayerStyle> {
         vec![
-            LayerStyle {
-                id: "sq".into(),
-                visible: true,
-                color: Some((255, 0, 0)),
-            },
-            LayerStyle {
-                id: "hidden".into(),
-                visible: false,
-                color: Some((0, 255, 0)),
-            },
+            LayerStyle::new("sq", true, Some((255, 0, 0))),
+            LayerStyle::new("hidden", false, Some((0, 255, 0))),
         ]
+    }
+
+    /// Count pixels of exactly this colour.
+    fn count(r: &Raster, c: (u8, u8, u8)) -> usize {
+        r.rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| (p[0], p[1], p[2]) == c)
+            .count()
+    }
+
+    #[test]
+    fn point_size_and_opacity_change_the_pixels() -> Result<(), GisError> {
+        let feats = [Feature {
+            layer_id: "pt",
+            lng: 16.37,
+            lat: 48.21,
+            geom_json: None,
+        }];
+        let view = Some(View {
+            lng: 16.37,
+            lat: 48.21,
+            zoom: 15.0,
+        });
+        let red = (255, 0, 0);
+        let draw = |s: LayerStyle| render(&feats, &[s], 64, 64, view, None, None);
+        let (small, _, _) =
+            draw(LayerStyle::new("pt", true, Some(red)).with_symbology(2.0, 2.0, 1.0))?;
+        let (big, _, _) =
+            draw(LayerStyle::new("pt", true, Some(red)).with_symbology(8.0, 2.0, 1.0))?;
+        let (n_small, n_big) = (count(&small, red), count(&big, red));
+        assert!(n_small > 5 && n_big > n_small * 8, "{n_small} vs {n_big}");
+        let (faint, _, _) =
+            draw(LayerStyle::new("pt", true, Some(red)).with_symbology(8.0, 2.0, 0.5))?;
+        assert_eq!(count(&faint, red), 0, "half opacity never reaches pure red");
+        let centre = faint.rgb(32, 32).unwrap_or_default();
+        assert!(centre.0 > 100 && centre.0 < 200, "blended, got {centre:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_wide_line_is_wider_and_translucent_lines_are_even() -> Result<(), GisError> {
+        const LINE: &str = r#"{"type":"LineString","coordinates":[[16.36,48.21],[16.38,48.21]]}"#;
+        let feats = [Feature {
+            layer_id: "ln",
+            lng: 16.37,
+            lat: 48.21,
+            geom_json: Some(LINE),
+        }];
+        let view = Some(View {
+            lng: 16.37,
+            lat: 48.21,
+            zoom: 15.0,
+        });
+        let c = (0, 0, 255);
+        let draw = |w: f32, o: f32| {
+            render(
+                &feats,
+                &[LayerStyle::new("ln", true, Some(c)).with_symbology(4.0, w, o)],
+                200,
+                40,
+                view,
+                None,
+                None,
+            )
+        };
+        let column = |r: &Raster, x: u32| {
+            (0..r.height)
+                .filter(|y| r.rgb(x, *y) != Some(BACKGROUND))
+                .count()
+        };
+        let (thin, _, _) = draw(1.0, 1.0)?;
+        let (wide, _, _) = draw(9.0, 1.0)?;
+        assert_eq!(column(&thin, 100), 1);
+        assert_eq!(column(&wide, 100), 9);
+        // Translucent: every covered pixel gets the same colour (blended once).
+        let (half, _, _) = draw(9.0, 0.5)?;
+        let shades: std::collections::HashSet<_> = (0..half.height)
+            .filter_map(|y| half.rgb(100, y))
+            .filter(|p| *p != BACKGROUND)
+            .collect();
+        assert_eq!(shades.len(), 1, "{shades:?}");
+        Ok(())
     }
 
     const SQUARE: &str = r#"{"type":"Polygon","coordinates":[[[16.3,48.2],[16.4,48.2],[16.4,48.25],[16.3,48.25],[16.3,48.2]]]}"#;
@@ -403,13 +541,14 @@ mod tests {
         );
         let (x, y) = tiles::project(16.32, 48.21, view.lng, view.lat, view.zoom, 160.0, 100.0);
         let px = img.rgb(x.round() as u32, y.round() as u32);
-        // 35% red over the dark background.
+        // 35% red over the dark background (alpha in 256ths: 0.35 * 256 = 89).
+        let a = (0.35f32 * 256.0) as u32;
         assert_eq!(
             px,
             Some((
-                ((255u32 * 35 + 5 * 65) / 100) as u8,
-                ((5u32 * 65) / 100) as u8,
-                ((7u32 * 65) / 100) as u8
+                ((255 * a + 5 * (256 - a)) / 256) as u8,
+                ((5 * (256 - a)) / 256) as u8,
+                ((7 * (256 - a)) / 256) as u8
             ))
         );
         let png = img.to_png()?;

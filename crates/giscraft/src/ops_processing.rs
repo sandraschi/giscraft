@@ -52,6 +52,7 @@ impl GisCraftApp {
                     crs: "EPSG:4326".to_string(),
                     visible: true,
                     color: String::new(),
+                    symbology: Default::default(),
                 };
                 match store::add_layer(&conn, &layer)
                     .and_then(|()| store::replace_features(&conn, layer_id, &rows).map(|_| ()))
@@ -126,6 +127,7 @@ impl GisCraftApp {
                     crs: "EPSG:4326".to_string(),
                     visible: true,
                     color: String::new(),
+                    symbology: Default::default(),
                 };
                 match store::add_layer(&conn, &layer)
                     .and_then(|()| store::replace_features(&conn, &layer_id, &rows).map(|_| ()))
@@ -198,6 +200,7 @@ impl GisCraftApp {
                                 crs: "EPSG:4326".to_string(),
                                 visible: true,
                                 color: String::new(),
+                                symbology: Default::default(),
                             };
                             match store::add_layer(&conn, &layer).and_then(|()| {
                                 store::replace_features(&conn, &out_id, &rows).map(|_| ())
@@ -328,6 +331,7 @@ impl GisCraftApp {
                     crs: "EPSG:4326".to_string(),
                     visible: true,
                     color: String::new(),
+                    symbology: Default::default(),
                 };
                 match store::add_layer(&conn, &layer)
                     .and_then(|()| store::replace_features(&conn, &layer_id, &rows).map(|_| ()))
@@ -418,6 +422,7 @@ impl GisCraftApp {
                     crs: "EPSG:4326".to_string(),
                     visible: true,
                     color: String::new(),
+                    symbology: Default::default(),
                 };
                 match store::add_layer(&conn, &layer)
                     .and_then(|()| store::replace_features(&conn, layer_id, &rows).map(|_| ()))
@@ -625,6 +630,7 @@ impl GisCraftApp {
                                 crs: "EPSG:4326".to_string(),
                                 visible: true,
                                 color: String::new(),
+                                symbology: Default::default(),
                             };
                             match store::add_layer(&conn, &layer).and_then(|()| {
                                 store::replace_features(

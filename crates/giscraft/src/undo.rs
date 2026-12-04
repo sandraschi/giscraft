@@ -26,6 +26,12 @@ pub(crate) enum Edit {
         before: String,
         after: String,
     },
+    /// Point size, line width, opacity.
+    Style {
+        id: String,
+        before: store::Symbology,
+        after: store::Symbology,
+    },
     Removed(LayerSnapshot),
     /// A layer that did not exist before. Filled with a snapshot once undone.
     Added {
@@ -45,6 +51,7 @@ impl Edit {
             }
             Edit::Visible(v) => format!("show/hide {} layers", v.len()),
             Edit::Color { id, .. } => format!("color of {id}"),
+            Edit::Style { id, .. } => format!("style of {id}"),
             Edit::Removed(s) => format!("remove {}", s.layer.name),
             Edit::Added { name, .. } => format!("add {name}"),
         }
@@ -62,20 +69,32 @@ impl History {
     /// A new user edit: pushed on undo, redo is cleared. Consecutive color
     /// changes of one layer (a drag in the color picker) merge into one step.
     pub(crate) fn record(&mut self, edit: Edit) {
-        if let (
-            Some(Edit::Color { id, after, .. }),
-            Edit::Color {
-                id: new_id,
-                after: new_after,
-                ..
-            },
-        ) = (self.undo.last_mut(), &edit)
-        {
-            if id == new_id {
+        match (self.undo.last_mut(), &edit) {
+            (
+                Some(Edit::Color { id, after, .. }),
+                Edit::Color {
+                    id: new_id,
+                    after: new_after,
+                    ..
+                },
+            ) if id == new_id => {
                 *after = new_after.clone();
                 self.redo.clear();
                 return;
             }
+            (
+                Some(Edit::Style { id, after, .. }),
+                Edit::Style {
+                    id: new_id,
+                    after: new_after,
+                    ..
+                },
+            ) if id == new_id => {
+                *after = *new_after;
+                self.redo.clear();
+                return;
+            }
+            _ => {}
         }
         self.undo.push(edit);
         if self.undo.len() > UNDO_DEPTH {
@@ -129,6 +148,10 @@ pub(crate) fn apply(conn: &store::Connection, edit: Edit, undo: bool) -> Result<
         Edit::Color { id, before, after } => {
             store::set_color(conn, &id, if undo { &before } else { &after }).map_err(err)?;
             Ok(Edit::Color { id, before, after })
+        }
+        Edit::Style { id, before, after } => {
+            store::set_symbology(conn, &id, if undo { &before } else { &after }).map_err(err)?;
+            Ok(Edit::Style { id, before, after })
         }
         Edit::Removed(s) => {
             if undo {
@@ -271,6 +294,54 @@ impl GisCraftApp {
         self.known_layer_ids = Some(ids);
     }
 
+    /// Styling dock: point size, line width, opacity sliders and a reset.
+    /// A drag updates the row in memory (no full reload) and is one undo step.
+    pub(crate) fn style_controls(&mut self, ui: &mut egui::Ui, id: &str) {
+        let before = self.layer_symbology(id);
+        let mut sym = before;
+        let mut changed = false;
+        changed |= ui
+            .add(
+                egui::Slider::new(&mut sym.point_radius, store::Symbology::POINT_RADIUS)
+                    .text("Point size"),
+            )
+            .changed();
+        changed |= ui
+            .add(
+                egui::Slider::new(&mut sym.line_width, store::Symbology::LINE_WIDTH)
+                    .text("Line width"),
+            )
+            .changed();
+        changed |= ui
+            .add(egui::Slider::new(&mut sym.opacity, store::Symbology::OPACITY).text("Opacity"))
+            .changed();
+        let default = store::Symbology::default();
+        if before != default && ui.button("Reset style").clicked() {
+            sym = default;
+            changed = true;
+        }
+        if !changed || sym == before {
+            return;
+        }
+        match self
+            .open_db()
+            .and_then(|c| store::set_symbology(&c, id, &sym))
+        {
+            Ok(true) => {
+                self.history.record(Edit::Style {
+                    id: id.to_string(),
+                    before,
+                    after: sym,
+                });
+                if let Some(row) = self.layers.iter_mut().find(|l| l.id == id) {
+                    row.symbology = sym;
+                }
+            }
+            Ok(false) => self.push_log(format!("not found: {id}")),
+            Err(e) => self.push_log(format!("style failed: {e}")),
+        }
+    }
+
     /// A different project (or a cleared one): old steps no longer apply.
     pub(crate) fn reset_history(&mut self) {
         self.history.clear();
@@ -398,6 +469,42 @@ mod tests {
             });
         }
         assert_eq!(h.undo.len(), 1, "one drag, one step");
+        let d = store::Symbology::default();
+        for r in [5.0, 6.0, 7.0] {
+            h.record(Edit::Style {
+                id: "a".to_string(),
+                before: d,
+                after: store::Symbology {
+                    point_radius: r,
+                    ..d
+                },
+            });
+        }
+        assert_eq!(h.undo.len(), 2, "a slider drag is one step too");
+        assert!(matches!(
+            h.undo.last(),
+            Some(Edit::Style { before, after, .. }) if *before == d && after.point_radius == 7.0
+        ));
+        let styled = apply(
+            &conn,
+            Edit::Style {
+                id: "a".to_string(),
+                before: d,
+                after: store::Symbology {
+                    point_radius: 7.0,
+                    ..d
+                },
+            },
+            false,
+        )
+        .and_then(|e| apply(&conn, e, true));
+        assert!(styled.is_ok());
+        let now = store::list_layers(&conn)
+            .ok()
+            .and_then(|l| l.into_iter().find(|l| l.id == "a"))
+            .map(|l| l.symbology);
+        assert_eq!(now, Some(d), "undo restores the old style");
+        h.undo.truncate(1);
         assert_eq!(
             h.undo.last(),
             Some(&Edit::Color {

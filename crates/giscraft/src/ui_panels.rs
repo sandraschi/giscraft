@@ -289,6 +289,7 @@ impl GisCraftApp {
                             Err(e) => self.push_log(format!("color failed: {e}")),
                         }
                     }
+                    self.style_controls(ui, &id);
                     if !stored.is_empty() && ui.button("Reset to palette").clicked() {
                         match self.open_db().and_then(|c| store::set_color(&c, &id, "")) {
                             Ok(_) => {
@@ -453,7 +454,10 @@ impl GisCraftApp {
                 if !self.is_visible(feat.layer_id.as_str()) {
                     continue;
                 }
-                let color = self.layer_draw_color(feat.layer_id.as_str());
+                let sym = self.layer_symbology(feat.layer_id.as_str());
+                let color = self
+                    .layer_draw_color(feat.layer_id.as_str())
+                    .gamma_multiply(sym.opacity);
                 let selected = self.selected.as_ref() == Some(&feat.layer_id);
                 let feature_selected = self.selected_feature == Some(feat_idx);
                 match parse_geom(feat) {
@@ -461,11 +465,12 @@ impl GisCraftApp {
                         // Ear-clipped fill (concave-safe) + outline.
                         let tris = triangulate::earcut_tris(&ring);
                         let mut mesh = egui::Mesh::default();
+                        let base = self.layer_draw_color(feat.layer_id.as_str());
                         let fill = egui::Color32::from_rgba_unmultiplied(
-                            color.r(),
-                            color.g(),
-                            color.b(),
-                            70,
+                            base.r(),
+                            base.g(),
+                            base.b(),
+                            (70.0 * sym.opacity).round() as u8,
                         );
                         for t in tris.as_chunks::<3>().0 {
                             let [ia, ib, ic] = *t;
@@ -503,11 +508,13 @@ impl GisCraftApp {
                             if feature_selected {
                                 painter.add(egui::Shape::closed_line(
                                     pts.clone(),
-                                    egui::Stroke::new(5.0, egui::Color32::WHITE),
+                                    egui::Stroke::new(sym.line_width + 3.0, egui::Color32::WHITE),
                                 ));
                             }
-                            painter
-                                .add(egui::Shape::closed_line(pts, egui::Stroke::new(2.0, color)));
+                            painter.add(egui::Shape::closed_line(
+                                pts,
+                                egui::Stroke::new(sym.line_width, color),
+                            ));
                         }
                     }
                     Some(Geom::Line(line)) => {
@@ -528,10 +535,13 @@ impl GisCraftApp {
                             if feature_selected {
                                 painter.add(egui::Shape::line(
                                     pts.clone(),
-                                    egui::Stroke::new(5.0, egui::Color32::WHITE),
+                                    egui::Stroke::new(sym.line_width + 3.0, egui::Color32::WHITE),
                                 ));
                             }
-                            painter.add(egui::Shape::line(pts, egui::Stroke::new(2.0, color)));
+                            painter.add(egui::Shape::line(
+                                pts,
+                                egui::Stroke::new(sym.line_width, color),
+                            ));
                         }
                     }
                     None => {
@@ -546,12 +556,17 @@ impl GisCraftApp {
                         if !rect.contains(pos) {
                             continue;
                         }
-                        painter.circle_filled(pos, 5.5, egui::Color32::WHITE);
-                        painter.circle_filled(pos, 4.0, color);
+                        let r = sym.point_radius;
+                        painter.circle_filled(
+                            pos,
+                            r + 1.5,
+                            egui::Color32::WHITE.gamma_multiply(sym.opacity),
+                        );
+                        painter.circle_filled(pos, r, color);
                         if feature_selected {
                             painter.circle_stroke(
                                 pos,
-                                8.0,
+                                r + 4.0,
                                 egui::Stroke::new(2.0, egui::Color32::WHITE),
                             );
                         }

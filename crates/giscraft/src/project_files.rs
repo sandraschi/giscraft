@@ -217,10 +217,17 @@ impl GisCraftApp {
         let styles: Vec<giscraft_core::render::LayerStyle> = self
             .layers
             .iter()
-            .map(|l| giscraft_core::render::LayerStyle {
-                id: l.id.clone(),
-                visible: l.visible,
-                color: tiles::parse_layer_color(&l.color).ok().flatten(),
+            .map(|l| {
+                giscraft_core::render::LayerStyle::new(
+                    l.id.clone(),
+                    l.visible,
+                    tiles::parse_layer_color(&l.color).ok().flatten(),
+                )
+                .with_symbology(
+                    l.symbology.point_radius,
+                    l.symbology.line_width,
+                    l.symbology.opacity,
+                )
             })
             .collect();
         let features: Vec<(String, f64, f64, Option<String>)> = self
