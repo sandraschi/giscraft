@@ -126,6 +126,50 @@ pub enum I18nKey {
     ToolDoppler,
 }
 
+impl I18nKey {
+    /// Every key, for coverage tests (fonts, missing translations).
+    pub const ALL: [I18nKey; 38] = [
+        I18nKey::MenuProject,
+        I18nKey::MenuEdit,
+        I18nKey::MenuView,
+        I18nKey::MenuLayer,
+        I18nKey::MenuSettings,
+        I18nKey::MenuPlugins,
+        I18nKey::MenuVector,
+        I18nKey::MenuRaster,
+        I18nKey::MenuDatabase,
+        I18nKey::MenuWeb,
+        I18nKey::MenuProcessing,
+        I18nKey::MenuHelp,
+        I18nKey::ProjectNew,
+        I18nKey::ProjectRefresh,
+        I18nKey::ProjectQuit,
+        I18nKey::LayerAddVector,
+        I18nKey::LayerAddCsv,
+        I18nKey::LayerRemove,
+        I18nKey::LayerZoomTo,
+        I18nKey::LayerShowAll,
+        I18nKey::LayerHideAll,
+        I18nKey::ViewZoomIn,
+        I18nKey::ViewZoomOut,
+        I18nKey::ViewFitData,
+        I18nKey::ViewResetVienna,
+        I18nKey::ViewAttributeTable,
+        I18nKey::DockLayers,
+        I18nKey::DockBrowser,
+        I18nKey::DockToolbox,
+        I18nKey::DockLog,
+        I18nKey::StatusReady,
+        I18nKey::ToolGeocode,
+        I18nKey::ToolOsmDownload,
+        I18nKey::ToolBuffer,
+        I18nKey::ToolGrid,
+        I18nKey::ToolNearest,
+        I18nKey::ToolGeodesic,
+        I18nKey::ToolDoppler,
+    ];
+}
+
 pub fn t(key: I18nKey, locale: AppLocale) -> &'static str {
     match (key, locale) {
         // Project Menu

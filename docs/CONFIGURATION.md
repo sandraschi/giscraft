@@ -21,5 +21,5 @@ $env:GISCRAFT_DB = "D:\maps\wien.db"
 ```
 
 For Claude Desktop, put them in the `env` block of the server entry
-(see [INSTALL.md](../INSTALL.md)). The Settings menu shows the effective
+(see [INSTALL.md](../INSTALL.md)). Edit > Preferences (Ctrl+,) shows the effective
 values for the running app (read-only; restart to apply changes).

@@ -1,6 +1,7 @@
 //! Stdout is pure JSON-RPC. Every log line goes to stderr via `eprintln!`.
 //! The MCP layer never touches geo state; it dispatches `Command` IDs
 //! into `giscraft-core` and frames the resulting `serde_json::Value`.
+#![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]

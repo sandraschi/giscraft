@@ -111,7 +111,7 @@ coordinates (points, lines, polygons: crisp at any zoom). Raster = pixels
 over-zoomed).
 
 **scratch layer** - A temporary, empty, in-memory-style layer for sketching
-or as an ingest target. QGIS has "New Scratch Layer"; so do we (Database menu).
+or as an ingest target. QGIS has "New Scratch Layer"; so do we (Layer menu; it was in a Database menu until 2026-12-04).
 
 **shapefile / Shapefile** - The 1990s ESRI format that refuses to die
 (actually 3+ files: `.shp` + `.shx` + `.dbf` minimum). Ubiquitous in

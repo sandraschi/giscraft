@@ -8,7 +8,7 @@ impl GisCraftApp {
         let ids: Vec<String> = self.layers.iter().map(|l| l.id.clone()).collect();
         let mut done = 0_usize;
         for id in ids {
-            let ok = match store::open_default() {
+            let ok = match self.open_db() {
                 Ok(conn) => store::set_visible(&conn, id.as_str(), visible).unwrap_or(false),
                 Err(_) => false,
             };
@@ -26,7 +26,10 @@ impl GisCraftApp {
     /// Remove the selected layer (dock button, Layer menu, Delete key).
     pub(crate) fn remove_selected(&mut self) {
         if let Some(id) = self.selected.clone() {
-            match store::open_default().and_then(|c| store::remove_layer(&c, id.as_str())) {
+            match self
+                .open_db()
+                .and_then(|c| store::remove_layer(&c, id.as_str()))
+            {
                 Ok(true) => {
                     self.push_log(format!("removed {id}"));
                     self.selected = None;
@@ -51,7 +54,7 @@ impl GisCraftApp {
         geom_type: &str,
         feats: &[import::RawFeature],
     ) {
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => {
                 let layer = store::StoredLayer {
                     id: layer_id.to_string(),
@@ -143,7 +146,7 @@ impl GisCraftApp {
             self.push_log("nothing selected".to_string());
             return;
         };
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => match store::list_features(&conn, Some(id.as_str())) {
                 Ok(feats) => {
                     let pairs: Vec<(String, String, f64, f64, Option<String>)> = feats
@@ -190,7 +193,7 @@ impl GisCraftApp {
             return;
         }
         let id = slug(name);
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => {
                 let layer = store::StoredLayer {
                     id: id.clone(),
@@ -212,7 +215,7 @@ impl GisCraftApp {
         self.push_log(outcome);
     }
 
-    /// Database > New Scratch Layer (empty, QGIS equivalent).
+    /// Layer > New Scratch Layer (empty, QGIS equivalent).
     pub(crate) fn add_scratch_layer(&mut self, name: &str, geom: &str) {
         if name.trim().is_empty() {
             self.push_log("name must not be empty".to_string());
@@ -223,7 +226,7 @@ impl GisCraftApp {
             return;
         }
         let id = slug(name);
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => {
                 let layer = store::StoredLayer::new(
                     id.clone(),
@@ -246,7 +249,7 @@ impl GisCraftApp {
 
     /// Web > [preset]: swap the basemap to a known XYZ endpoint.
     pub(crate) fn use_xyz_preset(&mut self, id: &str, url: &str) {
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => {
                 let layer = store::StoredLayer {
                     id: id.to_string(),

@@ -4,6 +4,7 @@
 //! from touching geo state directly. Everything routes through
 //! [`Command::dispatch`] with typed params, so the MCP server is a thin frame
 //! around one async function.
+#![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]

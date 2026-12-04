@@ -1,4 +1,5 @@
 //! SQLite project store: init/add/list. No UI, no MCP, no network.
+#![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]

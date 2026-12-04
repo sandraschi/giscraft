@@ -2,6 +2,7 @@
 //! Track A: menu + Browser/Layers docks + canvas + status bar.
 //! No HTTP, no MCP subprocess: owns the SQLite project file directly.
 //! The DB file IS the project (QGIS `.qgz` equivalent).
+#![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]
@@ -21,6 +22,7 @@ mod onboard;
 mod ops_layers;
 mod ops_processing;
 mod preview;
+mod project_files;
 mod settings_view;
 mod tile_worker;
 mod ui_panels;
@@ -138,6 +140,10 @@ struct GisCraftApp {
     user_env: Vec<String>,
     /// Find places panel (plain-language categories in the visible map area).
     find: find_ui::FindState,
+    /// Open Recent, newest first (`recent.json`).
+    recent: Vec<String>,
+    /// File > Export Map as PNG result from the render worker.
+    export_rx: Option<std::sync::mpsc::Receiver<String>>,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -174,8 +180,9 @@ impl GisCraftApp {
         control_rx: Option<std::sync::mpsc::Receiver<control::ControlRequest>>,
     ) -> Self {
         let db_path = store::default_db_path().to_string_lossy().to_string();
+        let recent = project_files::load_recent(&project_files::recent_file());
         let mut app = Self {
-            db_path,
+            db_path: db_path.clone(),
             locale: giscraft_core::i18n::AppLocale::default(),
             layers: Vec::new(),
             features: Vec::new(),
@@ -206,14 +213,16 @@ impl GisCraftApp {
             settings: settings_view::SettingsState::default(),
             show_llm_settings: false,
             skin: SkinState::load("giscraft"),
-            board: board_ui::ProjectBoardUi::new(None),
+            board: board_ui::ProjectBoardUi::new(Some(db_path.clone())),
             onboard: onboard::Onboarding::closed(),
             setup: giscraft_core::setup::GisSetup::default(),
             user_env: Vec::new(),
             find: find_ui::FindState::default(),
+            recent,
+            export_rx: None,
         };
         // Seed an empty project the way QGIS opens with a default basemap.
-        match store::open_default() {
+        match app.open_db() {
             Ok(conn) => {
                 let empty = match store::list_layers(&conn) {
                     Ok(layers) => layers.is_empty(),
@@ -239,6 +248,12 @@ impl GisCraftApp {
         app
     }
 
+    /// The open project database (db_path), schema ensured. Every app operation
+    /// goes through here so File > Open switches the whole app at once.
+    pub(crate) fn open_db(&self) -> Result<store::Connection, store::StoreError> {
+        store::open_at(Some(&self.db_path))
+    }
+
     fn refresh(&mut self) {
         let pinned = self.selected_feature.and_then(|idx| {
             self.features.get(idx).map(|f| {
@@ -250,7 +265,7 @@ impl GisCraftApp {
                 )
             })
         });
-        match store::open_default() {
+        match self.open_db() {
             Ok(conn) => {
                 match store::list_layers(&conn) {
                     Ok(layers) => {
@@ -520,10 +535,10 @@ impl GisCraftApp {
         self.fit_only = None;
     }
 
-    /// Project > New: wipe all layers/features, reseed the basemap.
+    /// File > Clear Project: wipe all layers/features, reseed the basemap.
     /// The menu arms this (double-click); the function itself just runs.
     fn new_project(&mut self) {
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => match store::clear_all(&conn) {
                 Ok(n) => {
                     let seed = store::StoredLayer::new(
@@ -752,6 +767,7 @@ impl eframe::App for GisCraftApp {
         self.poll_control();
         self.poll_pending();
         self.poll_jump();
+        self.poll_export();
         if ui.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::J)) {
             self.chat_dock.open = !self.chat_dock.open;
         }
@@ -1282,6 +1298,8 @@ mod tests {
             setup: giscraft_core::setup::GisSetup::default(),
             user_env: Vec::new(),
             find: find_ui::FindState::default(),
+            recent: Vec::new(),
+            export_rx: None,
         }
     }
 
@@ -1334,5 +1352,142 @@ mod tests {
         );
         assert!(app.pick_at(inside, &rect).is_some());
         assert!(app.pick_at(egui::Pos2::new(10.0, 590.0), &rect).is_none());
+    }
+
+    use egui_kittest::kittest::Queryable;
+
+    fn menu_harness() -> egui_kittest::Harness<'static, GisCraftApp> {
+        let mut fonts = false;
+        egui_kittest::Harness::builder()
+            .with_size([1600.0, 500.0])
+            .build_ui_state(
+                move |ui, app: &mut GisCraftApp| {
+                    if !fonts {
+                        craft_biz_ui::theme::install_fonts(ui.ctx());
+                        fonts = true;
+                        return;
+                    }
+                    app.menu_bar(ui);
+                },
+                test_app(Vec::new(), true),
+            )
+    }
+
+    #[test]
+    fn menu_bar_follows_the_bookend_order() {
+        let mut h = menu_harness();
+        h.run();
+        let order = [
+            "File",
+            "Edit",
+            "View",
+            "Layer",
+            "Vector",
+            "Raster",
+            "Processing",
+            "Web",
+            "Window",
+            "Help",
+        ];
+        let xs: Vec<f32> = order
+            .iter()
+            .map(|l| h.get_by_label(l).rect().min.x)
+            .collect();
+        for (pair, names) in xs.windows(2).zip(order.windows(2)) {
+            assert!(
+                pair[0] < pair[1],
+                "{} must come before {}",
+                names[0],
+                names[1]
+            );
+        }
+        for gone in ["Settings", "Database", "Plugins", "Project"] {
+            assert!(
+                h.query_by_label(gone).is_none(),
+                "old top menu {gone} still there"
+            );
+        }
+    }
+
+    #[test]
+    fn menu_switches_on_hover_once_one_is_open() {
+        let mut h = menu_harness();
+        h.run();
+        h.get_by_label("File").click();
+        h.run();
+        assert!(
+            h.query_by_label("Open Project... (Ctrl+O)").is_some(),
+            "File did not open"
+        );
+        h.get_by_label("Edit").hover();
+        h.run();
+        h.run();
+        assert!(
+            h.query_by_label("Preferences... (Ctrl+,)").is_some(),
+            "hovering Edit did not switch the open menu"
+        );
+        assert!(h.query_by_label("Open Project... (Ctrl+O)").is_none());
+    }
+
+    #[test]
+    fn menu_hover_alone_does_not_open_a_menu() {
+        let mut h = menu_harness();
+        h.run();
+        h.get_by_label("Edit").hover();
+        h.run();
+        assert!(h.query_by_label("Preferences... (Ctrl+,)").is_none());
+    }
+
+    /// No tofu. Latin text must render everywhere. CJK text (the JA/KO/ZH locales,
+    /// Japanese place names) needs a system CJK face; where the machine has them
+    /// (Windows always, so Goliath) every string in every locale must render.
+    #[test]
+    fn fonts_cover_every_translated_string() {
+        use giscraft_core::i18n::{t, AppLocale, I18nKey};
+        let ctx = egui::Context::default();
+        craft_biz_ui::theme::install_fonts(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        let cjk_found = craft_biz_ui::theme::cjk_fonts_found();
+        let all_cjk = cjk_found.len() == 3;
+        if !all_cjk {
+            eprintln!("CJK faces found: {cjk_found:?}; CJK coverage not enforced here");
+        }
+        let cjk_locale = |l: &AppLocale| matches!(l.code(), "ja" | "ko" | "zh");
+        let mut missing = Vec::new();
+        for loc in AppLocale::all() {
+            if cjk_locale(loc) && !all_cjk {
+                continue;
+            }
+            let mut texts: Vec<String> = I18nKey::ALL
+                .iter()
+                .map(|k| t(*k, *loc).to_string())
+                .collect();
+            texts.push(loc.display_name().to_string());
+            for s in texts {
+                assert!(!s.trim().is_empty(), "empty {} text", loc.code());
+                let gaps = craft_biz_ui::menu::missing_glyphs(&ctx, &s);
+                if !gaps.is_empty() {
+                    missing.push(format!("{}: '{s}' {gaps:?}", loc.code()));
+                }
+            }
+        }
+        let mut extra = vec![
+            "File".to_string(),
+            "Window".to_string(),
+            "Open Recent".to_string(),
+        ];
+        if all_cjk {
+            extra.push("\u{30c8}\u{30e2}\u{30ba} \u{85ac}\u{5c40}".to_string());
+        }
+        for s in extra {
+            let gaps = craft_biz_ui::menu::missing_glyphs(&ctx, &s);
+            if !gaps.is_empty() {
+                missing.push(format!("'{s}' {gaps:?}"));
+            }
+        }
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        assert!(missing.is_empty(), "glyphs missing (tofu): {missing:?}");
     }
 }

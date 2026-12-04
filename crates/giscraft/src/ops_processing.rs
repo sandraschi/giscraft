@@ -3,7 +3,7 @@
 use super::*;
 
 impl GisCraftApp {
-    /// Plugins > Show WKT: parse and persist as a layer, then fit it.
+    /// Layer > Show WKT as Layer: parse and persist as a layer, then fit it.
     pub(crate) fn submit_wkt(&mut self, text: &str, layer_id: &str) {
         if layer_id.is_empty() || layer_id.chars().count() > 64 {
             self.push_log("wkt failed: layer id must be 1..64 chars".to_string());
@@ -42,7 +42,7 @@ impl GisCraftApp {
             })
             .collect();
         let n = rows.len();
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => {
                 let layer = store::StoredLayer {
                     id: layer_id.to_string(),
@@ -116,7 +116,7 @@ impl GisCraftApp {
             })
             .collect();
         let n = rows.len();
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => {
                 let layer = store::StoredLayer {
                     id: layer_id.clone(),
@@ -155,7 +155,7 @@ impl GisCraftApp {
         } else {
             output.trim().to_string()
         };
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => {
                 let load = |id: &str| -> Result<Vec<giscraft_core::import::RawFeature>, String> {
                     match store::list_features(&conn, Some(id)) {
@@ -318,7 +318,7 @@ impl GisCraftApp {
             lat: y,
             geom_json: Some(geojson),
         }];
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => {
                 let layer = store::StoredLayer {
                     id: layer_id.clone(),
@@ -408,7 +408,7 @@ impl GisCraftApp {
             })
             .collect();
         let n = rows.len();
-        let outcome = match store::open_default() {
+        let outcome = match self.open_db() {
             Ok(conn) => {
                 let layer = store::StoredLayer {
                     id: layer_id.to_string(),
@@ -556,9 +556,10 @@ impl GisCraftApp {
         let (tx, rx) = std::sync::mpsc::channel();
         self.pending = Some(rx);
         self.push_log(format!("buffering {id} by {radius_m} m ..."));
+        let db_path = self.db_path.clone();
         std::thread::spawn(move || {
             let out: Result<IngestBatch, String> = (|| {
-                let conn = store::open_default().map_err(|e| e.to_string())?;
+                let conn = store::open_at(Some(&db_path)).map_err(|e| e.to_string())?;
                 let feats =
                     store::list_features(&conn, Some(id.as_str())).map_err(|e| e.to_string())?;
                 let raw: Vec<giscraft_core::import::RawFeature> = feats
@@ -614,7 +615,7 @@ impl GisCraftApp {
             match result {
                 Ok(batch) => {
                     let n = batch.features.len();
-                    let outcome = match store::open_default() {
+                    let outcome = match self.open_db() {
                         Ok(conn) => {
                             let layer = store::StoredLayer {
                                 id: batch.layer_id.clone(),

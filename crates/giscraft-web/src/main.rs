@@ -3,6 +3,7 @@
 //! `giscraft-core` / `giscraft-store` exactly like the MCP layer does.
 //! Serves the built console from `web/dist` when present (Vite build output);
 //! in dev, run Vite on :11253 with its proxy pointed here (:11254).
+#![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]

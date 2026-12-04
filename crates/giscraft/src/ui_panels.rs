@@ -211,7 +211,8 @@ impl GisCraftApp {
                     idx += 1;
                 }
                 if let Some((id, visible)) = toggle {
-                    match store::open_default()
+                    match self
+                        .open_db()
                         .and_then(|c| store::set_visible(&c, id.as_str(), visible))
                     {
                         Ok(true) => self.refresh(),
@@ -220,7 +221,10 @@ impl GisCraftApp {
                     }
                 }
                 if let Some(id) = remove_id {
-                    match store::open_default().and_then(|c| store::remove_layer(&c, id.as_str())) {
+                    match self
+                        .open_db()
+                        .and_then(|c| store::remove_layer(&c, id.as_str()))
+                    {
                         Ok(true) => {
                             self.push_log(format!("removed {id}"));
                             self.selected = None;
@@ -276,7 +280,7 @@ impl GisCraftApp {
                     ui.label(format!("Single symbol: {id}"));
                     if ui.color_edit_button_srgb(&mut rgb).changed() {
                         let hex = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
-                        match store::open_default().and_then(|c| store::set_color(&c, &id, &hex)) {
+                        match self.open_db().and_then(|c| store::set_color(&c, &id, &hex)) {
                             Ok(true) => {
                                 self.refresh();
                                 self.push_log(format!("color {id} -> {hex}"));
@@ -286,7 +290,7 @@ impl GisCraftApp {
                         }
                     }
                     if !stored.is_empty() && ui.button("Reset to palette").clicked() {
-                        match store::open_default().and_then(|c| store::set_color(&c, &id, "")) {
+                        match self.open_db().and_then(|c| store::set_color(&c, &id, "")) {
                             Ok(_) => {
                                 self.refresh();
                                 self.push_log(format!("color {id} reset to palette"));

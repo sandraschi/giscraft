@@ -34,6 +34,6 @@ box-zoom, `commands --json`, kittest goldens never existed).
 - [x] command doppler.locate present (colsto method MVP: offline curve-vs-track rank -> scored layer)
 - [x] Processing Toolbox: Download, Geocode, Buffer, Create grid, Nearest join, Geodesic shape, Doppler locate (search filters, each opens its dialog)
 - [x] Layer Styling: single-symbol color picker for the selected layer + reset to palette
-- [x] Plugins menu: Show WKT + Zoom to coordinates dialogs (first real plugin capabilities)
+- [x] Plugins menu: Show WKT + Zoom to coordinates dialogs (first real plugin capabilities). Since 2026-12-04 they live in Layer > Show WKT as Layer and View > Go to place; the craft bookend menu bar has no Plugins menu.
 - [x] forge depot: `depot/maps/*/spec.json` (pharmacies + bikeshops), checked by `cargo run -p xtask -- forge`
 - [x] command export.png present (typed unsupported, render path Phase 1+)

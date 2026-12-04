@@ -3,6 +3,7 @@
 **Refreshed:** 2026-11-14 (Claude Fable 5.2), replacing the 2026-11-11 version whose Tier 1-3 boxes
 were ticked for things the code does not do. Rule for this file: a box is ticked only when the code
 does it today and a test or gate proves it. Open work lives in `docs/gaps.md` and `docs/TODO.md`.
+**Checked:** 2026-12-04 (Claude Opus 5.5) against the code; boxes below ticked only where code and a test or gate prove it.
 **Parent Standard:** [`RUST_ARTCRAFT_STANDARD.md`](../../mcp-central-docs/standards/RUST_ARTCRAFT_STANDARD.md)
 **Menu Bar Standard:** [`CRAFT_MENU_BAR_STANDARD.md`](../../mcp-central-docs/standards/rust-artcraft/CRAFT_MENU_BAR_STANDARD.md)
 **Assessment behind this plan:** [`assessment-2026-11-12-fable.md`](assessment-2026-11-12-fable.md)
@@ -28,7 +29,7 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] Deny lints: unwrap, expect, panic, todo, unimplemented. Typed `GisError` everywhere.
 - [x] Fenced Overpass builder with retries; Photon geocoding; offline city table (15 cities).
 - [x] Processing: buffer (points), grid, nearest hub, geodesic shapes, doppler.locate MVP.
-- [ ] `#![forbid(unsafe_code)]` in every crate (not present today; 0.5 h).
+- [x] `#![forbid(unsafe_code)]` in every crate (2026-12-04; there was no unsafe code).
 - [ ] Spatial index (R-tree). Not present; bbox filters are linear scans.
 - [ ] Layer reprojection (CRS to CRS). Not present.
 - [ ] GPX and KML import (1 day). Then xlsx, EXIF photos, MBTiles.
@@ -41,7 +42,9 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] `--db` persistence; `--connect PORT` forwards to the live app.
 - [x] Errors set `isError`; CLI exits 1 on error; import returns a summary.
 - [x] GeoJSON and CSV import, GeoJSON export.
-- [ ] `export.png` (returns a typed error today). Print layout with legend, scale bar, title (1 day).
+- [x] `export.png` / `export-png`: real PNG through the shared `giscraft_core::render` (2026-12-03); the app's File > Export > Map as PNG uses the same renderer (2026-12-04).
+- [x] `places.categories`, `places.find`, `layer.visible`, `setup.show/check/set` with CLI twins (2026-12-03; 28 tools).
+- [ ] Print layout with legend, scale bar, title (1 day).
 - [ ] MCP twins for every processing dialog; xtask parity already guards the list.
 - [ ] `--version` flag on the binary.
 
@@ -53,19 +56,20 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] Attribute table dock (F6) (name, kind, coordinates; row click highlights the feature).
 - [ ] Symbology: point size, stroke, opacity, categorized and graduated (1-2 days).
 - [ ] Undo/redo for layer and feature edits (1 day).
-- [ ] Drag and drop files; recent projects; project files instead of one implicit DB (1 day).
+- [x] Project files instead of one implicit DB: File > New, Open, Open Recent, Save As; every operation uses the open project (2026-12-04, tests for the recent list and the project-file check).
+- [ ] Drag and drop files (0.5 day).
 - [ ] Errors surfaced as a toast or banner, not only the log panel (0.5 day).
-- [ ] Split the 3,809-line `main.rs` into modules (0.5 day, before the items above).
+- [x] Split `main.rs` (4,371 lines by then) into modules; about 1,400 lines left (2026-12-04).
 
 ## Tier 4 - Craft menu bar, help suite, look, packaging (2-3 days)
-- [ ] Bookend menus: File, Edit, View, then GIS domain menus (Layer, Vector, Raster, Processing,
-      Web), then Window, Help. README drops the "1:1 QGIS clone" promise.
-- [ ] Help suite: Command Palette (Ctrl+K), Keyboard Shortcuts (F1), Project Files and Docs,
-      Licenses and Notices, About.
-- [ ] `switch_on_hover`, Preferences, Open Recent.
-- [ ] Light theme with high contrast (dark only today) and Ctrl+wheel UI zoom outside the canvas.
-- [ ] Bundled fonts with CJK coverage and a tofu guard test.
-- [ ] `egui_kittest` snapshot tests.
+- [x] Bookend menus: File, Edit, View, then GIS domain menus (Layer, Vector, Raster, Processing,
+      Web), then Window, Help (2026-12-04, kittest checks the order). README no longer says "1:1 QGIS clone".
+- [x] Help suite: Command Palette (Ctrl+K), Keyboard Shortcuts (F1), Project Files and Docs,
+      Licenses and Notices, About (landed before 2026-12-03; found unticked).
+- [x] `switch_on_hover`, Preferences (Ctrl+,), Open Recent (2026-12-04; kittest checks the hover switch).
+- [x] Light theme with high contrast and Ctrl+wheel UI zoom outside the canvas (craft-biz skins incl. Daylight Studio, 2026-12-02).
+- [x] CJK coverage and a tofu guard test (2026-12-04): system Japanese, Chinese and Korean faces at the end of the craft-biz font chain (not bundled: about 45 MB of fonts); the test checks every translated string in all 7 locales, enforced where the faces exist (Windows always).
+- [ ] `egui_kittest` snapshot tests. Interaction tests exist (board, wizard, find, menu bar); image snapshots do not.
 - [ ] First release cut through `scripts/release.ps1`: plain exes, launcher zip as an extra only,
       NSIS installer, mcpb. Scaffold exists since 2026-11-12, unproven.
 
@@ -95,6 +99,10 @@ model loop; capped and retried once. Ollama reports `audio` capability for gemma
 so speech in (L5) may not need a separate STT engine: test before choosing speech-mcp or speechcraft.
 
 ## Order
+State on 2026-12-04: Tier 0 to 2 essentially done; Tier 3 and 4 open items are drag and drop, error
+toasts, undo, symbology, kittest image snapshots and the first release through `scripts/release.ps1`.
+
+Original order (2026-11-14):
 1. Tier 0 (0.5 day).
 2. Lens L1 to L4 (4 days), in parallel with nothing else in giscraft sources.
 3. Tier 4 (2-3 days), starting with the `main.rs` split.

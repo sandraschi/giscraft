@@ -66,7 +66,7 @@ impl GisCraftApp {
                     opt_str("geom_type"),
                     opt_str("crs"),
                 );
-                match store::open_default().and_then(|c| store::add_layer(&c, &layer)) {
+                match self.open_db().and_then(|c| store::add_layer(&c, &layer)) {
                     Ok(()) => {
                         self.refresh();
                         serde_json::json!({"added": layer.id})
@@ -74,7 +74,7 @@ impl GisCraftApp {
                     Err(e) => serde_json::json!({"error": e.to_string()}),
                 }
             }
-            "layer.list" => match store::open_default() {
+            "layer.list" => match self.open_db() {
                 Ok(conn) => match store::list_layers(&conn) {
                     Ok(layers) => {
                         let counts = store::feature_counts(&conn).unwrap_or_default();
@@ -100,7 +100,10 @@ impl GisCraftApp {
                 if id.trim().is_empty() {
                     return serde_json::json!({"error": "invalid params: id required"});
                 }
-                match store::open_default().and_then(|c| store::remove_layer(&c, id.as_str())) {
+                match self
+                    .open_db()
+                    .and_then(|c| store::remove_layer(&c, id.as_str()))
+                {
                     Ok(removed) => {
                         if removed {
                             self.selected = None;
@@ -120,7 +123,8 @@ impl GisCraftApp {
                 }
                 match tiles::parse_layer_color(&color) {
                     Err(e) => serde_json::json!({"error": e.to_string()}),
-                    Ok(_) => match store::open_default()
+                    Ok(_) => match self
+                        .open_db()
                         .and_then(|c| store::set_color(&c, id.as_str(), color.trim()))
                     {
                         Ok(updated) => {
@@ -168,7 +172,7 @@ impl GisCraftApp {
                     .get("tiles")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(true);
-                match store::open_default() {
+                match self.open_db() {
                     Ok(conn) => {
                         let layers = store::list_layers(&conn).unwrap_or_default();
                         let feats = store::list_features(&conn, None).unwrap_or_default();
@@ -227,7 +231,7 @@ impl GisCraftApp {
                     .and_then(|n| usize::try_from(n).ok())
                     .unwrap_or(24);
                 let output_layer = opt_str("output_layer");
-                let conn = match store::open_default() {
+                let conn = match self.open_db() {
                     Ok(c) => c,
                     Err(e) => return serde_json::json!({"error": e.to_string()}),
                 };

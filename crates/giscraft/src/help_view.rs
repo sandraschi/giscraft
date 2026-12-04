@@ -414,6 +414,27 @@ impl HelpState {
             .default_width(520.0)
             .collapsible(false)
             .show(ctx, |ui| {
+                ui.heading("Project Files");
+                shortcut_row(
+                    ui,
+                    "Ctrl + N",
+                    "New project file (with the default basemap)",
+                );
+                shortcut_row(
+                    ui,
+                    "Ctrl + O",
+                    "Open a project file (File > Open Recent lists the last 8)",
+                );
+                shortcut_row(
+                    ui,
+                    "Ctrl + Shift + S",
+                    "Save the project as a copy and work on the copy",
+                );
+                shortcut_row(ui, "Ctrl + E", "Export the current map view as PNG");
+                shortcut_row(ui, "Ctrl + ,", "Preferences");
+                shortcut_row(ui, "Ctrl + Q", "Quit");
+
+                ui.add_space(8.0);
                 ui.heading("Canvas & Navigation");
                 shortcut_row(ui, "Left-drag", "Pan map canvas");
                 shortcut_row(ui, "Mouse wheel", "Zoom centered at cursor");
