@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 /// `lng`/`lat` is always a valid centroid for lists and labels.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OverpassHit {
+    /// Attributes as a JSON object (properties, CSV columns, OSM tags).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<String>,
     pub kind: String,
     pub name: String,
     pub lng: f64,
@@ -59,6 +62,11 @@ pub fn build_tag_query(key: &str, value: &str, bbox: Option<Bbox>) -> Result<Str
 /// Ways with a `geometry` array become LineString/Polygon; nodes and
 /// center-fallback elements become Points.
 pub fn element_to_hit(el: &serde_json::Value) -> Option<OverpassHit> {
+    // All OSM tags are kept as attributes (cuisine, opening_hours, wheelchair...).
+    let props = el
+        .get("tags")
+        .filter(|t| t.as_object().is_some_and(|o| !o.is_empty()))
+        .map(|t| t.to_string());
     let kind = el
         .get("type")
         .and_then(|t| t.as_str())
@@ -113,6 +121,7 @@ pub fn element_to_hit(el: &serde_json::Value) -> Option<OverpassHit> {
                 lng: clng,
                 lat: clat,
                 geom: Some(geom),
+                props: props.clone(),
             });
         }
         // Degenerate geometry (< 2 valid pts): fall through to center.
@@ -144,6 +153,7 @@ pub fn element_to_hit(el: &serde_json::Value) -> Option<OverpassHit> {
         lng,
         lat,
         geom: None,
+        props,
     })
 }
 
@@ -460,6 +470,19 @@ fn backoff_sleep(attempt: u32) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn osm_tags_become_attributes() {
+        let el = serde_json::json!({"type": "node", "lat": 48.21, "lon": 16.36,
+            "tags": {"name": "Apotheke", "amenity": "pharmacy", "wheelchair": "yes"}});
+        let hit = super::element_to_hit(&el);
+        let tags: serde_json::Value = hit
+            .and_then(|h| h.props)
+            .and_then(|p| serde_json::from_str(&p).ok())
+            .unwrap_or_default();
+        assert_eq!(tags["wheelchair"], "yes");
+        assert_eq!(tags["amenity"], "pharmacy");
+    }
     #[test]
     fn local_instance_is_used_only_inside_its_coverage() {
         let vienna = Bbox {

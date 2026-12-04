@@ -230,10 +230,19 @@ impl GisCraftApp {
                 )
             })
             .collect();
-        let features: Vec<(String, f64, f64, Option<String>)> = self
+        let features: Vec<_> = self
             .features
             .iter()
-            .map(|f| (f.layer_id.clone(), f.lng, f.lat, f.geom_json.clone()))
+            .enumerate()
+            .map(|(i, f)| {
+                (
+                    f.layer_id.clone(),
+                    f.lng,
+                    f.lat,
+                    f.geom_json.clone(),
+                    self.class_colors.get(i).copied().flatten(),
+                )
+            })
             .collect();
         let view = giscraft_core::render::View {
             lng: self.center_lng,
@@ -248,11 +257,12 @@ impl GisCraftApp {
         std::thread::spawn(move || {
             let draw: Vec<giscraft_core::render::Feature<'_>> = features
                 .iter()
-                .map(|(id, lng, lat, g)| giscraft_core::render::Feature {
+                .map(|(id, lng, lat, g, c)| giscraft_core::render::Feature {
                     layer_id: id,
                     lng: *lng,
                     lat: *lat,
                     geom_json: g.as_deref(),
+                    color: *c,
                 })
                 .collect();
             let out = giscraft_core::render::render(

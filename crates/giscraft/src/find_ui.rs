@@ -242,6 +242,7 @@ mod tests {
             lng,
             lat,
             geom_json: None,
+            props: None,
         }
     }
 

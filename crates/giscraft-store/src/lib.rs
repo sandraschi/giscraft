@@ -25,6 +25,10 @@ pub struct StoredLayer {
     /// the defaults (the look before symbology existed).
     #[serde(default)]
     pub symbology: Symbology,
+    /// Colour by attribute: `giscraft_core::classify::Classification` as JSON,
+    /// empty for single symbol. The store keeps the text; core validates it.
+    #[serde(default)]
+    pub classify: String,
 }
 
 /// How a layer is drawn, beyond its color.
@@ -98,6 +102,9 @@ pub struct StoredFeature {
     pub lat: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geom_json: Option<String>,
+    /// Attributes as a JSON object (GeoJSON properties, CSV columns, OSM tags).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<String>,
 }
 
 impl StoredLayer {
@@ -117,6 +124,7 @@ impl StoredLayer {
             visible: true,
             color: String::new(),
             symbology: Symbology::default(),
+            classify: String::new(),
         }
     }
 }
@@ -150,7 +158,8 @@ pub fn init_db(conn: &Connection) -> Result<(), StoreError> {
             color TEXT NOT NULL DEFAULT '',
             point_radius REAL NOT NULL DEFAULT 4.0,
             line_width REAL NOT NULL DEFAULT 2.0,
-            opacity REAL NOT NULL DEFAULT 1.0
+            opacity REAL NOT NULL DEFAULT 1.0,
+            classify TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS features (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -159,7 +168,8 @@ pub fn init_db(conn: &Connection) -> Result<(), StoreError> {
             kind TEXT NOT NULL DEFAULT 'node',
             lng REAL NOT NULL,
             lat REAL NOT NULL,
-            geom_json TEXT
+            geom_json TEXT,
+            props TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_features_layer ON features(layer_id);
         CREATE TABLE IF NOT EXISTS tasks (
@@ -182,7 +192,9 @@ pub fn init_db(conn: &Connection) -> Result<(), StoreError> {
         "ALTER TABLE layers ADD COLUMN point_radius REAL NOT NULL DEFAULT 4.0",
         "ALTER TABLE layers ADD COLUMN line_width REAL NOT NULL DEFAULT 2.0",
         "ALTER TABLE layers ADD COLUMN opacity REAL NOT NULL DEFAULT 1.0",
+        "ALTER TABLE layers ADD COLUMN classify TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE features ADD COLUMN geom_json TEXT",
+        "ALTER TABLE features ADD COLUMN props TEXT",
     ] {
         match conn.execute_batch(alter) {
             Ok(()) => {}
@@ -207,7 +219,7 @@ pub fn add_layer(conn: &Connection, layer: &StoredLayer) -> Result<(), StoreErro
         ));
     }
     conn.execute(
-        "INSERT OR REPLACE INTO layers (id, name, source, geom_type, crs, visible, color, point_radius, line_width, opacity) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        "INSERT OR REPLACE INTO layers (id, name, source, geom_type, crs, visible, color, point_radius, line_width, opacity, classify) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             layer.id,
             layer.name,
@@ -218,7 +230,8 @@ pub fn add_layer(conn: &Connection, layer: &StoredLayer) -> Result<(), StoreErro
             layer.color,
             f64::from(layer.symbology.point_radius),
             f64::from(layer.symbology.line_width),
-            f64::from(layer.symbology.opacity)
+            f64::from(layer.symbology.opacity),
+            layer.classify
         ],
     )
     .map_err(|e| StoreError::Sql(e.to_string()))?;
@@ -227,7 +240,7 @@ pub fn add_layer(conn: &Connection, layer: &StoredLayer) -> Result<(), StoreErro
 
 pub fn list_layers(conn: &Connection) -> Result<Vec<StoredLayer>, StoreError> {
     let mut stmt = conn
-        .prepare("SELECT id, name, source, geom_type, crs, visible, color, point_radius, line_width, opacity FROM layers ORDER BY id")
+        .prepare("SELECT id, name, source, geom_type, crs, visible, color, point_radius, line_width, opacity, classify FROM layers ORDER BY id")
         .map_err(|e| StoreError::Sql(e.to_string()))?;
     let rows = stmt
         .query_map([], |row| {
@@ -250,6 +263,11 @@ pub fn list_layers(conn: &Connection) -> Result<Vec<StoredLayer>, StoreError> {
                     line_width: num(8, d.line_width),
                     opacity: num(9, d.opacity),
                 },
+                classify: row
+                    .get::<_, Option<String>>(10)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default(),
             })
         })
         .map_err(|e| StoreError::Sql(e.to_string()))?;
@@ -332,6 +350,21 @@ pub fn set_symbology(conn: &Connection, id: &str, sym: &Symbology) -> Result<boo
     Ok(n > 0)
 }
 
+/// Store a layer's classification JSON (empty: single symbol). Ok(false)
+/// when the layer does not exist. Callers validate the JSON first.
+pub fn set_classify(conn: &Connection, id: &str, classify_json: &str) -> Result<bool, StoreError> {
+    if id.trim().is_empty() {
+        return Err(StoreError::InvalidInput("id must not be empty".to_string()));
+    }
+    let n = conn
+        .execute(
+            "UPDATE layers SET classify = ?1 WHERE id = ?2",
+            params![classify_json.trim(), id],
+        )
+        .map_err(|e| StoreError::Sql(e.to_string()))?;
+    Ok(n > 0)
+}
+
 /// Set a layer's display color (`#rrggbb`; empty clears to the palette).
 /// True when the id exists. Hex is validated so the DB never holds junk.
 pub fn set_color(conn: &Connection, id: &str, color: &str) -> Result<bool, StoreError> {
@@ -371,7 +404,12 @@ pub fn replace_features(
             "layer_id must not be empty".to_string(),
         ));
     }
-    conn.execute(
+    // One transaction: a 10,000-row import is one write, not 10,000, and a
+    // failure leaves the old features in place instead of half a layer.
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| StoreError::Sql(e.to_string()))?;
+    tx.execute(
         "DELETE FROM features WHERE layer_id = ?1",
         params![layer_id],
     )
@@ -381,13 +419,14 @@ pub fn replace_features(
         if !(-180.0..=180.0).contains(&f.lng) || !(-90.0..=90.0).contains(&f.lat) {
             continue;
         }
-        conn.execute(
-            "INSERT INTO features (layer_id, name, kind, lng, lat, geom_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![layer_id, f.name, f.kind, f.lng, f.lat, f.geom_json],
+        tx.execute(
+            "INSERT INTO features (layer_id, name, kind, lng, lat, geom_json, props) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![layer_id, f.name, f.kind, f.lng, f.lat, f.geom_json, f.props],
         )
         .map_err(|e| StoreError::Sql(e.to_string()))?;
         n += 1;
     }
+    tx.commit().map_err(|e| StoreError::Sql(e.to_string()))?;
     Ok(n)
 }
 
@@ -399,10 +438,35 @@ fn map_feature(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredFeature> {
         lng: row.get(3)?,
         lat: row.get(4)?,
         geom_json: row.get(5)?,
+        props: row.get(6)?,
     })
 }
 
-/// List features, optionally filtered to one layer. Capped at 500 rows.
+/// Every feature (of one layer, or all), uncapped: for drawing, export,
+/// undo snapshots, anything that must not silently lose rows. Agents reading
+/// a listing use the capped [`list_features`].
+pub fn list_features_all(
+    conn: &Connection,
+    layer_id: Option<&str>,
+) -> Result<Vec<StoredFeature>, StoreError> {
+    let sql = match layer_id {
+        Some(_) => "SELECT layer_id, name, kind, lng, lat, geom_json, props FROM features WHERE layer_id = ?1 ORDER BY id",
+        None => "SELECT layer_id, name, kind, lng, lat, geom_json, props FROM features ORDER BY layer_id, id",
+    };
+    let mut stmt = conn
+        .prepare(sql)
+        .map_err(|e| StoreError::Sql(e.to_string()))?;
+    let rows = match layer_id {
+        Some(id) => stmt.query_map(params![id], map_feature),
+        None => stmt.query_map([], map_feature),
+    }
+    .map_err(|e| StoreError::Sql(e.to_string()))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| StoreError::Sql(e.to_string()))
+}
+
+/// List features, optionally filtered to one layer. Capped at 500 rows
+/// (a readable listing for agents); use [`list_features_all`] for everything.
 pub fn list_features(
     conn: &Connection,
     layer_id: Option<&str>,
@@ -410,7 +474,7 @@ pub fn list_features(
     let mut out = Vec::new();
     if let Some(id) = layer_id {
         let mut stmt = conn
-            .prepare("SELECT layer_id, name, kind, lng, lat, geom_json FROM features WHERE layer_id = ?1 ORDER BY id LIMIT 500")
+            .prepare("SELECT layer_id, name, kind, lng, lat, geom_json, props FROM features WHERE layer_id = ?1 ORDER BY id LIMIT 500")
             .map_err(|e| StoreError::Sql(e.to_string()))?;
         let rows = stmt
             .query_map(params![id], map_feature)
@@ -423,7 +487,7 @@ pub fn list_features(
         }
     } else {
         let mut stmt = conn
-            .prepare("SELECT layer_id, name, kind, lng, lat, geom_json FROM features ORDER BY layer_id, id LIMIT 500")
+            .prepare("SELECT layer_id, name, kind, lng, lat, geom_json, props FROM features ORDER BY layer_id, id LIMIT 500")
             .map_err(|e| StoreError::Sql(e.to_string()))?;
         let rows = stmt
             .query_map([], map_feature)
@@ -875,6 +939,7 @@ mod tests {
                 geom_json: Some(
                     r#"{"type":"LineString","coordinates":[[16.3,48.2],[16.4,48.25]]}"#.to_string(),
                 ),
+                props: None,
             }];
             let n = replace_features(&conn, "g", &feats);
             assert!(n.is_ok());
@@ -938,6 +1003,7 @@ mod tests {
                     lng: 16.3,
                     lat: 48.2,
                     geom_json: None,
+                    props: None,
                 },
                 StoredFeature {
                     layer_id: "rx".to_string(),
@@ -946,6 +1012,7 @@ mod tests {
                     lng: 999.0,
                     lat: 48.2,
                     geom_json: None,
+                    props: None,
                 },
             ];
             let n = replace_features(&conn, "rx", &feats);
@@ -985,6 +1052,43 @@ mod tests {
                 assert!(!layers[0].visible);
             }
         }
+    }
+
+    #[test]
+    fn attributes_round_trip_and_full_reads_are_not_capped() {
+        let path = std::env::temp_dir().join(format!("gis-store-props-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let conn = open_at(Some(&path.to_string_lossy()));
+        assert!(conn.is_ok());
+        let Ok(conn) = conn else { return };
+        let l = StoredLayer::new("big".into(), "Big".into(), None, None, None);
+        assert!(add_layer(&conn, &l).is_ok());
+        let feats: Vec<StoredFeature> = (0..600)
+            .map(|i| StoredFeature {
+                layer_id: "big".into(),
+                name: format!("p{i}"),
+                kind: "node".into(),
+                lng: 16.3,
+                lat: 48.2,
+                geom_json: None,
+                props: Some(format!("{{\"n\":{i}}}")),
+            })
+            .collect();
+        assert_eq!(replace_features(&conn, "big", &feats).ok(), Some(600));
+        assert_eq!(
+            list_features(&conn, Some("big")).map(|f| f.len()).ok(),
+            Some(500),
+            "listing stays capped"
+        );
+        let all = list_features_all(&conn, Some("big")).unwrap_or_default();
+        assert_eq!(all.len(), 600, "full read is not");
+        assert_eq!(all[599].props.as_deref(), Some("{\"n\":599}"));
+        assert_eq!(
+            list_features_all(&conn, None).map(|f| f.len()).ok(),
+            Some(600)
+        );
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

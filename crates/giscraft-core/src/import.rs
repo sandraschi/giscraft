@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 /// geometry for lines/polygons; points keep None and use lng/lat.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RawFeature {
+    /// Attributes as a JSON object (properties, CSV columns, OSM tags).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<String>,
     pub name: String,
     pub kind: String,
     pub lng: f64,
@@ -82,6 +85,11 @@ pub fn parse_geojson(text: &str) -> Result<Vec<RawFeature>, GisError> {
 }
 
 fn single_feature(f: &serde_json::Value) -> Result<RawFeature, GisError> {
+    // Every property is kept (name is also kept as the feature name).
+    let props = f
+        .get("properties")
+        .filter(|p| p.as_object().is_some_and(|o| !o.is_empty()))
+        .map(|p| p.to_string());
     let name = f
         .get("properties")
         .and_then(|p| p.get("name"))
@@ -110,6 +118,7 @@ fn single_feature(f: &serde_json::Value) -> Result<RawFeature, GisError> {
                 lng,
                 lat,
                 geom_json: None,
+                props: props.clone(),
             })
         }
         "LineString" => {
@@ -124,6 +133,7 @@ fn single_feature(f: &serde_json::Value) -> Result<RawFeature, GisError> {
                 geom_json: Some(
                     serde_json::json!({"type": "LineString", "coordinates": coords}).to_string(),
                 ),
+                props: props.clone(),
             })
         }
         "Polygon" => {
@@ -149,6 +159,7 @@ fn single_feature(f: &serde_json::Value) -> Result<RawFeature, GisError> {
                 geom_json: Some(
                     serde_json::json!({"type": "Polygon", "coordinates": coords}).to_string(),
                 ),
+                props: props.clone(),
             })
         }
         other => Err(GisError::InvalidInput(format!(
@@ -278,12 +289,33 @@ pub fn parse_csv(
             .map(|s| s.trim().trim_matches('"').to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| format!("row {}", n + 2));
+        // Every other column becomes an attribute; numbers stay numbers so
+        // graduated styles can use them.
+        let mut attrs = serde_json::Map::new();
+        for (ci, head) in heads.iter().enumerate() {
+            if ci == lng_i || ci == lat_i || head.is_empty() {
+                continue;
+            }
+            let Some(raw) = cells.get(ci).map(|s| s.trim().trim_matches('"')) else {
+                continue;
+            };
+            if raw.is_empty() {
+                continue;
+            }
+            let value = match raw.parse::<f64>() {
+                Ok(v) if v.is_finite() => serde_json::json!(v),
+                _ => serde_json::json!(raw),
+            };
+            attrs.insert(head.clone(), value);
+        }
+        let props = (!attrs.is_empty()).then(|| serde_json::Value::Object(attrs).to_string());
         out.push(RawFeature {
             name,
             kind: "point".to_string(),
             lng,
             lat,
             geom_json: None,
+            props,
         });
     }
     if out.is_empty() {
@@ -295,9 +327,13 @@ pub fn parse_csv(
 /// Serialize stored features as a GeoJSON FeatureCollection (point features
 /// without `geom_json` become Points; `geom_json` passes through verbatim
 /// after a validity check).
-pub fn export_geojson(pairs: &[(&str, &str, f64, f64, Option<&str>)]) -> Result<String, GisError> {
+/// One feature for [`export_geojson`]: name, kind, lng, lat, geometry JSON,
+/// attributes JSON.
+pub type ExportRow<'a> = (&'a str, &'a str, f64, f64, Option<&'a str>, Option<&'a str>);
+
+pub fn export_geojson(pairs: &[ExportRow<'_>]) -> Result<String, GisError> {
     let mut feats = Vec::new();
-    for (name, kind, lng, lat, geom) in pairs {
+    for (name, kind, lng, lat, geom, props) in pairs {
         let g = match geom {
             Some(raw) => serde_json::from_str(raw)
                 .map_err(|e| GisError::Protocol(format!("stored geometry corrupt: {e}")))?,
@@ -310,9 +346,16 @@ pub fn export_geojson(pairs: &[(&str, &str, f64, f64, Option<&str>)]) -> Result<
                 serde_json::json!({"type": "Point", "coordinates": [lng, lat]})
             }
         };
+        // Stored attributes first, then name and kind (which win).
+        let mut properties = props
+            .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default();
+        properties.insert("name".to_string(), serde_json::json!(name));
+        properties.insert("kind".to_string(), serde_json::json!(kind));
         feats.push(serde_json::json!({
             "type": "Feature",
-            "properties": {"name": name, "kind": kind},
+            "properties": properties,
             "geometry": g,
         }));
     }
@@ -322,6 +365,51 @@ pub fn export_geojson(pairs: &[(&str, &str, f64, f64, Option<&str>)]) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attributes_survive_import_and_export() {
+        let doc = r#"{"type":"FeatureCollection","features":[
+            {"type":"Feature","properties":{"name":"Cafe A","cuisine":"coffee","seats":40},"geometry":{"type":"Point","coordinates":[16.36,48.21]}},
+            {"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[16.37,48.22]}}]}"#;
+        let feats = parse_geojson(doc).unwrap_or_default();
+        assert_eq!(feats.len(), 2);
+        let p: serde_json::Value =
+            serde_json::from_str(feats[0].props.as_deref().unwrap_or("{}")).unwrap_or_default();
+        assert_eq!(p["cuisine"], "coffee");
+        assert_eq!(p["seats"], 40);
+        assert!(feats[1].props.is_none(), "empty properties store nothing");
+
+        let csv = "name;lat;lon;pop;district\nWien;48.2;16.37;1982097;W\nGraz;47.07;15.44;;St\n";
+        let rows = parse_csv(csv, None, None).unwrap_or_default();
+        assert_eq!(rows.len(), 2);
+        let w: serde_json::Value =
+            serde_json::from_str(rows[0].props.as_deref().unwrap_or("{}")).unwrap_or_default();
+        assert_eq!(w["pop"], 1982097.0, "numbers stay numbers");
+        assert_eq!(w["district"], "W");
+        assert!(
+            w.get("lat").is_none() && w.get("lon").is_none(),
+            "coordinates are not attributes"
+        );
+        let g: serde_json::Value =
+            serde_json::from_str(rows[1].props.as_deref().unwrap_or("{}")).unwrap_or_default();
+        assert!(g.get("pop").is_none(), "empty cells are skipped");
+
+        let out = export_geojson(&[(
+            "Cafe A",
+            "point",
+            16.36,
+            48.21,
+            None,
+            feats[0].props.as_deref(),
+        )]);
+        let back = out
+            .map(|t| parse_geojson(&t).unwrap_or_default())
+            .unwrap_or_default();
+        let bp: serde_json::Value =
+            serde_json::from_str(back[0].props.as_deref().unwrap_or("{}")).unwrap_or_default();
+        assert_eq!(bp["seats"], 40, "round trip keeps attributes");
+        assert_eq!(bp["name"], "Cafe A");
+    }
 
     #[test]
     fn geojson_all_three_geometries() {
@@ -377,7 +465,7 @@ mod tests {
 
     #[test]
     fn export_roundtrips_points_and_lines() {
-        let out = export_geojson(&[("A", "point", 16.3, 48.2, None)]);
+        let out = export_geojson(&[("A", "point", 16.3, 48.2, None, None)]);
         assert!(out.is_ok());
         if let Ok(text) = out {
             assert!(text.contains("FeatureCollection"));

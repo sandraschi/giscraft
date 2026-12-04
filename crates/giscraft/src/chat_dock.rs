@@ -24,6 +24,8 @@ pub struct ChatDockState {
     pub busy: bool,
     pub rx: Option<Receiver<ChatWorkerMsg>>,
     pub tool_rounds: u8,
+    /// The project the app has open; tool calls read and write it.
+    pub db_path: Option<String>,
 }
 
 impl Default for ChatDockState {
@@ -50,6 +52,7 @@ impl Default for ChatDockState {
             busy: false,
             rx: None,
             tool_rounds: 0,
+            db_path: None,
         }
     }
 }
@@ -102,10 +105,11 @@ impl ChatDockState {
 
     fn run_tool_and_continue(&mut self, active_status: &str, tc: &PendingToolCall) {
         self.tool_rounds += 1;
-        let (out, is_err) = match execute_tool_call(&tc.name, &tc.arguments) {
-            Ok(s) => (s, false),
-            Err(e) => (format!("{{\"error\": \"{e}\"}}"), true),
-        };
+        let (out, is_err) =
+            match execute_tool_call(&tc.name, &tc.arguments, self.db_path.as_deref()) {
+                Ok(s) => (s, false),
+                Err(e) => (format!("{{\"error\": \"{e}\"}}"), true),
+            };
         let msg = ChatMessage {
             role: "tool".into(),
             content: format!("[Tool {} Ergebnis]: {}", tc.name, out),

@@ -32,6 +32,12 @@ pub(crate) enum Edit {
         before: store::Symbology,
         after: store::Symbology,
     },
+    /// Colour by attribute (classification JSON; empty: single symbol).
+    Classify {
+        id: String,
+        before: String,
+        after: String,
+    },
     Removed(LayerSnapshot),
     /// A layer that did not exist before. Filled with a snapshot once undone.
     Added {
@@ -52,6 +58,7 @@ impl Edit {
             Edit::Visible(v) => format!("show/hide {} layers", v.len()),
             Edit::Color { id, .. } => format!("color of {id}"),
             Edit::Style { id, .. } => format!("style of {id}"),
+            Edit::Classify { id, .. } => format!("classification of {id}"),
             Edit::Removed(s) => format!("remove {}", s.layer.name),
             Edit::Added { name, .. } => format!("add {name}"),
         }
@@ -124,7 +131,7 @@ pub(crate) fn snapshot(conn: &store::Connection, id: &str) -> Result<LayerSnapsh
         .into_iter()
         .find(|l| l.id == id)
         .ok_or_else(|| format!("no layer {id}"))?;
-    let features = store::list_features(conn, Some(id)).map_err(|e| e.to_string())?;
+    let features = store::list_features_all(conn, Some(id)).map_err(|e| e.to_string())?;
     Ok(LayerSnapshot { layer, features })
 }
 
@@ -152,6 +159,10 @@ pub(crate) fn apply(conn: &store::Connection, edit: Edit, undo: bool) -> Result<
         Edit::Style { id, before, after } => {
             store::set_symbology(conn, &id, if undo { &before } else { &after }).map_err(err)?;
             Ok(Edit::Style { id, before, after })
+        }
+        Edit::Classify { id, before, after } => {
+            store::set_classify(conn, &id, if undo { &before } else { &after }).map_err(err)?;
+            Ok(Edit::Classify { id, before, after })
         }
         Edit::Removed(s) => {
             if undo {
@@ -377,6 +388,7 @@ mod tests {
                 lng: 16.3 + i as f64 * 0.001,
                 lat: 48.2,
                 geom_json: None,
+                props: None,
             })
             .collect();
         assert!(store::replace_features(conn, id, &feats).is_ok());
@@ -388,7 +400,8 @@ mod tests {
         let conn = store::open_at(Some(&path));
         assert!(conn.is_ok(), "open temp db");
         let Ok(conn) = conn else { return };
-        layer_with_points(&conn, "cafes", 7);
+        // More than the 500-row listing cap: undo must bring back every one.
+        layer_with_points(&conn, "cafes", 600);
         assert!(store::set_color(&conn, "cafes", "#ff0000").is_ok());
         let snap = snapshot(&conn, "cafes");
         assert!(snap.is_ok());
@@ -398,7 +411,7 @@ mod tests {
         let back = apply(&conn, edit, true);
         assert!(back.is_ok(), "{back:?}");
         let again = snapshot(&conn, "cafes");
-        assert_eq!(again.as_ref().map(|s| s.features.len()).ok(), Some(7));
+        assert_eq!(again.as_ref().map(|s| s.features.len()).ok(), Some(600));
         assert_eq!(
             again.as_ref().map(|s| s.layer.color.as_str()).ok(),
             Some("#ff0000")

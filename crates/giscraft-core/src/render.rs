@@ -50,6 +50,8 @@ pub struct Feature<'a> {
     pub lng: f64,
     pub lat: f64,
     pub geom_json: Option<&'a str>,
+    /// Colour from a classified style; None uses the layer colour.
+    pub color: Option<(u8, u8, u8)>,
 }
 
 /// Map centre and zoom.
@@ -349,8 +351,9 @@ pub fn render(
             continue;
         }
         let st = style(styles, f.layer_id);
-        let col = st
-            .and_then(|s| s.color)
+        let col = f
+            .color
+            .or_else(|| st.and_then(|s| s.color))
             .unwrap_or_else(|| tiles::layer_color(f.layer_id));
         let (radius, width, opacity) = st
             .map(|s| (s.point_radius, s.line_width, s.opacity))
@@ -447,6 +450,7 @@ mod tests {
             lng: 16.37,
             lat: 48.21,
             geom_json: None,
+            color: None,
         }];
         let view = Some(View {
             lng: 16.37,
@@ -477,6 +481,7 @@ mod tests {
             lng: 16.37,
             lat: 48.21,
             geom_json: Some(LINE),
+            color: None,
         }];
         let view = Some(View {
             lng: 16.37,
@@ -524,12 +529,14 @@ mod tests {
                 lng: 16.35,
                 lat: 48.225,
                 geom_json: Some(SQUARE),
+                color: None,
             },
             Feature {
                 layer_id: "hidden",
                 lng: 0.0,
                 lat: 0.0,
                 geom_json: None,
+                color: None,
             },
         ];
         let (img, view, stats) = render(&feats, &styles(), 320, 200, None, None, None)?;
@@ -563,6 +570,7 @@ mod tests {
             lng: 16.0,
             lat: 48.0,
             geom_json: None,
+            color: None,
         }];
         assert!(render(&hidden, &styles(), 100, 100, None, None, None).is_err());
         assert!(render(&hidden, &styles(), 0, 100, None, None, None).is_err());
@@ -578,6 +586,7 @@ mod tests {
             lng: 139.74,
             lat: 35.68,
             geom_json: Some(line),
+            color: None,
         }];
         let v = fit(&feats, &styles(), None, 800, 600);
         assert!(v.is_some_and(|v| v.zoom < 15.0));

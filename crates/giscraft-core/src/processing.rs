@@ -79,6 +79,7 @@ pub fn buffer_features(
             lng: f.lng,
             lat: f.lat,
             geom_json: Some(geom.to_string()),
+            props: f.props.clone(),
         });
     }
     if out.is_empty() {
@@ -129,6 +130,7 @@ fn polygon_feature(
             "{{\"type\":\"Polygon\",\"coordinates\":[[{}]]}}",
             closed.join(",")
         )),
+        props: None,
     })
 }
 
@@ -270,6 +272,7 @@ pub fn nearest_join(
                 lng: (s.lng + t.lng) / 2.0,
                 lat: (s.lat + t.lat) / 2.0,
                 geom_json: Some(line),
+                props: None,
             });
         }
     }
@@ -410,6 +413,7 @@ mod tests {
             lng: 16.3738,
             lat: 48.2082,
             geom_json: None,
+            props: None,
         }];
         let out = buffer_features(&pts, 500.0, 24);
         assert!(out.is_ok());
@@ -445,6 +449,7 @@ mod tests {
             lng,
             lat,
             geom_json: None,
+            props: None,
         }
     }
 

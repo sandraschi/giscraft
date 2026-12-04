@@ -13,6 +13,7 @@ mod attribute_table;
 mod board_ui;
 mod canvas_tiles;
 mod chat_dock;
+mod classify_ui;
 mod control_bridge;
 mod dialogs;
 mod find_ui;
@@ -97,6 +98,8 @@ struct LayerRow {
     visible: bool,
     color: String,
     symbology: store::Symbology,
+    /// Classification JSON (empty: single symbol).
+    classify: String,
     features: u64,
 }
 
@@ -158,6 +161,10 @@ struct GisCraftApp {
     /// Layer ids at the last refresh; None until the first one (no steps for
     /// what a project already holds when it opens).
     known_layer_ids: Option<std::collections::HashSet<String>>,
+    /// Classified colour per feature (aligned with `features`); None: layer colour.
+    class_colors: Vec<Option<(u8, u8, u8)>>,
+    /// Legend and notes of each classified layer.
+    class_results: HashMap<String, giscraft_core::classify::Classified>,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -238,6 +245,8 @@ impl GisCraftApp {
             history: undo::History::default(),
             history_quiet: false,
             known_layer_ids: None,
+            class_colors: Vec::new(),
+            class_results: HashMap::new(),
         };
         // Seed an empty project the way QGIS opens with a default basemap.
         match app.open_db() {
@@ -304,6 +313,7 @@ impl GisCraftApp {
                                     visible: l.visible,
                                     color: l.color,
                                     symbology: l.symbology,
+                                    classify: l.classify,
                                     features: n,
                                 }
                             })
@@ -311,7 +321,7 @@ impl GisCraftApp {
                     }
                     Err(e) => self.push_log(format!("list failed: {e}")),
                 }
-                match store::list_features(&conn, None) {
+                match store::list_features_all(&conn, None) {
                     Ok(feats) => self.features = feats,
                     Err(e) => self.push_log(format!("features failed: {e}")),
                 }
@@ -327,6 +337,27 @@ impl GisCraftApp {
             })
         });
         self.note_new_layers();
+        self.recompute_classes();
+    }
+
+    /// Recolour classified layers (after a refresh or a style change).
+    pub(crate) fn recompute_classes(&mut self) {
+        let feats: Vec<(&str, Option<&str>)> = self
+            .features
+            .iter()
+            .map(|f| (f.layer_id.as_str(), f.props.as_deref()))
+            .collect();
+        let layers: Vec<(&str, &str, (u8, u8, u8))> = self
+            .layers
+            .iter()
+            .map(|l| {
+                let c = layer_draw_color(&self.layers, &l.id);
+                (l.id.as_str(), l.classify.as_str(), (c.r(), c.g(), c.b()))
+            })
+            .collect();
+        let (colors, results) = giscraft_core::classify::feature_colors(&feats, &layers);
+        self.class_colors = colors;
+        self.class_results = results;
     }
 
     /// Point size, line width and opacity of a layer (defaults for unknown ids).
@@ -828,6 +859,7 @@ impl eframe::App for GisCraftApp {
             self.center_lng,
             self.zoom
         );
+        self.chat_dock.db_path = Some(self.db_path.clone());
         self.chat_dock.poll(&chat_status);
         self.settings.poll(&mut self.chat_dock);
         if self.chat_dock.open_settings_requested {
@@ -1105,6 +1137,7 @@ mod tests {
             color: String::new(),
             features: 2,
             symbology: store::Symbology::default(),
+            classify: String::new(),
         }]
     }
 
@@ -1117,6 +1150,7 @@ mod tests {
                 lng: 16.30,
                 lat: 48.20,
                 geom_json: None,
+                props: None,
             },
             store::StoredFeature {
                 layer_id: "rx".to_string(),
@@ -1125,6 +1159,7 @@ mod tests {
                 lng: 16.40,
                 lat: 48.25,
                 geom_json: None,
+                props: None,
             },
         ]
     }
@@ -1152,6 +1187,7 @@ mod tests {
                 r#"{"type":"LineString","coordinates":[[139.7006,35.6896],[139.7387,35.6284],[139.7774,35.7138]]}"#
                     .to_string(),
             ),
+            props: None,
         };
         let layers = vec![LayerRow {
             id: "rx".to_string(),
@@ -1162,6 +1198,7 @@ mod tests {
             color: String::new(),
             features: 1,
             symbology: store::Symbology::default(),
+            classify: String::new(),
         }];
         let fit = fit_view(&[line], &layers, 800.0, 600.0, None);
         let zoom = fit.map(|(_, _, z)| z).unwrap_or(99.0);
@@ -1254,6 +1291,7 @@ mod tests {
             lng: 16.35,
             lat: 48.225,
             geom_json: Some(geom.to_string()),
+            props: None,
         }
     }
 
@@ -1305,6 +1343,7 @@ mod tests {
                 color: String::new(),
                 features: features.len() as u64,
                 symbology: store::Symbology::default(),
+                classify: String::new(),
             }],
             features,
             selected: None,
@@ -1345,6 +1384,8 @@ mod tests {
             history: undo::History::default(),
             history_quiet: false,
             known_layer_ids: None,
+            class_colors: Vec::new(),
+            class_results: HashMap::new(),
         }
     }
 
@@ -1356,6 +1397,7 @@ mod tests {
             lng: 16.35,
             lat: 48.225,
             geom_json: None,
+            props: None,
         }
     }
 
@@ -1565,6 +1607,7 @@ mod tests {
                     lng: 16.361,
                     lat: 48.212,
                     geom_json: None,
+                    props: None,
                 };
                 store::replace_features(&c, "cafes", &[f]).map_err(|e| e.to_string())
             });
@@ -1609,6 +1652,55 @@ mod tests {
         assert!(!app.layers.iter().any(|l| l.id == "bars"));
         app.redo();
         assert!(app.layers.iter().any(|l| l.id == "bars"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A classified layer colours its features through the normal refresh.
+    #[test]
+    fn classified_layer_colours_features_after_refresh() {
+        let path = std::env::temp_dir()
+            .join(format!("gis-classify-{}.db", std::process::id()))
+            .to_string_lossy()
+            .to_string();
+        let _ = std::fs::remove_file(&path);
+        let mut app = test_app(Vec::new(), true);
+        app.db_path = path.clone();
+        let made = store::open_at(Some(&path))
+            .map_err(|e| e.to_string())
+            .and_then(|c| {
+                let l = store::StoredLayer::new("cafes".into(), "Cafes".into(), None, None, None);
+                store::add_layer(&c, &l).map_err(|e| e.to_string())?;
+                let feats: Vec<store::StoredFeature> = ["pizza", "coffee", "pizza"]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, k)| store::StoredFeature {
+                        layer_id: "cafes".into(),
+                        name: format!("c{i}"),
+                        kind: "node".into(),
+                        lng: 16.36,
+                        lat: 48.21,
+                        geom_json: None,
+                        props: Some(format!("{{\"cuisine\":\"{k}\"}}")),
+                    })
+                    .collect();
+                store::replace_features(&c, "cafes", &feats).map_err(|e| e.to_string())?;
+                let cls = giscraft_core::classify::Classification::Categorized {
+                    field: "cuisine".into(),
+                };
+                store::set_classify(&c, "cafes", &cls.to_json()).map_err(|e| e.to_string())
+            });
+        assert!(made.is_ok(), "{made:?}");
+        app.refresh();
+        let colors: Vec<Option<(u8, u8, u8)>> = app.class_colors.clone();
+        assert_eq!(colors.len(), 3);
+        assert!(
+            colors.iter().all(Option::is_some),
+            "every feature classified"
+        );
+        assert_eq!(colors[0], colors[2]);
+        assert_ne!(colors[0], colors[1]);
+        let legend = app.class_results.get("cafes").map(|r| r.legend.len());
+        assert_eq!(legend, Some(2));
         let _ = std::fs::remove_file(&path);
     }
 }

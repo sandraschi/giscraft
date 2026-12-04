@@ -912,12 +912,14 @@ pub fn call_llm_turn(
     }
 }
 
-pub fn execute_tool_call(name: &str, args: &Value) -> Result<String, String> {
+/// Run one chat tool call against the project at `db` (None: `GISCRAFT_DB` or
+/// the default path). The desktop app passes the project it has open.
+pub fn execute_tool_call(name: &str, args: &Value, db: Option<&str>) -> Result<String, String> {
     let val = match name {
         "project.status" => {
-            let conn = store::open_default().map_err(|e| e.to_string())?;
+            let conn = store::open_at(db).map_err(|e| e.to_string())?;
             let layers = store::list_layers(&conn).map_err(|e| e.to_string())?;
-            let features = store::list_features(&conn, None).map_err(|e| e.to_string())?;
+            let features = store::list_features_all(&conn, None).map_err(|e| e.to_string())?;
             json!({
                 "layers": layers.len(),
                 "visible_layers": layers.iter().filter(|l| l.visible).count(),
@@ -925,12 +927,12 @@ pub fn execute_tool_call(name: &str, args: &Value) -> Result<String, String> {
             })
         }
         "layer.list" => {
-            let conn = store::open_default().map_err(|e| e.to_string())?;
+            let conn = store::open_at(db).map_err(|e| e.to_string())?;
             let layers = store::list_layers(&conn).map_err(|e| e.to_string())?;
             serde_json::to_value(layers).map_err(|e| e.to_string())?
         }
         "features.list" => {
-            let conn = store::open_default().map_err(|e| e.to_string())?;
+            let conn = store::open_at(db).map_err(|e| e.to_string())?;
             let layer = args.get("layer_id").and_then(Value::as_str);
             let features = store::list_features(&conn, layer).map_err(|e| e.to_string())?;
             serde_json::to_value(features).map_err(|e| e.to_string())?

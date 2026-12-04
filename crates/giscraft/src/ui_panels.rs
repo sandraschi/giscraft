@@ -290,6 +290,7 @@ impl GisCraftApp {
                         }
                     }
                     self.style_controls(ui, &id);
+                    self.classify_controls(ui, &id);
                     if !stored.is_empty() && ui.button("Reset to palette").clicked() {
                         match self.open_db().and_then(|c| store::set_color(&c, &id, "")) {
                             Ok(_) => {
@@ -455,9 +456,11 @@ impl GisCraftApp {
                     continue;
                 }
                 let sym = self.layer_symbology(feat.layer_id.as_str());
-                let color = self
-                    .layer_draw_color(feat.layer_id.as_str())
-                    .gamma_multiply(sym.opacity);
+                let base = match self.class_colors.get(feat_idx).copied().flatten() {
+                    Some((r, g, b)) => egui::Color32::from_rgb(r, g, b),
+                    None => self.layer_draw_color(feat.layer_id.as_str()),
+                };
+                let color = base.gamma_multiply(sym.opacity);
                 let selected = self.selected.as_ref() == Some(&feat.layer_id);
                 let feature_selected = self.selected_feature == Some(feat_idx);
                 match parse_geom(feat) {
@@ -465,7 +468,6 @@ impl GisCraftApp {
                         // Ear-clipped fill (concave-safe) + outline.
                         let tris = triangulate::earcut_tris(&ring);
                         let mut mesh = egui::Mesh::default();
-                        let base = self.layer_draw_color(feat.layer_id.as_str());
                         let fill = egui::Color32::from_rgba_unmultiplied(
                             base.r(),
                             base.g(),

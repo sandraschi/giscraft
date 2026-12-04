@@ -218,6 +218,7 @@ fn ingest_hits(db: Option<&str>, layer_id: &str, layer_name: &str, hits: &Value)
                 .get("geom")
                 .filter(|g| !g.is_null())
                 .map(|g| g.to_string()),
+            props: h.get("props").and_then(|p| p.as_str()).map(str::to_string),
         });
     }
     let layer = giscraft_store::StoredLayer::new(
@@ -265,7 +266,7 @@ async fn preview_png(Query(q): Query<PreviewQuery>) -> axum::response::Response 
         Ok(l) => l,
         Err(e) => return err(e.to_string()),
     };
-    let feats = match giscraft_store::list_features(&conn, None) {
+    let feats = match giscraft_store::list_features_all(&conn, None) {
         Ok(f) => f,
         Err(e) => return err(e.to_string()),
     };
@@ -296,14 +297,34 @@ async fn preview_png(Query(q): Query<PreviewQuery>) -> axum::response::Response 
     // The shared renderer (same picture as `giscraft-mcp export.png`). It does
     // blocking tile I/O, so it runs on the blocking pool: reqwest::blocking
     // panics when built or dropped inside an async context.
+    let class_in: Vec<(&str, Option<&str>)> = feats
+        .iter()
+        .map(|f| (f.layer_id.as_str(), f.props.as_deref()))
+        .collect();
+    let layer_in: Vec<(&str, &str, (u8, u8, u8))> = layers
+        .iter()
+        .map(|l| {
+            (
+                l.id.as_str(),
+                l.classify.as_str(),
+                giscraft_core::tiles::parse_layer_color(&l.color)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| giscraft_core::tiles::layer_color(&l.id)),
+            )
+        })
+        .collect();
+    let (class_colors, _) = giscraft_core::classify::feature_colors(&class_in, &layer_in);
     let png = match tokio::task::spawn_blocking(move || {
         let draw: Vec<giscraft_core::render::Feature<'_>> = feats
             .iter()
-            .map(|f| giscraft_core::render::Feature {
+            .zip(&class_colors)
+            .map(|(f, c)| giscraft_core::render::Feature {
                 layer_id: &f.layer_id,
                 lng: f.lng,
                 lat: f.lat,
                 geom_json: f.geom_json.as_deref(),
+                color: *c,
             })
             .collect();
         giscraft_core::render::render(
@@ -382,6 +403,7 @@ mod tests {
                 lng,
                 lat,
                 geom_json: None,
+                props: None,
             };
             giscraft_store::replace_features(
                 &conn,

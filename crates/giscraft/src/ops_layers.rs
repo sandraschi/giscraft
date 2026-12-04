@@ -64,6 +64,7 @@ impl GisCraftApp {
                     visible: true,
                     color: String::new(),
                     symbology: Default::default(),
+                    classify: String::new(),
                 };
                 match store::add_layer(&conn, &layer) {
                     Ok(()) => {
@@ -76,6 +77,7 @@ impl GisCraftApp {
                                 lng: f.lng,
                                 lat: f.lat,
                                 geom_json: f.geom_json.clone(),
+                                props: f.props.clone(),
                             })
                             .collect();
                         match store::replace_features(&conn, layer_id, &rows) {
@@ -147,9 +149,9 @@ impl GisCraftApp {
             return;
         };
         let outcome = match self.open_db() {
-            Ok(conn) => match store::list_features(&conn, Some(id.as_str())) {
+            Ok(conn) => match store::list_features_all(&conn, Some(id.as_str())) {
                 Ok(feats) => {
-                    let pairs: Vec<(String, String, f64, f64, Option<String>)> = feats
+                    let pairs: Vec<_> = feats
                         .iter()
                         .map(|f| {
                             (
@@ -158,13 +160,21 @@ impl GisCraftApp {
                                 f.lng,
                                 f.lat,
                                 f.geom_json.clone(),
+                                f.props.clone(),
                             )
                         })
                         .collect();
-                    let refs: Vec<(&str, &str, f64, f64, Option<&str>)> = pairs
+                    let refs: Vec<import::ExportRow<'_>> = pairs
                         .iter()
-                        .map(|(n, k, lng, lat, g)| {
-                            (n.as_str(), k.as_str(), *lng, *lat, g.as_deref())
+                        .map(|(n, k, lng, lat, g, p)| {
+                            (
+                                n.as_str(),
+                                k.as_str(),
+                                *lng,
+                                *lat,
+                                g.as_deref(),
+                                p.as_deref(),
+                            )
                         })
                         .collect();
                     match import::export_geojson(&refs) {
@@ -204,6 +214,7 @@ impl GisCraftApp {
                     visible: true,
                     color: String::new(),
                     symbology: Default::default(),
+                    classify: String::new(),
                 };
                 match store::add_layer(&conn, &layer) {
                     Ok(()) => format!("xyz layer {id} added"),
@@ -261,6 +272,7 @@ impl GisCraftApp {
                     visible: true,
                     color: String::new(),
                     symbology: Default::default(),
+                    classify: String::new(),
                 };
                 match store::add_layer(&conn, &layer) {
                     Ok(()) => {

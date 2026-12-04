@@ -12,6 +12,7 @@
 #![deny(clippy::todo)]
 
 pub mod bearing_lens;
+pub mod classify;
 pub mod control;
 pub mod doppler;
 pub mod error;

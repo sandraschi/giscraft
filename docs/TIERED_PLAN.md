@@ -55,7 +55,7 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] Async tile worker (the frame uploads decoded textures; fetch runs off the UI thread).
 - [x] Attribute table dock (F6) (name, kind, coordinates; row click highlights the feature).
 - [x] Symbology: point size, line width, opacity per layer, in canvas, PNG export and web preview, with MCP/CLI `layer.style` (2026-12-04).
-- [ ] Categorized and graduated symbology (1 day).
+- [x] Categorized and graduated symbology (2026-12-04), on top of kept feature attributes (GeoJSON properties, CSV columns, OSM tags).
 - [x] Undo/redo for layer edits: show/hide, color, style, remove, added layers (2026-12-04, unit tests plus an app-level flow test). Feature-level edits do not exist yet, so there is nothing to undo there.
 - [x] Project files instead of one implicit DB: File > New, Open, Open Recent, Save As; every operation uses the open project (2026-12-04, tests for the recent list and the project-file check).
 - [x] Drag and drop files: GeoJSON, CSV, .db projects (2026-12-04).
@@ -102,8 +102,9 @@ model loop; capped and retried once. Ollama reports `audio` capability for gemma
 so speech in (L5) may not need a separate STT engine: test before choosing speech-mcp or speechcraft.
 
 ## Order
-State on 2026-12-04 (evening of the same night): Tier 0 to 3 done except categorized/graduated symbology;
-Tier 4 open items are kittest image snapshots and publishing the first release through `scripts/release.ps1`.
+State on 2026-12-04 (same night, later): Tier 0 to 3 done. Tier 4 open items are kittest image snapshots and
+publishing the first release through `scripts/release.ps1`. Tier 1 leftovers: R-tree, reprojection, GPX/KML,
+clip/dissolve, OSM PBF loader.
 
 Original order (2026-11-14):
 1. Tier 0 (0.5 day).

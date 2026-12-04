@@ -39,6 +39,7 @@ impl GisCraftApp {
                 lng: f.lng,
                 lat: f.lat,
                 geom_json: Some(f.geojson.clone()),
+                props: None,
             })
             .collect();
         let n = rows.len();
@@ -53,6 +54,7 @@ impl GisCraftApp {
                     visible: true,
                     color: String::new(),
                     symbology: Default::default(),
+                    classify: String::new(),
                 };
                 match store::add_layer(&conn, &layer)
                     .and_then(|()| store::replace_features(&conn, layer_id, &rows).map(|_| ()))
@@ -114,6 +116,7 @@ impl GisCraftApp {
                 lng: f.lng,
                 lat: f.lat,
                 geom_json: f.geom_json.clone(),
+                props: f.props.clone(),
             })
             .collect();
         let n = rows.len();
@@ -128,6 +131,7 @@ impl GisCraftApp {
                     visible: true,
                     color: String::new(),
                     symbology: Default::default(),
+                    classify: String::new(),
                 };
                 match store::add_layer(&conn, &layer)
                     .and_then(|()| store::replace_features(&conn, &layer_id, &rows).map(|_| ()))
@@ -160,7 +164,7 @@ impl GisCraftApp {
         let outcome = match self.open_db() {
             Ok(conn) => {
                 let load = |id: &str| -> Result<Vec<giscraft_core::import::RawFeature>, String> {
-                    match store::list_features(&conn, Some(id)) {
+                    match store::list_features_all(&conn, Some(id)) {
                         Ok(rows) => Ok(rows
                             .into_iter()
                             .map(|f| giscraft_core::import::RawFeature {
@@ -169,6 +173,7 @@ impl GisCraftApp {
                                 lng: f.lng,
                                 lat: f.lat,
                                 geom_json: f.geom_json,
+                                props: f.props.clone(),
                             })
                             .collect()),
                         Err(e) => Err(e.to_string()),
@@ -189,6 +194,7 @@ impl GisCraftApp {
                                     lng: f.lng,
                                     lat: f.lat,
                                     geom_json: f.geom_json.clone(),
+                                    props: f.props.clone(),
                                 })
                                 .collect();
                             let n = rows.len();
@@ -201,6 +207,7 @@ impl GisCraftApp {
                                 visible: true,
                                 color: String::new(),
                                 symbology: Default::default(),
+                                classify: String::new(),
                             };
                             match store::add_layer(&conn, &layer).and_then(|()| {
                                 store::replace_features(&conn, &out_id, &rows).map(|_| ())
@@ -320,6 +327,7 @@ impl GisCraftApp {
             lng: x,
             lat: y,
             geom_json: Some(geojson),
+            props: None,
         }];
         let outcome = match self.open_db() {
             Ok(conn) => {
@@ -332,6 +340,7 @@ impl GisCraftApp {
                     visible: true,
                     color: String::new(),
                     symbology: Default::default(),
+                    classify: String::new(),
                 };
                 match store::add_layer(&conn, &layer)
                     .and_then(|()| store::replace_features(&conn, &layer_id, &rows).map(|_| ()))
@@ -409,6 +418,7 @@ impl GisCraftApp {
                 lng: p.lng,
                 lat: p.lat,
                 geom_json: None,
+                props: None,
             })
             .collect();
         let n = rows.len();
@@ -423,6 +433,7 @@ impl GisCraftApp {
                     visible: true,
                     color: String::new(),
                     symbology: Default::default(),
+                    classify: String::new(),
                 };
                 match store::add_layer(&conn, &layer)
                     .and_then(|()| store::replace_features(&conn, layer_id, &rows).map(|_| ()))
@@ -487,6 +498,7 @@ impl GisCraftApp {
                         lng: h.lng,
                         lat: h.lat,
                         geom_json: h.geom.map(|g| g.to_string()),
+                        props: h.props.clone(),
                     })
                     .collect();
                 Ok(IngestBatch {
@@ -535,6 +547,7 @@ impl GisCraftApp {
                         lng: h.lng,
                         lat: h.lat,
                         geom_json: None,
+                        props: None,
                     })
                     .collect();
                 Ok(IngestBatch {
@@ -565,8 +578,8 @@ impl GisCraftApp {
         std::thread::spawn(move || {
             let out: Result<IngestBatch, String> = (|| {
                 let conn = store::open_at(Some(&db_path)).map_err(|e| e.to_string())?;
-                let feats =
-                    store::list_features(&conn, Some(id.as_str())).map_err(|e| e.to_string())?;
+                let feats = store::list_features_all(&conn, Some(id.as_str()))
+                    .map_err(|e| e.to_string())?;
                 let raw: Vec<giscraft_core::import::RawFeature> = feats
                     .iter()
                     .map(|f| giscraft_core::import::RawFeature {
@@ -575,6 +588,7 @@ impl GisCraftApp {
                         lng: f.lng,
                         lat: f.lat,
                         geom_json: f.geom_json.clone(),
+                        props: f.props.clone(),
                     })
                     .collect();
                 let buffered = giscraft_core::processing::buffer_features(&raw, radius_m, 32)
@@ -588,6 +602,7 @@ impl GisCraftApp {
                         lng: f.lng,
                         lat: f.lat,
                         geom_json: f.geom_json,
+                        props: f.props.clone(),
                     })
                     .collect();
                 Ok(IngestBatch {
@@ -631,6 +646,7 @@ impl GisCraftApp {
                                 visible: true,
                                 color: String::new(),
                                 symbology: Default::default(),
+                                classify: String::new(),
                             };
                             match store::add_layer(&conn, &layer).and_then(|()| {
                                 store::replace_features(

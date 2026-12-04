@@ -393,9 +393,21 @@ enum Commands {
         /// 0.05..1
         #[arg(long)]
         opacity: Option<f32>,
-        /// Back to the default look
+        /// Back to the default look (also clears a classification)
         #[arg(long)]
         reset: bool,
+        /// Colour by attribute: single, categorized or graduated
+        #[arg(long)]
+        classify: Option<String>,
+        /// Attribute to classify by
+        #[arg(long)]
+        field: Option<String>,
+        /// Graduated classes (2..9, default 5)
+        #[arg(long)]
+        classes: Option<u64>,
+        /// Graduated method: equal_interval (default) or quantile
+        #[arg(long)]
+        method: Option<String>,
         #[arg(long)]
         db: Option<String>,
         #[arg(long)]
@@ -751,6 +763,7 @@ fn ingest_hits(
                     .get("geom")
                     .filter(|g| !g.is_null())
                     .map(|g| g.to_string()),
+                props: h.get("props").and_then(|p| p.as_str()).map(str::to_string),
             });
         }
     }
@@ -798,7 +811,7 @@ fn layer_buffer(
         Ok(c) => c,
         Err(e) => return json!({"error": e.to_string(), "op": "processing.buffer"}),
     };
-    let feats = match store::list_features(&conn, Some(layer_id)) {
+    let feats = match store::list_features_all(&conn, Some(layer_id)) {
         Ok(f) => f,
         Err(e) => return json!({"error": e.to_string(), "op": "processing.buffer"}),
     };
@@ -813,6 +826,7 @@ fn layer_buffer(
             lng: f.lng,
             lat: f.lat,
             geom_json: f.geom_json,
+            props: f.props.clone(),
         })
         .collect();
     let buffered = match giscraft_core::processing::buffer_features(
@@ -846,6 +860,7 @@ fn layer_buffer(
             lng: f.lng,
             lat: f.lat,
             geom_json: f.geom_json,
+            props: f.props.clone(),
         })
         .collect();
     match store::replace_features(&conn, &out_id, &stored_feats) {
@@ -906,7 +921,7 @@ fn tools_list() -> Value {
             {"name": "places.categories", "description": "Plain-language place categories for places.find (Pharmacies, Supermarkets, Playgrounds...) with their OSM tags", "inputSchema": {"type": "object", "properties": {}}},
             {"name": "places.find", "description": "Find places of one category near a point (lat, lng, radius_m) or in a bbox (south, west, north, east); nearest first; ingest=true (default) stores them as a plainly named layer", "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "lat": {"type": "number"}, "lng": {"type": "number"}, "radius_m": {"type": "number", "minimum": 50, "maximum": 5000}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "ingest": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["category"]}},
             {"name": "layer.visible", "description": "Show or hide a layer (id, or \"all\")", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "visible"]}},
-        {"name": "layer.style", "description": "Set a layer's point size, line width and/or opacity (only what is given changes), or reset to the default look", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "point_radius": {"type": "number", "description": "1..20 px"}, "line_width": {"type": "number", "description": "0.5..12 px"}, "opacity": {"type": "number", "description": "0.05..1"}, "reset": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id"]}},
+        {"name": "layer.style", "description": "Set a layer's point size, line width and/or opacity (only what is given changes), colour it by an attribute (categorized or graduated, returns the legend), or reset to the default look", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "point_radius": {"type": "number", "description": "1..20 px"}, "line_width": {"type": "number", "description": "0.5..12 px"}, "opacity": {"type": "number", "description": "0.05..1"}, "reset": {"type": "boolean", "description": "default look, clears a classification"}, "classify_mode": {"type": "string", "enum": ["single", "categorized", "graduated"]}, "classify_field": {"type": "string", "description": "attribute (GeoJSON property, CSV column, OSM tag)"}, "classes": {"type": "integer", "description": "graduated: 2..9, default 5"}, "method": {"type": "string", "enum": ["equal_interval", "quantile"]}, "db": {"type": "string"}}, "required": ["id"]}},
             {"name": "setup.show", "description": "The saved first-run setup (project file, Overpass/Photon URLs, home view) and its path", "inputSchema": {"type": "object", "properties": {}}},
             {"name": "setup.check", "description": "Real requests to Photon, the tile server and each Overpass mirror; reports which answer", "inputSchema": {"type": "object", "properties": {}}},
             {"name": "setup.set", "description": "Change the saved setup; empty string clears a value. home is a city from the offline table or \"lat, lng\"", "inputSchema": {"type": "object", "properties": {"project_db": {"type": "string"}, "overpass_url": {"type": "string"}, "photon_url": {"type": "string"}, "home": {"type": "string"}, "home_zoom": {"type": "number", "minimum": 2, "maximum": 19}}}},
@@ -1231,7 +1246,7 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 Err(e) => return json!({"error": e.to_string(), "op": "processing.nearest"}),
             };
             let load = |id: &str| -> Result<Vec<giscraft_core::import::RawFeature>, String> {
-                match store::list_features(&conn, Some(id)) {
+                match store::list_features_all(&conn, Some(id)) {
                     Ok(rows) => Ok(rows
                         .into_iter()
                         .map(|f| giscraft_core::import::RawFeature {
@@ -1240,6 +1255,7 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                             lng: f.lng,
                             lat: f.lat,
                             geom_json: f.geom_json,
+                            props: f.props.clone(),
                         })
                         .collect()),
                     Err(e) => Err(e.to_string()),
@@ -1435,6 +1451,12 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 f("line_width"),
                 f("opacity"),
                 args.get("reset").and_then(Value::as_bool).unwrap_or(false),
+                &extras::ClassifyArgs {
+                    mode: str_arg(args, "classify_mode"),
+                    field: str_arg(args, "classify_field"),
+                    classes: args.get("classes").and_then(Value::as_u64),
+                    method: str_arg(args, "method"),
+                },
             )
         }
         "setup.show" => extras::setup_show(),
@@ -1886,7 +1908,7 @@ fn real_main() {
                     }
                 };
                 let load = |id: &str| -> Result<Vec<giscraft_core::import::RawFeature>, String> {
-                    match store::list_features(&conn, Some(id)) {
+                    match store::list_features_all(&conn, Some(id)) {
                         Ok(rows) => Ok(rows
                             .into_iter()
                             .map(|f| giscraft_core::import::RawFeature {
@@ -1895,6 +1917,7 @@ fn real_main() {
                                 lng: f.lng,
                                 lat: f.lat,
                                 geom_json: f.geom_json,
+                                props: f.props.clone(),
                             })
                             .collect()),
                         Err(e) => Err(e.to_string()),
@@ -2239,10 +2262,27 @@ fn real_main() {
             line_width,
             opacity,
             reset,
+            classify,
+            field,
+            classes,
+            method,
             db,
             json,
         } => show(
-            extras::layer_style(db.as_deref(), &id, point_radius, line_width, opacity, reset),
+            extras::layer_style(
+                db.as_deref(),
+                &id,
+                point_radius,
+                line_width,
+                opacity,
+                reset,
+                &extras::ClassifyArgs {
+                    mode: classify,
+                    field,
+                    classes,
+                    method,
+                },
+            ),
             json,
             "layer.style",
         ),

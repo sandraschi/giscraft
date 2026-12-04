@@ -37,7 +37,7 @@ pub fn export_png(
             return fail(op, format!("invalid input: no layer with id '{o}'"));
         }
     }
-    let feats = match store::list_features(&conn, None) {
+    let feats = match store::list_features_all(&conn, None) {
         Ok(f) => f,
         Err(e) => return fail(op, e),
     };
@@ -64,13 +64,33 @@ pub fn export_png(
         .find(|t| tiles::is_usable_template(t))
         .map(str::to_string)
         .unwrap_or_else(tiles::tile_url_template);
+    let class_in: Vec<(&str, Option<&str>)> = feats
+        .iter()
+        .map(|f| (f.layer_id.as_str(), f.props.as_deref()))
+        .collect();
+    let layer_in: Vec<(&str, &str, (u8, u8, u8))> = layers
+        .iter()
+        .map(|l| {
+            (
+                l.id.as_str(),
+                l.classify.as_str(),
+                tiles::parse_layer_color(&l.color)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| tiles::layer_color(&l.id)),
+            )
+        })
+        .collect();
+    let (class_colors, _) = giscraft_core::classify::feature_colors(&class_in, &layer_in);
     let draw: Vec<render::Feature<'_>> = feats
         .iter()
-        .map(|f| render::Feature {
+        .zip(&class_colors)
+        .map(|(f, c)| render::Feature {
             layer_id: &f.layer_id,
             lng: f.lng,
             lat: f.lat,
             geom_json: f.geom_json.as_deref(),
+            color: *c,
         })
         .collect();
     let rendered = render::render(
@@ -287,6 +307,15 @@ pub fn layer_visible(db: Option<&str>, id: &str, visible: bool) -> Value {
 
 /// Set a layer's point size, line width and/or opacity (the rest stays), or
 /// `reset` to the default look. Returns the style before and after.
+/// Classification arguments of `layer.style`.
+#[derive(Debug, Default, Clone)]
+pub struct ClassifyArgs {
+    pub mode: Option<String>,
+    pub field: Option<String>,
+    pub classes: Option<u64>,
+    pub method: Option<String>,
+}
+
 pub fn layer_style(
     db: Option<&str>,
     id: &str,
@@ -294,38 +323,84 @@ pub fn layer_style(
     line_width: Option<f32>,
     opacity: Option<f32>,
     reset: bool,
+    classify: &ClassifyArgs,
 ) -> Value {
     let op = "layer.style";
     let id = id.trim();
     if id.is_empty() {
         return fail(op, "invalid input: id must not be empty");
     }
-    if !reset && point_radius.is_none() && line_width.is_none() && opacity.is_none() {
+    let class_change = match giscraft_core::classify::from_args(
+        classify.mode.as_deref(),
+        classify.field.as_deref(),
+        classify.classes,
+        classify.method.as_deref(),
+    ) {
+        Ok(c) => c,
+        Err(e) => return fail(op, format!("invalid input: {e}")),
+    };
+    if !reset
+        && point_radius.is_none()
+        && line_width.is_none()
+        && opacity.is_none()
+        && class_change.is_none()
+    {
         return fail(
             op,
-            "invalid input: give point_radius, line_width, opacity or reset",
+            "invalid input: give point_radius, line_width, opacity, classify_mode or reset",
         );
     }
     let conn = match store::open_at(db) {
         Ok(c) => c,
         Err(e) => return fail(op, e),
     };
-    let before = match store::list_layers(&conn) {
+    let layer = match store::list_layers(&conn) {
         Ok(l) => match l.into_iter().find(|l| l.id == id) {
-            Some(l) => l.symbology,
+            Some(l) => l,
             None => return fail(op, format!("invalid input: no layer with id '{id}'")),
         },
         Err(e) => return fail(op, e),
     };
+    let before = layer.symbology;
     let after = if reset {
         store::Symbology::default()
     } else {
         before.with(point_radius, line_width, opacity)
     };
-    match store::set_symbology(&conn, id, &after) {
-        Ok(_) => json!({"id": id, "before": before, "symbology": after}),
-        Err(e) => fail(op, e),
+    if let Err(e) = store::set_symbology(&conn, id, &after) {
+        return fail(op, e);
     }
+    // reset also clears a classification, unless one is given.
+    let class_json = match (&class_change, reset) {
+        (Some(c), _) => Some(c.as_ref().map(|c| c.to_json()).unwrap_or_default()),
+        (None, true) => Some(String::new()),
+        (None, false) => None,
+    };
+    let stored_class = match &class_json {
+        Some(j) => match store::set_classify(&conn, id, j) {
+            Ok(_) => j.clone(),
+            Err(e) => return fail(op, e),
+        },
+        None => layer.classify.clone(),
+    };
+    let mut out = json!({"id": id, "before": before, "symbology": after});
+    if let Ok(Some(c)) = giscraft_core::classify::Classification::from_json(&stored_class) {
+        let feats = store::list_features_all(&conn, Some(id)).unwrap_or_default();
+        let props: Vec<Option<&str>> = feats.iter().map(|f| f.props.as_deref()).collect();
+        let base = tiles::parse_layer_color(&layer.color)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| tiles::layer_color(id));
+        let r = giscraft_core::classify::classify(&c, &props, base);
+        out["classification"] = json!(c);
+        out["legend"] = json!(r.legend);
+        if let Some(n) = r.note {
+            out["note"] = json!(n);
+        }
+    } else {
+        out["classification"] = json!("single");
+    }
+    out
 }
 
 // ---------------------------------------------------------------- setup
@@ -446,19 +521,58 @@ mod style_tests {
             )
         });
         assert!(made.is_ok());
-        let v = layer_style(Some(&db), "pts", Some(9.0), None, Some(0.5), false);
+        let none = ClassifyArgs::default();
+        let v = layer_style(Some(&db), "pts", Some(9.0), None, Some(0.5), false, &none);
         assert_eq!(v["symbology"]["point_radius"], 9.0, "{v}");
         assert_eq!(v["symbology"]["line_width"], 2.0, "untouched");
         assert_eq!(v["symbology"]["opacity"], 0.5);
+        let big = layer_style(Some(&db), "pts", Some(99.0), None, None, false, &none);
+        assert!(big["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("point_radius")));
         assert!(
-            layer_style(Some(&db), "pts", Some(99.0), None, None, false)["error"]
-                .as_str()
-                .is_some_and(|e| e.contains("point_radius"))
+            layer_style(Some(&db), "nope", Some(5.0), None, None, false, &none)["error"]
+                .is_string()
         );
-        assert!(layer_style(Some(&db), "nope", Some(5.0), None, None, false)["error"].is_string());
-        assert!(layer_style(Some(&db), "pts", None, None, None, false)["error"].is_string());
-        let r = layer_style(Some(&db), "pts", None, None, None, true);
+        assert!(layer_style(Some(&db), "pts", None, None, None, false, &none)["error"].is_string());
+        // Classify by an attribute: the legend comes back.
+        let feats: Vec<store::StoredFeature> = ["pizza", "pizza", "coffee"]
+            .iter()
+            .enumerate()
+            .map(|(i, c)| store::StoredFeature {
+                layer_id: "pts".into(),
+                name: format!("p{i}"),
+                kind: "node".into(),
+                lng: 16.3,
+                lat: 48.2,
+                geom_json: None,
+                props: Some(format!("{{\"cuisine\":\"{c}\"}}")),
+            })
+            .collect();
+        let put =
+            store::open_at(Some(&db)).and_then(|c| store::replace_features(&c, "pts", &feats));
+        assert!(put.is_ok());
+        let cat = ClassifyArgs {
+            mode: Some("categorized".into()),
+            field: Some("cuisine".into()),
+            ..Default::default()
+        };
+        let c = layer_style(Some(&db), "pts", None, None, None, false, &cat);
+        assert_eq!(c["legend"][0]["label"], "pizza", "{c}");
+        assert_eq!(c["legend"][0]["count"], 2);
+        let bad = ClassifyArgs {
+            mode: Some("graduated".into()),
+            field: Some("cuisine".into()),
+            classes: Some(99),
+            ..Default::default()
+        };
+        assert!(layer_style(Some(&db), "pts", None, None, None, false, &bad)["error"].is_string());
+        let r = layer_style(Some(&db), "pts", None, None, None, true, &none);
         assert_eq!(r["symbology"]["point_radius"], 4.0, "{r}");
+        assert_eq!(
+            r["classification"], "single",
+            "reset clears the classification"
+        );
         let _ = std::fs::remove_file(&path);
     }
 }
@@ -487,6 +601,7 @@ mod tests {
                 lng: 16.35,
                 lat: 48.225,
                 geom_json: Some(r#"{"type":"Polygon","coordinates":[[[16.3,48.2],[16.4,48.2],[16.4,48.25],[16.3,48.25],[16.3,48.2]]]}"#.into()),
+                props: None,
             }],
         )
         .map_err(|e| e.to_string())?;

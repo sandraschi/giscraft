@@ -146,6 +146,34 @@ impl GisCraftApp {
                     return serde_json::json!({"error": format!("no layer with id '{id}'")});
                 };
                 let before = row.symbology;
+                let class_before = row.classify.clone();
+                let class_change = match giscraft_core::classify::from_args(
+                    params.get("classify_mode").and_then(|v| v.as_str()),
+                    params.get("classify_field").and_then(|v| v.as_str()),
+                    params.get("classes").and_then(|v| v.as_u64()),
+                    params.get("method").and_then(|v| v.as_str()),
+                ) {
+                    Ok(c) => c,
+                    Err(e) => return serde_json::json!({"error": e}),
+                };
+                let class_after = match (&class_change, reset) {
+                    (Some(c), _) => c.as_ref().map(|c| c.to_json()).unwrap_or_default(),
+                    (None, true) => String::new(),
+                    (None, false) => class_before.clone(),
+                };
+                if class_after != class_before {
+                    match self
+                        .open_db()
+                        .and_then(|c| store::set_classify(&c, &id, &class_after))
+                    {
+                        Ok(_) => self.history.record(undo::Edit::Classify {
+                            id: id.clone(),
+                            before: class_before,
+                            after: class_after.clone(),
+                        }),
+                        Err(e) => return serde_json::json!({"error": e.to_string()}),
+                    }
+                }
                 let after = if reset {
                     store::Symbology::default()
                 } else {
@@ -162,7 +190,9 @@ impl GisCraftApp {
                             after,
                         });
                         self.refresh();
-                        serde_json::json!({"id": id, "before": before, "symbology": after})
+                        let legend = self.class_results.get(&id).map(|r| r.legend.clone());
+                        serde_json::json!({"id": id, "before": before, "symbology": after,
+                            "classification": class_after, "legend": legend})
                     }
                     Err(e) => serde_json::json!({"error": e.to_string()}),
                 }
@@ -241,7 +271,7 @@ impl GisCraftApp {
                 match self.open_db() {
                     Ok(conn) => {
                         let layers = store::list_layers(&conn).unwrap_or_default();
-                        let feats = store::list_features(&conn, None).unwrap_or_default();
+                        let feats = store::list_features_all(&conn, None).unwrap_or_default();
                         let rows: Vec<LayerRow> = layers
                             .into_iter()
                             .map(|l| {
@@ -259,6 +289,7 @@ impl GisCraftApp {
                                     visible: l.visible,
                                     color: l.color,
                                     symbology: l.symbology,
+                                    classify: l.classify,
                                     features: n,
                                 }
                             })
@@ -302,7 +333,7 @@ impl GisCraftApp {
                     Ok(c) => c,
                     Err(e) => return serde_json::json!({"error": e.to_string()}),
                 };
-                let feats = match store::list_features(&conn, Some(layer_id.as_str())) {
+                let feats = match store::list_features_all(&conn, Some(layer_id.as_str())) {
                     Ok(f) => f,
                     Err(e) => return serde_json::json!({"error": e.to_string()}),
                 };
@@ -317,6 +348,7 @@ impl GisCraftApp {
                         lng: f.lng,
                         lat: f.lat,
                         geom_json: f.geom_json,
+                        props: f.props.clone(),
                     })
                     .collect();
                 let buffered =
@@ -345,6 +377,7 @@ impl GisCraftApp {
                         lng: f.lng,
                         lat: f.lat,
                         geom_json: f.geom_json,
+                        props: f.props.clone(),
                     })
                     .collect();
                 match store::replace_features(&conn, &out_id, &stored_feats) {

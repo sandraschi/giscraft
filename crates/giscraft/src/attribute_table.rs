@@ -11,6 +11,32 @@ pub struct AttrRow {
     pub kind: String,
     pub lng: f64,
     pub lat: f64,
+    /// Attributes as table text, by key.
+    pub attrs: std::collections::BTreeMap<String, String>,
+}
+
+/// Attribute columns shown in the table.
+pub const MAX_ATTR_COLUMNS: usize = 12;
+
+/// Attribute keys of these rows, most common first (`name` is its own column),
+/// at most [`MAX_ATTR_COLUMNS`]; the second value counts the keys left out.
+pub fn attr_columns(rows: &[AttrRow]) -> (Vec<String>, usize) {
+    let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for r in rows {
+        for k in r.attrs.keys() {
+            *counts.entry(k.as_str()).or_default() += 1;
+        }
+    }
+    let mut keys: Vec<(&str, usize)> = counts.into_iter().filter(|(k, _)| *k != "name").collect();
+    keys.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    let hidden = keys.len().saturating_sub(MAX_ATTR_COLUMNS);
+    (
+        keys.into_iter()
+            .take(MAX_ATTR_COLUMNS)
+            .map(|(k, _)| k.to_string())
+            .collect(),
+        hidden,
+    )
 }
 
 /// Features of `layer_id`, in project order. `index` is the position in
@@ -36,12 +62,17 @@ pub fn rows_for_layer(features: &[StoredFeature], layer_id: Option<&str>) -> Vec
             } else {
                 feature.kind.clone()
             };
+            let attrs = giscraft_core::classify::attr_map(feature.props.as_deref())
+                .iter()
+                .map(|(k, v)| (k.clone(), giscraft_core::classify::attr_display(v)))
+                .collect();
             Some(AttrRow {
                 index,
                 name,
                 kind,
                 lng: feature.lng,
                 lat: feature.lat,
+                attrs,
             })
         })
         .collect()
@@ -81,22 +112,46 @@ impl super::GisCraftApp {
             "{} features. Click a row to highlight it on the map.",
             rows.len()
         ));
-        egui::ScrollArea::vertical()
+        let (cols, hidden) = attr_columns(&rows);
+        if hidden > 0 {
+            ui.label(format!(
+                "{hidden} more attribute columns not shown (the {MAX_ATTR_COLUMNS} most common are)."
+            ));
+        }
+        let mut clicked = None;
+        egui::ScrollArea::both()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                for row in rows {
-                    let label = format!(
-                        "{}    {}    {:.5}, {:.5}",
-                        row.name, row.kind, row.lat, row.lng
-                    );
-                    let on = self.selected_feature == Some(row.index);
-                    if ui.selectable_label(on, label).clicked() {
-                        self.selected_feature = Some(row.index);
-                        self.status = format!("{} ({})", row.name, row.kind);
-                        self.reveal_feature(row.index);
-                    }
-                }
+                egui::Grid::new("attribute_grid")
+                    .striped(true)
+                    .num_columns(3 + cols.len())
+                    .show(ui, |ui| {
+                        for h in ["name", "kind", "lat, lng"] {
+                            ui.label(egui::RichText::new(h).strong());
+                        }
+                        for c in &cols {
+                            ui.label(egui::RichText::new(c).strong());
+                        }
+                        ui.end_row();
+                        for row in &rows {
+                            let on = self.selected_feature == Some(row.index);
+                            if ui.selectable_label(on, &row.name).clicked() {
+                                clicked = Some((row.index, row.name.clone(), row.kind.clone()));
+                            }
+                            ui.label(&row.kind);
+                            ui.label(format!("{:.5}, {:.5}", row.lat, row.lng));
+                            for c in &cols {
+                                ui.label(row.attrs.get(c).map(String::as_str).unwrap_or(""));
+                            }
+                            ui.end_row();
+                        }
+                    });
             });
+        if let Some((index, name, kind)) = clicked {
+            self.selected_feature = Some(index);
+            self.status = format!("{name} ({kind})");
+            self.reveal_feature(index);
+        }
     }
 
     fn reveal_feature(&mut self, index: usize) {
@@ -127,6 +182,28 @@ impl super::GisCraftApp {
 mod tests {
     use super::*;
 
+    #[test]
+    fn attribute_columns_most_common_first_name_excluded() {
+        let feat = |props: &str| StoredFeature {
+            layer_id: "l".into(),
+            name: "x".into(),
+            kind: "node".into(),
+            lng: 16.3,
+            lat: 48.2,
+            geom_json: None,
+            props: Some(props.into()),
+        };
+        let feats = [
+            feat(r#"{"name":"x","amenity":"cafe","seats":12}"#),
+            feat(r#"{"amenity":"bar","wifi":"yes"}"#),
+        ];
+        let rows = rows_for_layer(&feats, Some("l"));
+        assert_eq!(rows[0].attrs.get("seats").map(String::as_str), Some("12"));
+        let (cols, hidden) = attr_columns(&rows);
+        assert_eq!(cols, ["amenity", "seats", "wifi"]);
+        assert_eq!(hidden, 0);
+    }
+
     fn feature(layer: &str, name: &str, kind: &str, lng: f64, lat: f64) -> StoredFeature {
         StoredFeature {
             layer_id: layer.to_string(),
@@ -135,6 +212,7 @@ mod tests {
             lng,
             lat,
             geom_json: None,
+            props: None,
         }
     }
 
