@@ -451,7 +451,14 @@ impl GisCraftApp {
             self.paint_tile_underlay(ui, &painter, rect);
             // Geometry: polygons filled, lines stroked, points dotted.
             // Per-layer palette; selected layer also gets name labels.
-            for (feat_idx, feat) in self.features.iter().enumerate() {
+            // Only what is in view (R-tree), in draw order.
+            let (vw, vn) = unproject(rect.min, self.center_lng, self.center_lat, self.zoom, &rect);
+            let (ve, vs) = unproject(rect.max, self.center_lng, self.center_lat, self.zoom, &rect);
+            let in_view = self.features_in(vw.min(ve), vs.min(vn), vw.max(ve), vs.max(vn));
+            for feat_idx in in_view {
+                let Some(feat) = self.features.get(feat_idx) else {
+                    continue;
+                };
                 if !self.is_visible(feat.layer_id.as_str()) {
                     continue;
                 }

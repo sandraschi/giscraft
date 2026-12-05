@@ -29,6 +29,7 @@ pub mod project;
 pub mod render;
 pub mod setup;
 pub mod skills;
+pub mod spatial;
 pub mod tiles;
 pub mod triangulate;
 pub mod wkt;

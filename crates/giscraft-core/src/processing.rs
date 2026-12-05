@@ -89,7 +89,8 @@ pub fn buffer_features(
 }
 
 const MAX_GRID_CELLS: usize = 10_000;
-const MAX_JOIN_PAIRS: usize = 1_000_000;
+/// Features per side of a nearest join (the R-tree makes size, not pairs, the limit).
+const MAX_JOIN_SIDE: usize = 200_000;
 
 /// Meters per degree of latitude (WGS84 mean, good to ~1% outside the poles).
 fn meters_per_deg_lat() -> f64 {
@@ -232,35 +233,31 @@ pub fn nearest_join(
             "nearest join needs features on both sides".to_string(),
         ));
     }
-    let pairs = source
-        .len()
-        .checked_mul(target.len())
-        .ok_or_else(|| GisError::InvalidInput("join too large".to_string()))?;
-    if pairs > MAX_JOIN_PAIRS {
+    if source.len() > MAX_JOIN_SIDE || target.len() > MAX_JOIN_SIDE {
         return Err(GisError::InvalidInput(format!(
-            "join would score {pairs} pairs (cap {MAX_JOIN_PAIRS})"
+            "nearest join takes at most {MAX_JOIN_SIDE} features per side"
         )));
     }
+    for f in source.iter().chain(target) {
+        crate::geo::LonLat::new(f.lng, f.lat)
+            .map_err(|_| GisError::InvalidInput(format!("coordinate out of range: {}", f.name)))?;
+    }
+    // R-tree on the unit sphere: exact great-circle nearest, O(n log n).
+    let index = crate::spatial::NearestIndex::build(
+        target.iter().enumerate().map(|(i, t)| (i, t.lng, t.lat)),
+    );
     let mut out = Vec::new();
     for s in source {
-        let mut best: Option<(&RawFeature, f64)> = None;
-        for t in target {
-            let d = crate::geo::haversine_m(
-                crate::geo::LonLat::new(s.lng, s.lat).map_err(|_| {
-                    GisError::InvalidInput("source coordinate out of range".to_string())
-                })?,
-                crate::geo::LonLat::new(t.lng, t.lat).map_err(|_| {
-                    GisError::InvalidInput("target coordinate out of range".to_string())
-                })?,
-            );
-            let replace = match best {
-                Some((_, bd)) => d < bd,
-                None => true,
-            };
-            if replace {
-                best = Some((t, d));
-            }
-        }
+        let best = index
+            .nearest(s.lng, s.lat)
+            .and_then(|i| target.get(i))
+            .and_then(|t| {
+                let d = crate::geo::haversine_m(
+                    crate::geo::LonLat::new(s.lng, s.lat).ok()?,
+                    crate::geo::LonLat::new(t.lng, t.lat).ok()?,
+                );
+                Some((t, d))
+            });
         if let Some((t, d)) = best {
             let line = format!(
                 "{{\"type\":\"LineString\",\"coordinates\":[[{},{}],[{},{}]]}}",

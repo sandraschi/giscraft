@@ -12,6 +12,7 @@ tokio = { workspace = true }
 reqwest = { workspace = true }
 image = { workspace = true }
 giscraft-store = { path = "../giscraft-store" }
+rstar = "0.14"
 
 [lints]
 workspace = true

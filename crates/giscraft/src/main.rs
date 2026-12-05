@@ -165,6 +165,8 @@ struct GisCraftApp {
     class_colors: Vec<Option<(u8, u8, u8)>>,
     /// Legend and notes of each classified layer.
     class_results: HashMap<String, giscraft_core::classify::Classified>,
+    /// Bounding boxes of `features` for picking and drawing what is in view.
+    feature_index: giscraft_core::spatial::BboxIndex,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -247,6 +249,7 @@ impl GisCraftApp {
             known_layer_ids: None,
             class_colors: Vec::new(),
             class_results: HashMap::new(),
+            feature_index: giscraft_core::spatial::BboxIndex::default(),
         };
         // Seed an empty project the way QGIS opens with a default basemap.
         match app.open_db() {
@@ -338,6 +341,34 @@ impl GisCraftApp {
         });
         self.note_new_layers();
         self.recompute_classes();
+        self.rebuild_index();
+    }
+
+    /// Rebuild the bbox index after `features` changed.
+    pub(crate) fn rebuild_index(&mut self) {
+        self.feature_index = giscraft_core::spatial::BboxIndex::build(
+            self.features.iter().enumerate().map(|(i, f)| {
+                (
+                    i,
+                    giscraft_core::spatial::feature_bbox(f.lng, f.lat, f.geom_json.as_deref()),
+                )
+            }),
+        );
+    }
+
+    /// Feature indices whose bbox meets the box, ascending. Falls back to all
+    /// features when the index is out of step, so nothing silently vanishes.
+    pub(crate) fn features_in(
+        &self,
+        min_lng: f64,
+        min_lat: f64,
+        max_lng: f64,
+        max_lat: f64,
+    ) -> Vec<usize> {
+        if self.feature_index.len() != self.features.len() {
+            return (0..self.features.len()).collect();
+        }
+        self.feature_index.query(min_lng, min_lat, max_lng, max_lat)
     }
 
     /// Recolour classified layers (after a refresh or a style change).
@@ -537,7 +568,12 @@ impl GisCraftApp {
             lng: f.lng,
             lat: f.lat,
         };
-        for (index, f) in self.features.iter().enumerate().rev() {
+        // Candidates from the R-tree (topmost first), exact tests below.
+        let candidates = self.features_in(glng - tol, glat - tol, glng + tol, glat + tol);
+        for index in candidates.into_iter().rev() {
+            let Some(f) = self.features.get(index) else {
+                continue;
+            };
             if !self.is_visible(f.layer_id.as_str()) {
                 continue;
             }
@@ -1386,6 +1422,7 @@ mod tests {
             known_layer_ids: None,
             class_colors: Vec::new(),
             class_results: HashMap::new(),
+            feature_index: giscraft_core::spatial::BboxIndex::default(),
         }
     }
 
@@ -1702,5 +1739,48 @@ mod tests {
         let legend = app.class_results.get("cafes").map(|r| r.legend.len());
         assert_eq!(legend, Some(2));
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Picking through the R-tree: the feature under the cursor is found among
+    /// thousands far away, and only nearby ones are candidates.
+    #[test]
+    fn indexed_picking_finds_the_feature_under_the_cursor() {
+        let mut feats: Vec<store::StoredFeature> = (0..2000)
+            .map(|i| store::StoredFeature {
+                layer_id: "rx".into(),
+                name: format!("far{i}"),
+                kind: "node".into(),
+                lng: 139.0 + (i as f64) * 0.0001,
+                lat: 35.0,
+                geom_json: None,
+                props: None,
+            })
+            .collect();
+        let mut app = test_app(Vec::new(), true);
+        let rect = test_rect();
+        feats.push(store::StoredFeature {
+            layer_id: "rx".into(),
+            name: "here".into(),
+            kind: "node".into(),
+            lng: app.center_lng,
+            lat: app.center_lat,
+            geom_json: None,
+            props: None,
+        });
+        app.features = feats;
+        app.rebuild_index();
+        assert_eq!(app.feature_index.len(), 2001);
+        let near = app.features_in(
+            app.center_lng - 0.01,
+            app.center_lat - 0.01,
+            app.center_lng + 0.01,
+            app.center_lat + 0.01,
+        );
+        assert_eq!(near, vec![2000], "only the Vienna feature is a candidate");
+        let hit = app.pick_at(rect.center(), &rect);
+        assert_eq!(
+            hit.map(|(i, h)| (i, h.name)),
+            Some((2000, "here".to_string()))
+        );
     }
 }
