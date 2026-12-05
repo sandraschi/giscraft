@@ -287,6 +287,16 @@ impl GisCraftApp {
                             ui.close();
                             self.pick_and_import_csv();
                         }
+                        if ui
+                            .button("Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)")
+                            .clicked()
+                        {
+                            self.dialog = Dialog::ImportFile {
+                                path: String::new(),
+                                crs: String::new(),
+                            };
+                            ui.close();
+                        }
                         if ui.button("New Scratch Layer...").clicked() {
                             self.dialog = Dialog::Scratch {
                                 name: String::new(),
@@ -331,6 +341,10 @@ impl GisCraftApp {
                         if ui.button("Export Layer as GeoJSON...").clicked() {
                             ui.close();
                             self.export_selected_geojson();
+                        }
+                        if ui.button("Export Layer in another CRS...").clicked() {
+                            self.dialog = Dialog::ExportLayer { crs: String::new() };
+                            ui.close();
                         }
                     })
                     .response,

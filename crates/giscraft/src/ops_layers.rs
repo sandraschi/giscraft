@@ -99,51 +99,60 @@ impl GisCraftApp {
 
     /// Vector > Add Vector Layer (GeoJSON via file picker).
     pub(crate) fn import_geojson_file(&mut self, path: &std::path::Path) {
-        let stem = path
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| "import".to_string());
-        let layer_id = slug(&stem);
-        match std::fs::read_to_string(path) {
-            Ok(text) => match import::parse_geojson(&text) {
-                Ok(feats) => {
-                    let geom = feats
-                        .iter()
-                        .find_map(|f| f.geom_json.as_ref())
-                        .map(|g| {
-                            if g.contains("\"Polygon\"") {
-                                "polygon"
-                            } else {
-                                "line"
-                            }
-                        })
-                        .unwrap_or("point");
-                    self.persist_batch(&layer_id, &stem, "import", geom, &feats);
-                }
-                Err(e) => self.push_log(format!("parse failed: {e}")),
-            },
-            Err(e) => self.push_log(format!("read failed: {e}")),
-        }
+        self.import_file(path, None);
     }
 
     /// Vector > Add Delimited Text Layer (CSV via file picker).
     pub(crate) fn import_csv_file(&mut self, path: &std::path::Path) {
+        self.import_file(path, None);
+    }
+
+    /// Any supported file (GeoJSON, CSV, GPX, KML) as a layer named after the
+    /// file. `crs`: the file's EPSG code; None: WGS84 or the GeoJSON's own.
+    pub(crate) fn import_file(&mut self, path: &std::path::Path, crs: Option<u16>) {
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default()
+            .to_string();
+        let Some(format) = giscraft_core::formats::Format::from_extension(&ext) else {
+            self.push_log(format!(
+                "not opened: {} (GeoJSON, CSV, GPX or KML)",
+                path.display()
+            ));
+            return;
+        };
         let stem = path
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| "import".to_string());
         let layer_id = slug(&stem);
-        match std::fs::read_to_string(path) {
-            Ok(text) => match import::parse_csv(&text, None, None) {
-                Ok(feats) => self.persist_batch(&layer_id, &stem, "import", "point", &feats),
-                Err(e) => self.push_log(format!("parse failed: {e}")),
-            },
-            Err(e) => self.push_log(format!("read failed: {e}")),
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) => return self.push_log(format!("read failed: {e}")),
+        };
+        match giscraft_core::formats::parse_file(&text, format, crs) {
+            Ok(feats) => {
+                let geom = giscraft_core::formats::geom_type_of(&feats);
+                self.persist_batch(&layer_id, &stem, "import", geom, &feats);
+                if let Some(c) = crs.filter(|c| *c != giscraft_core::crs::WGS84) {
+                    self.push_log(format!(
+                        "{stem}: transformed from EPSG:{c} ({})",
+                        giscraft_core::crs::name(c).unwrap_or("?")
+                    ));
+                }
+            }
+            Err(e) => self.push_log(format!("parse failed: {e}")),
         }
     }
 
-    /// Vector > Export Layer as GeoJSON (selected layer).
+    /// Vector > Export Layer as GeoJSON (selected layer, WGS84).
     pub(crate) fn export_geojson_file(&mut self, path: &std::path::Path) {
+        self.export_layer_file(path, giscraft_core::crs::WGS84);
+    }
+
+    /// Export the selected layer as GeoJSON in EPSG `to`.
+    pub(crate) fn export_layer_file(&mut self, path: &std::path::Path, to: u16) {
         let Some(id) = self.selected.clone() else {
             self.push_log("nothing selected".to_string());
             return;
@@ -177,7 +186,7 @@ impl GisCraftApp {
                             )
                         })
                         .collect();
-                    match import::export_geojson(&refs) {
+                    match giscraft_core::formats::export_geojson_crs(&refs, to) {
                         Ok(text) => match std::fs::write(path, text) {
                             Ok(()) => format!("exported {} features", pairs.len()),
                             Err(e) => format!("write failed: {e}"),

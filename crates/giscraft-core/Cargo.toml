@@ -13,6 +13,11 @@ reqwest = { workspace = true }
 image = { workspace = true }
 giscraft-store = { path = "../giscraft-store" }
 rstar = "0.14"
+proj4rs = "0.1.5"
+crs-definitions = "0.6"
+gpx = "0.10"
+# KMZ (zip) support off: it pulls libbz2 (bzip2 licence) and KMZ is not read.
+kml = { version = "0.15", default-features = false }
 
 [lints]
 workspace = true

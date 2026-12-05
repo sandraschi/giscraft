@@ -307,6 +307,84 @@ pub fn layer_visible(db: Option<&str>, id: &str, visible: bool) -> Value {
 
 /// Set a layer's point size, line width and/or opacity (the rest stays), or
 /// `reset` to the default look. Returns the style before and after.
+/// Write layer `id` as GeoJSON at `path`, in `crs` (EPSG; default WGS84).
+pub fn layer_export(db: Option<&str>, id: &str, path: &str, crs: Option<&str>) -> Value {
+    let op = "layer.export";
+    let (id, path) = (id.trim(), path.trim());
+    if id.is_empty() || path.is_empty() {
+        return fail(op, "invalid input: id and path are required");
+    }
+    let lower = path.to_lowercase();
+    if !(lower.ends_with(".geojson") || lower.ends_with(".json")) {
+        return fail(op, "invalid input: path must end in .geojson or .json");
+    }
+    let to = match crs.map(str::trim).filter(|c| !c.is_empty()) {
+        Some(c) => match giscraft_core::crs::parse_code(c) {
+            Ok(code) => code,
+            Err(e) => return fail(op, e),
+        },
+        None => giscraft_core::crs::WGS84,
+    };
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    match store::list_layers(&conn) {
+        Ok(l) if l.iter().any(|l| l.id == id) => {}
+        Ok(_) => return fail(op, format!("invalid input: no layer with id '{id}'")),
+        Err(e) => return fail(op, e),
+    }
+    let feats = match store::list_features_all(&conn, Some(id)) {
+        Ok(f) => f,
+        Err(e) => return fail(op, e),
+    };
+    let rows: Vec<giscraft_core::import::ExportRow<'_>> = feats
+        .iter()
+        .map(|f| {
+            (
+                f.name.as_str(),
+                f.kind.as_str(),
+                f.lng,
+                f.lat,
+                f.geom_json.as_deref(),
+                f.props.as_deref(),
+            )
+        })
+        .collect();
+    let text = match giscraft_core::formats::export_geojson_crs(&rows, to) {
+        Ok(t) => t,
+        Err(e) => return fail(op, e),
+    };
+    match std::fs::write(path, &text) {
+        Ok(()) => {
+            json!({"id": id, "path": path, "features": rows.len(), "crs": format!("EPSG:{to}"),
+            "crs_name": giscraft_core::crs::name(to), "bytes": text.len()})
+        }
+        Err(e) => fail(op, format!("{path}: {e}")),
+    }
+}
+
+/// Transform points between two EPSG systems.
+pub fn crs_transform(from: &str, to: &str, points: &[(f64, f64)]) -> Value {
+    let op = "crs.transform";
+    let (f, t) = match (
+        giscraft_core::crs::parse_code(from),
+        giscraft_core::crs::parse_code(to),
+    ) {
+        (Ok(f), Ok(t)) => (f, t),
+        (Err(e), _) | (_, Err(e)) => return fail(op, e),
+    };
+    let mut pts = points.to_vec();
+    match giscraft_core::crs::transform(f, t, &mut pts) {
+        Ok(()) => json!({
+            "from": format!("EPSG:{f}"), "from_name": giscraft_core::crs::name(f),
+            "to": format!("EPSG:{t}"), "to_name": giscraft_core::crs::name(t),
+            "points": pts.iter().map(|(x, y)| json!([x, y])).collect::<Vec<_>>(),
+        }),
+        Err(e) => fail(op, e),
+    }
+}
+
 /// Classification arguments of `layer.style`.
 #[derive(Debug, Default, Clone)]
 pub struct ClassifyArgs {
@@ -502,6 +580,59 @@ pub fn setup_set(change: &SetupChange) -> Value {
             json!({"path": path.display().to_string(), "setup": s, "note": "the desktop app applies endpoint changes at its next launch (or right away via its wizard)"})
         }
         Err(e) => fail(op, e),
+    }
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+
+    /// Through the real MCP path: a projected CSV with an extra column keeps
+    /// the column and lands in Vienna; export writes it back in that system.
+    #[test]
+    fn import_keeps_attributes_and_crs_round_trips() {
+        let dir = std::env::temp_dir();
+        let db = dir.join(format!("gis-mcp-import-{}.db", std::process::id()));
+        let csv = dir.join(format!("gis-mcp-gk-{}.csv", std::process::id()));
+        let out = dir.join(format!("gis-mcp-gk-{}.geojson", std::process::id()));
+        let _ = std::fs::remove_file(&db);
+        assert!(std::fs::write(&csv, "name;x;y;floors\nDom;3098.218;341086.479;4\n").is_ok());
+        let args =
+            json!({"path": csv.to_string_lossy(), "crs": "EPSG:31256", "db": db.to_string_lossy()});
+        let r = crate::call_tool("layer.import", &args, None);
+        assert!(!r.to_string().contains("error"), "{r}");
+        let id = csv
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let feats = store::open_at(Some(&db.to_string_lossy()))
+            .and_then(|c| store::list_features_all(&c, None))
+            .unwrap_or_default();
+        assert_eq!(feats.len(), 1, "{feats:?}");
+        assert!((feats[0].lng - 16.3738).abs() < 1e-4 && (feats[0].lat - 48.2082).abs() < 1e-4);
+        assert!(
+            feats[0]
+                .props
+                .as_deref()
+                .is_some_and(|p| p.contains("floors")),
+            "{:?}",
+            feats[0].props
+        );
+        let e = layer_export(
+            Some(&db.to_string_lossy()),
+            &feats[0].layer_id,
+            &out.to_string_lossy(),
+            Some("EPSG:31256"),
+        );
+        assert_eq!(e["features"], 1, "{e} (id {id})");
+        let text = std::fs::read_to_string(&out).unwrap_or_default();
+        assert!(
+            text.contains("EPSG::31256") && text.contains("3098.2") && text.contains("floors"),
+            "{text}"
+        );
+        for f in [&db, &csv, &out] {
+            let _ = std::fs::remove_file(f);
+        }
     }
 }
 

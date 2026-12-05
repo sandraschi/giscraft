@@ -14,8 +14,10 @@
 pub mod bearing_lens;
 pub mod classify;
 pub mod control;
+pub mod crs;
 pub mod doppler;
 pub mod error;
+pub mod formats;
 pub mod geo;
 pub mod geocode;
 pub mod i18n;
@@ -91,6 +93,9 @@ pub enum Command {
         path: String,
         format: Option<String>,
         layer_id: Option<String>,
+        /// Coordinate system of the file (EPSG code text); None: WGS84 or
+        /// what a GeoJSON declares.
+        crs: Option<String>,
     },
     ProcessingBuffer {
         layer_id: String,
@@ -273,6 +278,7 @@ pub async fn dispatch(cmd: Command) -> Value {
             path,
             format,
             layer_id,
+            crs,
         } => {
             if path.trim().is_empty() {
                 return json!({"error": "invalid input: path must not be empty", "op": "layer.import"});
@@ -290,22 +296,28 @@ pub async fn dispatch(cmd: Command) -> Value {
                 .unwrap_or("")
                 .to_lowercase();
             let kind = if fmt == "auto" {
-                match auto_ext.as_str() {
-                    "geojson" | "json" => "geojson",
-                    "csv" | "txt" => "csv",
-                    other => {
-                        return json!({"error": format!("cannot detect format from .{other} (use geojson|csv)"), "op": "layer.import"});
+                match formats::Format::from_extension(&auto_ext) {
+                    Some(k) => k,
+                    None => {
+                        return json!({"error": format!("cannot detect format from .{auto_ext} (use geojson|csv|gpx|kml)"), "op": "layer.import"});
                     }
                 }
-            } else if fmt == "geojson" || fmt == "csv" {
-                fmt.as_str()
             } else {
-                return json!({"error": "invalid input: format must be auto|geojson|csv", "op": "layer.import"});
+                match formats::Format::from_name(&fmt) {
+                    Some(k) => k,
+                    None => {
+                        return json!({"error": "invalid input: format must be auto|geojson|csv|gpx|kml", "op": "layer.import"});
+                    }
+                }
             };
-            let feats = match kind {
-                "geojson" => import::parse_geojson(&text),
-                _ => import::parse_csv(&text, None, None),
+            let crs_code = match crs.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+                Some(c) => match crs::parse_code(c) {
+                    Ok(code) => Some(code),
+                    Err(e) => return json!({"error": e.to_string(), "op": "layer.import"}),
+                },
+                None => None,
             };
+            let feats = formats::parse_file(&text, kind, crs_code);
             let feats = match feats {
                 Ok(f) => f,
                 Err(e) => return json!({"error": e.to_string(), "op": "layer.import"}),
@@ -343,6 +355,9 @@ pub async fn dispatch(cmd: Command) -> Value {
                         if let Ok(gv) = serde_json::from_str::<Value>(g) {
                             h["geom"] = gv;
                         }
+                    }
+                    if let Some(p) = f.props.as_ref() {
+                        h["props"] = serde_json::json!(p);
                     }
                     h
                 })
@@ -497,7 +512,7 @@ pub async fn dispatch(cmd: Command) -> Value {
                 .map(|f| {
                     let geom: Value = serde_json::from_str(f.geom_json.as_deref().unwrap_or("null"))
                         .unwrap_or(Value::Null);
-                    json!({"name": f.name, "kind": f.kind, "lng": f.lng, "lat": f.lat, "geom": geom})
+                    json!({"name": f.name, "kind": f.kind, "lng": f.lng, "lat": f.lat, "geom": geom, "props": f.props})
                 })
                 .collect();
             json!({
@@ -951,6 +966,7 @@ mod tests {
             path: p.to_string_lossy().to_string(),
             format: None,
             layer_id: None,
+            crs: None,
         })
         .await;
         let _ = std::fs::remove_file(&p);
@@ -964,6 +980,7 @@ mod tests {
             path: "definitely-not-here-xyz.geojson".to_string(),
             format: None,
             layer_id: None,
+            crs: None,
         })
         .await;
         assert!(v

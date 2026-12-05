@@ -212,6 +212,19 @@ pub fn parse_csv(
     lng_col: Option<&str>,
     lat_col: Option<&str>,
 ) -> Result<Vec<RawFeature>, GisError> {
+    parse_csv_with(text, lng_col, lat_col, &|x, y| Ok((x, y)))
+}
+
+/// CSV with a coordinate transform applied to every row before the range
+/// check (`crate::formats` passes a CRS transform here).
+pub type XForm<'a> = &'a dyn Fn(f64, f64) -> Result<(f64, f64), GisError>;
+
+pub fn parse_csv_with(
+    text: &str,
+    lng_col: Option<&str>,
+    lat_col: Option<&str>,
+    xform: XForm<'_>,
+) -> Result<Vec<RawFeature>, GisError> {
     let mut lines = text.lines();
     let header = lines
         .next()
@@ -278,9 +291,11 @@ pub fn parse_csv(
         let lat: f64 = get(lat_i)?
             .parse()
             .map_err(|_| GisError::InvalidInput(format!("row {}: bad latitude", n + 2)))?;
+        let (lng, lat) =
+            xform(lng, lat).map_err(|e| GisError::InvalidInput(format!("row {}: {e}", n + 2)))?;
         if !valid(lng, lat) {
             return Err(GisError::InvalidInput(format!(
-                "row {}: out of range {lng},{lat}",
+                "row {}: out of range {lng},{lat} (projected coordinates? give their EPSG code, e.g. EPSG:31256)",
                 n + 2
             )));
         }

@@ -318,6 +318,8 @@ impl GisCraftApp {
 pub(crate) enum DropAction {
     ImportGeoJson,
     ImportCsv,
+    /// GPX or KML.
+    ImportOther,
     OpenProject,
     Unsupported,
 }
@@ -331,6 +333,7 @@ pub(crate) fn drop_action(path: &Path) -> DropAction {
     match ext.as_str() {
         "geojson" | "json" => DropAction::ImportGeoJson,
         "csv" | "txt" => DropAction::ImportCsv,
+        "gpx" | "kml" => DropAction::ImportOther,
         "db" | "giscraft" => DropAction::OpenProject,
         _ => DropAction::Unsupported,
     }
@@ -352,13 +355,14 @@ impl GisCraftApp {
             match drop_action(&path) {
                 DropAction::ImportGeoJson => self.import_geojson_file(&path),
                 DropAction::ImportCsv => self.import_csv_file(&path),
+                DropAction::ImportOther => self.import_file(&path, None),
                 DropAction::OpenProject => {
                     if let Some(prev) = project.replace(path) {
                         self.push_log(format!("{} skipped: one project at a time", prev.display()));
                     }
                 }
                 DropAction::Unsupported => self.push_log(format!(
-                    "not opened: {} (drop GeoJSON, CSV or a .db project)",
+                    "not opened: {} (drop GeoJSON, CSV, GPX, KML or a .db project)",
                     path.display()
                 )),
             }
@@ -384,7 +388,7 @@ impl GisCraftApp {
             .iter()
             .all(|p| drop_action(p) == DropAction::Unsupported)
         {
-            "GISCraft opens GeoJSON, CSV and .db projects".to_string()
+            "GISCraft opens GeoJSON, CSV, GPX, KML and .db projects".to_string()
         } else {
             format!("Drop to import {} file(s)", hovering.len())
         };
@@ -418,6 +422,11 @@ mod tests {
         assert_eq!(drop_action(Path::new("x.json")), DropAction::ImportGeoJson);
         assert_eq!(drop_action(Path::new("c.CSV")), DropAction::ImportCsv);
         assert_eq!(drop_action(Path::new("wien.db")), DropAction::OpenProject);
+        assert_eq!(drop_action(Path::new("ride.GPX")), DropAction::ImportOther);
+        assert_eq!(
+            drop_action(Path::new("places.kml")),
+            DropAction::ImportOther
+        );
         assert_eq!(drop_action(Path::new("photo.png")), DropAction::Unsupported);
         assert_eq!(drop_action(Path::new("noext")), DropAction::Unsupported);
     }

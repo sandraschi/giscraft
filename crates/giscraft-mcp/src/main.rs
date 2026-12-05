@@ -2,6 +2,8 @@
 //! The MCP layer never touches geo state; it dispatches `Command` IDs
 //! into `giscraft-core` and frames the resulting `serde_json::Value`.
 #![forbid(unsafe_code)]
+// The tools/list json! literal outgrew the default macro recursion limit (128).
+#![recursion_limit = "256"]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]
@@ -132,7 +134,7 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Import a GeoJSON/CSV file as a layer (format auto-detected or explicit)
+    /// Import a GeoJSON, CSV, GPX or KML file as a layer (format by extension or explicit)
     LayerImport {
         #[arg(long)]
         path: String,
@@ -140,6 +142,9 @@ enum Commands {
         format: Option<String>,
         #[arg(long)]
         layer_id: Option<String>,
+        /// Coordinate system of the file, e.g. EPSG:31256 (default WGS84 or the GeoJSON's own)
+        #[arg(long)]
+        crs: Option<String>,
         #[arg(long)]
         db: Option<String>,
         #[arg(long)]
@@ -410,6 +415,32 @@ enum Commands {
         method: Option<String>,
         #[arg(long)]
         db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Write a layer as GeoJSON, optionally in another coordinate system
+    LayerExport {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        path: String,
+        /// Target system, e.g. EPSG:31256 (default WGS84)
+        #[arg(long)]
+        crs: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Transform coordinates between EPSG systems ("x,y" pairs separated by ';')
+    CrsTransform {
+        #[arg(long)]
+        from: String,
+        #[arg(long)]
+        to: String,
+        /// e.g. "16.3738,48.2082;16.36,48.21"
+        #[arg(long, allow_hyphen_values = true)]
+        points: String,
         #[arg(long)]
         json: bool,
     },
@@ -909,7 +940,9 @@ fn tools_list() -> Value {
             {"name": "geocode.search", "description": "Search places: query required, limit 1..50; live=false uses the offline city table (15 cities, error if unknown), live=true uses Photon", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}, "live": {"type": "boolean"}}, "required": ["query"]}},
             {"name": "overpass.query", "description": "Overpass tag search: key/value required, bbox south/west/north/east optional, live=false dry-runs QL else executes; ingest=true writes hits to db", "inputSchema": {"type": "object", "properties": {"key": {"type": "string"}, "value": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "live": {"type": "boolean"}, "ingest": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["key", "value"]}},
             {"name": "features.list", "description": "List ingested point features, optionally filtered to one layer (db optional)", "inputSchema": {"type": "object", "properties": {"layer_id": {"type": "string"}, "db": {"type": "string"}}}},
-            {"name": "layer.import", "description": "Import a GeoJSON/CSV file as a layer: format auto-detected by extension or explicit (geojson|csv); layer_id defaults to the file stem; persists to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "format": {"type": "string"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
+            {"name": "layer.import", "description": "Import a GeoJSON, CSV, GPX or KML file as a layer: format by extension or explicit (geojson|csv|gpx|kml); crs is the file's coordinate system (EPSG code, default WGS84 or what a GeoJSON declares), transformed to WGS84; layer_id defaults to the file stem; attributes are kept; persists to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "format": {"type": "string", "enum": ["auto", "geojson", "csv", "gpx", "kml"]}, "layer_id": {"type": "string"}, "crs": {"type": "string", "description": "e.g. EPSG:31256"}, "db": {"type": "string"}}, "required": ["path"]}},
+            {"name": "layer.export", "description": "Write a layer (all features and attributes) as GeoJSON, in WGS84 or another coordinate system (crs, EPSG code; the file then names it in its crs member)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "path": {"type": "string", "description": ".geojson or .json"}, "crs": {"type": "string"}, "db": {"type": "string"}}, "required": ["id", "path"]}},
+            {"name": "crs.transform", "description": "Transform coordinates between EPSG systems (e.g. EPSG:4326 to EPSG:31256); geographic systems use degrees, x = longitude", "inputSchema": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}}, "required": ["from", "to", "points"]}},
             {"name": "processing.buffer", "description": "Buffer point features of a layer into circle polygons: layer_id required; distance (meters, default 200.0), segments (8..256, default 24), output_layer, db optional", "inputSchema": {"type": "object", "properties": {"layer_id": {"type": "string"}, "distance": {"type": "number"}, "segments": {"type": "integer"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["layer_id"]}},
             {"name": "processing.grid", "description": "Build a rect or hex grid over a bbox: south/west/north/east required; cell_size meters (default 500), hex flag, output_layer, db optional; persists to db", "inputSchema": {"type": "object", "properties": {"south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "cell_size": {"type": "number"}, "hex": {"type": "boolean"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["south", "west", "north", "east"]}},
             {"name": "processing.nearest", "description": "Nearest-neighbor join: hub lines from source_layer to closest target_layer feature; output_layer, db optional; persists to db", "inputSchema": {"type": "object", "properties": {"source_layer": {"type": "string"}, "target_layer": {"type": "string"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["source_layer", "target_layer"]}},
@@ -1086,6 +1119,7 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 path: str_arg(args, "path").unwrap_or_default(),
                 format: str_arg(args, "format"),
                 layer_id: str_arg(args, "layer_id"),
+                crs: str_arg(args, "crs"),
             });
             if out.get("error").is_some() {
                 return json!({"content": [{"type": "text", "text": out.to_string()}]});
@@ -1459,6 +1493,33 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 },
             )
         }
+        "layer.export" => extras::layer_export(
+            str_arg(args, "db").as_deref(),
+            str_arg(args, "id").unwrap_or_default().as_str(),
+            str_arg(args, "path").unwrap_or_default().as_str(),
+            str_arg(args, "crs").as_deref(),
+        ),
+        "crs.transform" => {
+            let pts: Option<Vec<(f64, f64)>> =
+                args.get("points").and_then(Value::as_array).map(|a| {
+                    a.iter()
+                        .filter_map(|p| {
+                            let p = p.as_array()?;
+                            Some((p.first()?.as_f64()?, p.get(1)?.as_f64()?))
+                        })
+                        .collect()
+                });
+            match pts {
+                Some(p) if !p.is_empty() => extras::crs_transform(
+                    str_arg(args, "from").unwrap_or_default().as_str(),
+                    str_arg(args, "to").unwrap_or_default().as_str(),
+                    &p,
+                ),
+                _ => {
+                    json!({"error": "invalid input: points must be [[x, y], ...]", "op": "crs.transform"})
+                }
+            }
+        }
         "setup.show" => extras::setup_show(),
         "setup.check" => extras::setup_check(),
         "setup.set" => extras::setup_set(&extras::SetupChange {
@@ -1774,6 +1835,7 @@ fn real_main() {
             path,
             format,
             layer_id,
+            crs,
             db,
             json,
         } => {
@@ -1781,6 +1843,7 @@ fn real_main() {
                 path,
                 format,
                 layer_id,
+                crs,
             });
             if out.get("error").is_some() {
                 show(out, json, "layer.import");
@@ -2286,6 +2349,40 @@ fn real_main() {
             json,
             "layer.style",
         ),
+        Commands::LayerExport {
+            id,
+            path,
+            crs,
+            db,
+            json,
+        } => show(
+            extras::layer_export(db.as_deref(), &id, &path, crs.as_deref()),
+            json,
+            "layer.export",
+        ),
+        Commands::CrsTransform {
+            from,
+            to,
+            points,
+            json,
+        } => {
+            let pts: Result<Vec<(f64, f64)>, String> = points
+                .split(';')
+                .filter(|p| !p.trim().is_empty())
+                .map(|p| {
+                    let mut it = p.split(',').map(|v| v.trim().parse::<f64>());
+                    match (it.next(), it.next(), it.next()) {
+                        (Some(Ok(x)), Some(Ok(y)), None) => Ok((x, y)),
+                        _ => Err(format!("bad point '{p}' (want x,y)")),
+                    }
+                })
+                .collect();
+            let out = match pts {
+                Ok(p) => extras::crs_transform(&from, &to, &p),
+                Err(e) => json!({"error": format!("invalid input: {e}"), "op": "crs.transform"}),
+            };
+            show(out, json, "crs.transform");
+        }
         Commands::SetupShow { json } => show(extras::setup_show(), json, "setup.show"),
         Commands::SetupCheck { json } => show(extras::setup_check(), json, "setup.check"),
         Commands::SetupSet {
@@ -2328,7 +2425,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 30);
+        assert_eq!(tools.len(), 32);
     }
 
     #[test]

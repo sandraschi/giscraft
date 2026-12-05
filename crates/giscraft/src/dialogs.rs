@@ -5,6 +5,15 @@ use super::*;
 /// Modal dialog state. Only one open at a time; Cancel closes without doing.
 pub(crate) enum Dialog {
     None,
+    /// Layer > Add Layer from File: a file and its coordinate system.
+    ImportFile {
+        path: String,
+        crs: String,
+    },
+    /// Export the selected layer as GeoJSON in a chosen coordinate system.
+    ExportLayer {
+        crs: String,
+    },
     XyzTile {
         name: String,
         url: String,
@@ -95,6 +104,86 @@ impl GisCraftApp {
                 });
                 if let Some((n, u)) = submit {
                     self.add_xyz_layer(&n, &u);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::ImportFile { path, crs } => {
+                let mut submit: Option<(String, Option<u16>)> = None;
+                let mut cancel = false;
+                egui::Window::new("Add Layer from File").show(ui.ctx(), |ui| {
+                    ui.label("GeoJSON, CSV, GPX or KML. Attributes are kept.");
+                    ui.horizontal(|ui| {
+                        ui.text_edit_singleline(path);
+                        if ui.button("Browse...").clicked() {
+                            if let Some(p) = rfd::FileDialog::new()
+                                .add_filter(
+                                    "Vector data",
+                                    &["geojson", "json", "csv", "txt", "gpx", "kml"],
+                                )
+                                .pick_file()
+                            {
+                                *path = p.to_string_lossy().to_string();
+                            }
+                        }
+                    });
+                    ui.label(
+                        "Coordinate system of the file (empty: WGS84, or what a GeoJSON declares):",
+                    );
+                    ui.text_edit_singleline(crs);
+                    let code = crs_hint(ui, crs);
+                    ui.horizontal(|ui| {
+                        let ok = !path.trim().is_empty() && code.is_ok();
+                        if ui.add_enabled(ok, egui::Button::new("Import")).clicked() {
+                            submit = Some((path.trim().to_string(), code.ok().flatten()));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some((p, c)) = submit {
+                    self.import_file(std::path::Path::new(&p), c);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::ExportLayer { crs } => {
+                let mut submit: Option<u16> = None;
+                let mut cancel = false;
+                egui::Window::new("Export Selected Layer").show(ui.ctx(), |ui| {
+                    ui.label(format!(
+                        "Layer: {}",
+                        self.selected.as_deref().unwrap_or("(none selected)")
+                    ));
+                    ui.label("Coordinate system to write (empty: WGS84):");
+                    ui.text_edit_singleline(crs);
+                    let code = crs_hint(ui, crs);
+                    ui.horizontal(|ui| {
+                        let ok = self.selected.is_some() && code.is_ok();
+                        if ui
+                            .add_enabled(ok, egui::Button::new("Save as GeoJSON..."))
+                            .clicked()
+                        {
+                            submit = Some(code.ok().flatten().unwrap_or(giscraft_core::crs::WGS84));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some(to) = submit {
+                    let name = format!("{}.geojson", self.selected.clone().unwrap_or_default());
+                    match rfd::FileDialog::new()
+                        .add_filter("GeoJSON", &["geojson"])
+                        .set_file_name(name)
+                        .save_file()
+                    {
+                        Some(p) => self.export_layer_file(&p, to),
+                        None => self.push_log("export cancelled".to_string()),
+                    }
                     keep = false;
                 } else if cancel {
                     keep = false;
@@ -519,6 +608,28 @@ impl GisCraftApp {
         }
         if keep {
             self.dialog = dlg;
+        }
+    }
+}
+
+/// Under a CRS field: the system's name, or why the text is not one.
+/// Ok(None) for an empty field (WGS84 / declared).
+fn crs_hint(ui: &mut egui::Ui, text: &str) -> Result<Option<u16>, String> {
+    if text.trim().is_empty() {
+        ui.label("WGS84 (EPSG:4326)");
+        return Ok(None);
+    }
+    match giscraft_core::crs::parse_code(text) {
+        Ok(c) => {
+            ui.label(format!(
+                "EPSG:{c}: {}",
+                giscraft_core::crs::name(c).unwrap_or("known system")
+            ));
+            Ok(Some(c))
+        }
+        Err(e) => {
+            ui.colored_label(ui.visuals().error_fg_color, e.to_string());
+            Err(e.to_string())
         }
     }
 }
