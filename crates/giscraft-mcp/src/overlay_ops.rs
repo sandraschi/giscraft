@@ -59,6 +59,72 @@ fn fail(op: &str, e: impl std::fmt::Display) -> Value {
     json!({"error": e.to_string(), "op": op})
 }
 
+/// Import tag-filtered features from a local `.osm.pbf` extract.
+pub fn pbf_import(
+    db: Option<&str>,
+    path: &str,
+    filter: &str,
+    bbox: Option<giscraft_core::geo::Bbox>,
+    ways: bool,
+    max_features: usize,
+    layer_id: Option<&str>,
+) -> Value {
+    const OP: &str = "osm.pbf_import";
+    let p = std::path::Path::new(path);
+    if !p.is_file() {
+        return fail(OP, format!("invalid input: no such file: {path}"));
+    }
+    let filter_rules = match giscraft_core::pbf::TagFilter::parse(filter) {
+        Ok(f) => f,
+        Err(e) => return fail(OP, e),
+    };
+    let opts = giscraft_core::pbf::PbfOptions {
+        filter: filter_rules,
+        bbox,
+        ways,
+        max_features,
+    };
+    let loaded = match giscraft_core::pbf::load(p, &opts) {
+        Ok(l) => l,
+        Err(e) => return fail(OP, e),
+    };
+    if loaded.features.is_empty() {
+        return json!({"layer_id": null, "features": 0, "note": "nothing matched the filter"});
+    }
+    let slug: String = filter
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let out_id = layer_id.map_or_else(|| format!("pbf-{slug}"), str::to_string);
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(OP, e),
+    };
+    match save(
+        &conn,
+        &out_id,
+        format!("{filter} (pbf)"),
+        "osm-pbf",
+        loaded.features,
+    ) {
+        Ok(n) => json!({
+            "layer_id": out_id,
+            "features": n,
+            "nodes": loaded.nodes,
+            "ways": loaded.ways,
+            "incomplete_ways": loaded.incomplete_ways,
+            "truncated": loaded.truncated,
+        }),
+        Err(e) => fail(OP, e),
+    }
+}
+
 pub fn clip(
     db: Option<&str>,
     layer_id: &str,

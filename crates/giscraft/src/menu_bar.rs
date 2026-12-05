@@ -287,6 +287,15 @@ impl GisCraftApp {
                             ui.close();
                             self.pick_and_import_csv();
                         }
+                        if ui.button("Import OSM Extract (.osm.pbf)...").clicked() {
+                            self.dialog = Dialog::PbfImport {
+                                path: String::new(),
+                                filter: "amenity=pharmacy".to_string(),
+                                nodes_only: false,
+                                view_only: false,
+                            };
+                            ui.close();
+                        }
                         if ui
                             .button("Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)")
                             .clicked()

@@ -19,6 +19,7 @@ gpx = "0.10"
 # KMZ (zip) support off: it pulls libbz2 (bzip2 licence) and KMZ is not read.
 kml = { version = "0.15", default-features = false }
 geo = "0.34"
+osmpbf = "0.3.8"
 
 [lints]
 workspace = true

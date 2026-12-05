@@ -26,6 +26,7 @@ pub mod llm;
 pub mod mapforge;
 pub mod overlay;
 pub mod overpass;
+pub mod pbf;
 pub mod places;
 pub mod processing;
 pub mod project;

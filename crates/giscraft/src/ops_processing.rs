@@ -687,6 +687,76 @@ impl GisCraftApp {
         });
     }
 
+    /// Import from a local .osm.pbf on a worker thread. Returns false (and
+    /// logs why) when the input is unusable, so the dialog stays open.
+    pub(crate) fn run_pbf_import(
+        &mut self,
+        path: String,
+        filter: String,
+        ways: bool,
+        bbox: Option<giscraft_core::geo::Bbox>,
+    ) -> bool {
+        let rules = match giscraft_core::pbf::TagFilter::parse(&filter) {
+            Ok(r) => r,
+            Err(e) => {
+                self.push_log(e.to_string());
+                return false;
+            }
+        };
+        if !std::path::Path::new(&path).is_file() {
+            self.push_log(format!("no such file: {path}"));
+            return false;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.pending = Some(rx);
+        self.push_log(format!("reading {filter} from {path} ..."));
+        std::thread::spawn(move || {
+            let opts = giscraft_core::pbf::PbfOptions {
+                filter: rules,
+                bbox,
+                ways,
+                max_features: 200_000,
+            };
+            let out = giscraft_core::pbf::load(std::path::Path::new(&path), &opts)
+                .map_err(|e| e.to_string())
+                .and_then(|l| {
+                    if l.features.is_empty() {
+                        return Err(format!("nothing in the extract matched {filter}"));
+                    }
+                    let slug: String = filter
+                        .chars()
+                        .map(|c| {
+                            if c.is_ascii_alphanumeric() {
+                                c.to_ascii_lowercase()
+                            } else {
+                                '-'
+                            }
+                        })
+                        .collect();
+                    let note = if l.truncated { " (first 200000)" } else { "" };
+                    Ok(IngestBatch {
+                        layer_id: format!("pbf-{slug}"),
+                        layer_name: format!("{filter} (pbf){note}"),
+                        features: l
+                            .features
+                            .into_iter()
+                            .map(|f| store::StoredFeature {
+                                layer_id: String::new(),
+                                name: f.name,
+                                kind: f.kind,
+                                lng: f.lng,
+                                lat: f.lat,
+                                geom_json: f.geom_json,
+                                props: f.props,
+                            })
+                            .collect(),
+                    })
+                });
+            let _ = tx.send(out);
+        });
+        true
+    }
+
     /// Processing: clip the selected layer by another layer's polygons.
     pub(crate) fn run_clip(&mut self, clip_layer: String, invert: bool) {
         let what = if invert { "outside" } else { "clipped" };

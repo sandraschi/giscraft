@@ -78,6 +78,13 @@ pub(crate) enum Dialog {
     Dissolve {
         by_field: String,
     },
+    /// Offline import from a local .osm.pbf extract.
+    PbfImport {
+        path: String,
+        filter: String,
+        nodes_only: bool,
+        view_only: bool,
+    },
 }
 
 impl GisCraftApp {
@@ -649,6 +656,51 @@ impl GisCraftApp {
                         self.push_log("choose a clip layer".to_string());
                     } else {
                         self.run_clip(c, inv);
+                        keep = false;
+                    }
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::PbfImport {
+                path,
+                filter,
+                nodes_only,
+                view_only,
+            } => {
+                let mut go = false;
+                let mut cancel = false;
+                egui::Window::new("Import OSM Extract (.osm.pbf)").show(ui.ctx(), |ui| {
+                    ui.label("Offline: read tagged features from a local extract (e.g. a Geofabrik download).");
+                    ui.horizontal(|ui| {
+                        ui.text_edit_singleline(path);
+                        if ui.button("Browse...").clicked() {
+                            if let Some(p) = rfd::FileDialog::new().add_filter("OSM PBF", &["pbf"]).pick_file() {
+                                *path = p.to_string_lossy().to_string();
+                            }
+                        }
+                    });
+                    ui.label("Tag filter (key or key=value, comma = or):");
+                    ui.text_edit_singleline(filter);
+                    ui.checkbox(nodes_only, "Points only (skip ways, one pass)");
+                    ui.checkbox(view_only, "Only the current map view");
+                    ui.horizontal(|ui| {
+                        if ui.button("Import").clicked() {
+                            go = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if go {
+                    let bbox = if *view_only { self.view_bbox() } else { None };
+                    if self.run_pbf_import(
+                        path.trim().to_string(),
+                        filter.trim().to_string(),
+                        !*nodes_only,
+                        bbox,
+                    ) {
                         keep = false;
                     }
                 } else if cancel {

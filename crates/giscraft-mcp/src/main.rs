@@ -419,6 +419,33 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Import tag-filtered OSM features from a local .osm.pbf extract (offline)
+    OsmPbfImport {
+        #[arg(long)]
+        path: String,
+        /// e.g. "amenity=pharmacy,shop" (key or key=value, OR-combined)
+        #[arg(long)]
+        filter: String,
+        #[arg(long, allow_hyphen_values = true)]
+        south: Option<f64>,
+        #[arg(long, allow_hyphen_values = true)]
+        west: Option<f64>,
+        #[arg(long, allow_hyphen_values = true)]
+        north: Option<f64>,
+        #[arg(long, allow_hyphen_values = true)]
+        east: Option<f64>,
+        /// Skip ways (nodes only, one pass)
+        #[arg(long)]
+        nodes_only: bool,
+        #[arg(long, default_value = "100000")]
+        max_features: usize,
+        #[arg(long)]
+        layer_id: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Keep the parts of a layer inside (or outside) another layer's polygons
     ProcessingClip {
         #[arg(long)]
@@ -855,6 +882,22 @@ fn features_list(db: Option<&str>, layer_id: Option<&str>) -> Value {
     }
 }
 
+/// All four bbox edges or none.
+fn pbf_bbox(
+    south: Option<f64>,
+    west: Option<f64>,
+    north: Option<f64>,
+    east: Option<f64>,
+) -> Result<Option<giscraft_core::geo::Bbox>, String> {
+    match (south, west, north, east) {
+        (None, None, None, None) => Ok(None),
+        (Some(s), Some(w), Some(n), Some(e)) => giscraft_core::geo::Bbox::new(w, s, e, n)
+            .map(Some)
+            .map_err(|e| e.to_string()),
+        _ => Err("invalid input: give all of south, west, north, east or none".to_string()),
+    }
+}
+
 fn layer_buffer(
     db: Option<&str>,
     layer_id: &str,
@@ -970,6 +1013,7 @@ fn tools_list() -> Value {
             {"name": "layer.import", "description": "Import a GeoJSON, CSV, GPX or KML file as a layer: format by extension or explicit (geojson|csv|gpx|kml); crs is the file's coordinate system (EPSG code, default WGS84 or what a GeoJSON declares), transformed to WGS84; layer_id defaults to the file stem; attributes are kept; persists to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "format": {"type": "string", "enum": ["auto", "geojson", "csv", "gpx", "kml"]}, "layer_id": {"type": "string"}, "crs": {"type": "string", "description": "e.g. EPSG:31256"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "layer.export", "description": "Write a layer (all features and attributes) as GeoJSON, in WGS84 or another coordinate system (crs, EPSG code; the file then names it in its crs member)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "path": {"type": "string", "description": ".geojson or .json"}, "crs": {"type": "string"}, "db": {"type": "string"}}, "required": ["id", "path"]}},
             {"name": "crs.transform", "description": "Transform coordinates between EPSG systems (e.g. EPSG:4326 to EPSG:31256); geographic systems use degrees, x = longitude", "inputSchema": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}}, "required": ["from", "to", "points"]}},
+            {"name": "osm.pbf_import", "description": "Offline bulk import from a local .osm.pbf extract (e.g. a Geofabrik download): filter is key or key=value rules, comma-separated (OR); optional bbox south/west/north/east; ways (default true) adds lines and polygons; max_features default 100000; layer_id, db optional. Relations are not assembled.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "filter": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "ways": {"type": "boolean"}, "max_features": {"type": "integer"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path", "filter"]}},
             {"name": "processing.clip", "description": "Clip a layer by another layer's polygons: lines are cut, polygons intersected, points kept or dropped; invert keeps what lies outside. layer_id and clip_layer required; output_layer, db optional", "inputSchema": {"type": "object", "properties": {"layer_id": {"type": "string"}, "clip_layer": {"type": "string"}, "invert": {"type": "boolean"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["layer_id", "clip_layer"]}},
             {"name": "processing.dissolve", "description": "Merge a layer's polygons into one area, or one area per value of by_field (props keep the value and a feature count). layer_id required; by_field, output_layer, db optional", "inputSchema": {"type": "object", "properties": {"layer_id": {"type": "string"}, "by_field": {"type": "string"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["layer_id"]}},
             {"name": "processing.buffer", "description": "Buffer a layer (points become geodesic circles, lines and polygons are buffered in metres): layer_id required; distance (meters, default 200.0), segments (8..256, default 24), output_layer, db optional", "inputSchema": {"type": "object", "properties": {"layer_id": {"type": "string"}, "distance": {"type": "number"}, "segments": {"type": "integer"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["layer_id"]}},
@@ -1521,6 +1565,24 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                     method: str_arg(args, "method"),
                 },
             )
+        }
+        "osm.pbf_import" => {
+            let f = |k: &str| args.get(k).and_then(|v| v.as_f64());
+            match pbf_bbox(f("south"), f("west"), f("north"), f("east")) {
+                Ok(bbox) => overlay_ops::pbf_import(
+                    str_arg(args, "db").as_deref(),
+                    &str_arg(args, "path").unwrap_or_default(),
+                    &str_arg(args, "filter").unwrap_or_default(),
+                    bbox,
+                    args.get("ways").and_then(|v| v.as_bool()).unwrap_or(true),
+                    args.get("max_features")
+                        .and_then(|v| v.as_u64())
+                        .and_then(|n| usize::try_from(n).ok())
+                        .unwrap_or(100_000),
+                    str_arg(args, "layer_id").as_deref(),
+                ),
+                Err(e) => json!({"error": e, "op": "osm.pbf_import"}),
+            }
         }
         "processing.clip" => overlay_ops::clip(
             str_arg(args, "db").as_deref(),
@@ -2393,6 +2455,33 @@ fn real_main() {
             json,
             "layer.style",
         ),
+        Commands::OsmPbfImport {
+            path,
+            filter,
+            south,
+            west,
+            north,
+            east,
+            nodes_only,
+            max_features,
+            layer_id,
+            db,
+            json,
+        } => {
+            let out = match pbf_bbox(south, west, north, east) {
+                Ok(bbox) => overlay_ops::pbf_import(
+                    db.as_deref(),
+                    &path,
+                    &filter,
+                    bbox,
+                    !nodes_only,
+                    max_features,
+                    layer_id.as_deref(),
+                ),
+                Err(e) => json!({"error": e, "op": "osm.pbf_import"}),
+            };
+            show(out, json, "osm.pbf_import");
+        }
         Commands::ProcessingClip {
             layer_id,
             clip_layer,
@@ -2503,7 +2592,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 34);
+        assert_eq!(tools.len(), 35);
     }
 
     #[test]

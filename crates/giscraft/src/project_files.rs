@@ -320,6 +320,8 @@ pub(crate) enum DropAction {
     ImportCsv,
     /// GPX or KML.
     ImportOther,
+    /// OSM extract: opens the import dialog (it needs a tag filter).
+    OsmPbf,
     OpenProject,
     Unsupported,
 }
@@ -335,6 +337,7 @@ pub(crate) fn drop_action(path: &Path) -> DropAction {
         "csv" | "txt" => DropAction::ImportCsv,
         "gpx" | "kml" => DropAction::ImportOther,
         "db" | "giscraft" => DropAction::OpenProject,
+        "pbf" => DropAction::OsmPbf,
         _ => DropAction::Unsupported,
     }
 }
@@ -356,13 +359,21 @@ impl GisCraftApp {
                 DropAction::ImportGeoJson => self.import_geojson_file(&path),
                 DropAction::ImportCsv => self.import_csv_file(&path),
                 DropAction::ImportOther => self.import_file(&path, None),
+                DropAction::OsmPbf => {
+                    self.dialog = crate::dialogs::Dialog::PbfImport {
+                        path: path.to_string_lossy().to_string(),
+                        filter: "amenity=pharmacy".to_string(),
+                        nodes_only: false,
+                        view_only: true,
+                    };
+                }
                 DropAction::OpenProject => {
                     if let Some(prev) = project.replace(path) {
                         self.push_log(format!("{} skipped: one project at a time", prev.display()));
                     }
                 }
                 DropAction::Unsupported => self.push_log(format!(
-                    "not opened: {} (drop GeoJSON, CSV, GPX, KML or a .db project)",
+                    "not opened: {} (drop GeoJSON, CSV, GPX, KML, .osm.pbf or a .db project)",
                     path.display()
                 )),
             }
@@ -426,6 +437,10 @@ mod tests {
         assert_eq!(
             drop_action(Path::new("places.kml")),
             DropAction::ImportOther
+        );
+        assert_eq!(
+            drop_action(Path::new("austria-latest.osm.pbf")),
+            DropAction::OsmPbf
         );
         assert_eq!(drop_action(Path::new("photo.png")), DropAction::Unsupported);
         assert_eq!(drop_action(Path::new("noext")), DropAction::Unsupported);
