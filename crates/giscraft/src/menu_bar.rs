@@ -346,6 +346,26 @@ impl GisCraftApp {
                             self.dialog = Dialog::ExportLayer { crs: String::new() };
                             ui.close();
                         }
+                        ui.separator();
+                        if ui.button("Buffer...").clicked() {
+                            self.dialog = Dialog::Buffer {
+                                radius_m: "500".to_string(),
+                            };
+                            ui.close();
+                        }
+                        if ui.button("Clip...").clicked() {
+                            self.dialog = Dialog::Clip {
+                                clip_layer: String::new(),
+                                invert: false,
+                            };
+                            ui.close();
+                        }
+                        if ui.button("Dissolve...").clicked() {
+                            self.dialog = Dialog::Dissolve {
+                                by_field: String::new(),
+                            };
+                            ui.close();
+                        }
                     })
                     .response,
                 );

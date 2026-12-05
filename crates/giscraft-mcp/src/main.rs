@@ -11,6 +11,7 @@
 #![deny(clippy::todo)]
 
 mod extras;
+mod overlay_ops;
 
 use clap::{Parser, Subcommand};
 use giscraft_core::control;
@@ -150,7 +151,7 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Buffer point features of a layer into circle polygons (persists to SQLite)
+    /// Buffer a layer: points to circles, lines and polygons in metres (persists to SQLite)
     ProcessingBuffer {
         #[arg(long)]
         layer_id: String,
@@ -413,6 +414,35 @@ enum Commands {
         /// Graduated method: equal_interval (default) or quantile
         #[arg(long)]
         method: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Keep the parts of a layer inside (or outside) another layer's polygons
+    ProcessingClip {
+        #[arg(long)]
+        layer_id: String,
+        #[arg(long)]
+        clip_layer: String,
+        /// Keep what lies outside instead
+        #[arg(long)]
+        invert: bool,
+        #[arg(long)]
+        output_layer: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Merge a layer's polygons, optionally one area per attribute value
+    ProcessingDissolve {
+        #[arg(long)]
+        layer_id: String,
+        #[arg(long)]
+        by_field: Option<String>,
+        #[arg(long)]
+        output_layer: Option<String>,
         #[arg(long)]
         db: Option<String>,
         #[arg(long)]
@@ -835,8 +865,8 @@ fn layer_buffer(
     if layer_id.trim().is_empty() {
         return json!({"error": "invalid input: layer_id must not be empty", "op": "processing.buffer"});
     }
-    if distance_m <= 0.0 || !distance_m.is_finite() || distance_m > 1_000_000.0 {
-        return json!({"error": "invalid input: distance must be 0..1000000 m", "op": "processing.buffer"});
+    if distance_m == 0.0 || !distance_m.is_finite() || distance_m.abs() > 1_000_000.0 {
+        return json!({"error": "invalid input: distance must be non-zero, at most 1000000 m (negative shrinks polygons)", "op": "processing.buffer"});
     }
     let conn = match store::open_at(db) {
         Ok(c) => c,
@@ -860,14 +890,11 @@ fn layer_buffer(
             props: f.props.clone(),
         })
         .collect();
-    let buffered = match giscraft_core::processing::buffer_features(
-        &raw,
-        distance_m,
-        segments.unwrap_or(24),
-    ) {
-        Ok(b) => b,
-        Err(e) => return json!({"error": e.to_string(), "op": "processing.buffer"}),
-    };
+    let buffered =
+        match giscraft_core::overlay::buffer_layer(&raw, distance_m, segments.unwrap_or(24)) {
+            Ok(b) => b,
+            Err(e) => return json!({"error": e.to_string(), "op": "processing.buffer"}),
+        };
     let out_id = output_layer
         .unwrap_or(&format!("{layer_id}-buffer"))
         .to_string();
@@ -943,7 +970,9 @@ fn tools_list() -> Value {
             {"name": "layer.import", "description": "Import a GeoJSON, CSV, GPX or KML file as a layer: format by extension or explicit (geojson|csv|gpx|kml); crs is the file's coordinate system (EPSG code, default WGS84 or what a GeoJSON declares), transformed to WGS84; layer_id defaults to the file stem; attributes are kept; persists to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "format": {"type": "string", "enum": ["auto", "geojson", "csv", "gpx", "kml"]}, "layer_id": {"type": "string"}, "crs": {"type": "string", "description": "e.g. EPSG:31256"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "layer.export", "description": "Write a layer (all features and attributes) as GeoJSON, in WGS84 or another coordinate system (crs, EPSG code; the file then names it in its crs member)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "path": {"type": "string", "description": ".geojson or .json"}, "crs": {"type": "string"}, "db": {"type": "string"}}, "required": ["id", "path"]}},
             {"name": "crs.transform", "description": "Transform coordinates between EPSG systems (e.g. EPSG:4326 to EPSG:31256); geographic systems use degrees, x = longitude", "inputSchema": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}}, "required": ["from", "to", "points"]}},
-            {"name": "processing.buffer", "description": "Buffer point features of a layer into circle polygons: layer_id required; distance (meters, default 200.0), segments (8..256, default 24), output_layer, db optional", "inputSchema": {"type": "object", "properties": {"layer_id": {"type": "string"}, "distance": {"type": "number"}, "segments": {"type": "integer"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["layer_id"]}},
+            {"name": "processing.clip", "description": "Clip a layer by another layer's polygons: lines are cut, polygons intersected, points kept or dropped; invert keeps what lies outside. layer_id and clip_layer required; output_layer, db optional", "inputSchema": {"type": "object", "properties": {"layer_id": {"type": "string"}, "clip_layer": {"type": "string"}, "invert": {"type": "boolean"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["layer_id", "clip_layer"]}},
+            {"name": "processing.dissolve", "description": "Merge a layer's polygons into one area, or one area per value of by_field (props keep the value and a feature count). layer_id required; by_field, output_layer, db optional", "inputSchema": {"type": "object", "properties": {"layer_id": {"type": "string"}, "by_field": {"type": "string"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["layer_id"]}},
+            {"name": "processing.buffer", "description": "Buffer a layer (points become geodesic circles, lines and polygons are buffered in metres): layer_id required; distance (meters, default 200.0), segments (8..256, default 24), output_layer, db optional", "inputSchema": {"type": "object", "properties": {"layer_id": {"type": "string"}, "distance": {"type": "number"}, "segments": {"type": "integer"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["layer_id"]}},
             {"name": "processing.grid", "description": "Build a rect or hex grid over a bbox: south/west/north/east required; cell_size meters (default 500), hex flag, output_layer, db optional; persists to db", "inputSchema": {"type": "object", "properties": {"south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "cell_size": {"type": "number"}, "hex": {"type": "boolean"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["south", "west", "north", "east"]}},
             {"name": "processing.nearest", "description": "Nearest-neighbor join: hub lines from source_layer to closest target_layer feature; output_layer, db optional; persists to db", "inputSchema": {"type": "object", "properties": {"source_layer": {"type": "string"}, "target_layer": {"type": "string"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["source_layer", "target_layer"]}},
             {"name": "processing.geodesic", "description": "True-distance shape: circle (radius_m), ellipse (major_m/minor_m/bearing_deg) or line (lng2/lat2) around lng/lat; segments, output_layer, db optional; persists to db", "inputSchema": {"type": "object", "properties": {"shape": {"type": "string"}, "lng": {"type": "number"}, "lat": {"type": "number"}, "radius_m": {"type": "number"}, "major_m": {"type": "number"}, "minor_m": {"type": "number"}, "bearing_deg": {"type": "number"}, "lng2": {"type": "number"}, "lat2": {"type": "number"}, "segments": {"type": "integer"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["shape", "lng", "lat"]}},
@@ -1493,6 +1522,21 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 },
             )
         }
+        "processing.clip" => overlay_ops::clip(
+            str_arg(args, "db").as_deref(),
+            &str_arg(args, "layer_id").unwrap_or_default(),
+            &str_arg(args, "clip_layer").unwrap_or_default(),
+            args.get("invert")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+            str_arg(args, "output_layer").as_deref(),
+        ),
+        "processing.dissolve" => overlay_ops::dissolve(
+            str_arg(args, "db").as_deref(),
+            &str_arg(args, "layer_id").unwrap_or_default(),
+            str_arg(args, "by_field").as_deref(),
+            str_arg(args, "output_layer").as_deref(),
+        ),
         "layer.export" => extras::layer_export(
             str_arg(args, "db").as_deref(),
             str_arg(args, "id").unwrap_or_default().as_str(),
@@ -2349,6 +2393,40 @@ fn real_main() {
             json,
             "layer.style",
         ),
+        Commands::ProcessingClip {
+            layer_id,
+            clip_layer,
+            invert,
+            output_layer,
+            db,
+            json,
+        } => show(
+            overlay_ops::clip(
+                db.as_deref(),
+                &layer_id,
+                &clip_layer,
+                invert,
+                output_layer.as_deref(),
+            ),
+            json,
+            "processing.clip",
+        ),
+        Commands::ProcessingDissolve {
+            layer_id,
+            by_field,
+            output_layer,
+            db,
+            json,
+        } => show(
+            overlay_ops::dissolve(
+                db.as_deref(),
+                &layer_id,
+                by_field.as_deref(),
+                output_layer.as_deref(),
+            ),
+            json,
+            "processing.dissolve",
+        ),
         Commands::LayerExport {
             id,
             path,
@@ -2425,7 +2503,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 32);
+        assert_eq!(tools.len(), 34);
     }
 
     #[test]

@@ -24,6 +24,7 @@ pub mod i18n;
 pub mod import;
 pub mod llm;
 pub mod mapforge;
+pub mod overlay;
 pub mod overpass;
 pub mod places;
 pub mod processing;

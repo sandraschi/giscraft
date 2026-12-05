@@ -560,11 +560,11 @@ impl GisCraftApp {
         });
     }
 
-    /// Processing: buffer the selected layer's points (worker thread).
-    /// Polygons out, same centroid in. Non-point features pass through.
+    /// Processing: buffer the selected layer (worker thread). Points become
+    /// circles, lines and polygons are buffered in metres (negative shrinks).
     pub(crate) fn run_buffer(&mut self, radius_m: f64) {
-        if !radius_m.is_finite() || radius_m <= 0.0 || radius_m > 1_000_000.0 {
-            self.push_log("radius must be 0..1000000 m".to_string());
+        if !radius_m.is_finite() || radius_m == 0.0 || radius_m.abs() > 1_000_000.0 {
+            self.push_log("distance must be non-zero, at most 1000 km".to_string());
             return;
         }
         let Some(id) = self.selected.clone() else {
@@ -591,7 +591,7 @@ impl GisCraftApp {
                         props: f.props.clone(),
                     })
                     .collect();
-                let buffered = giscraft_core::processing::buffer_features(&raw, radius_m, 32)
+                let buffered = giscraft_core::overlay::buffer_layer(&raw, radius_m, 32)
                     .map_err(|e| e.to_string())?;
                 let features: Vec<store::StoredFeature> = buffered
                     .into_iter()
@@ -612,6 +612,106 @@ impl GisCraftApp {
                 })
             })();
             let _ = tx.send(out);
+        });
+    }
+
+    /// Run an overlay on a worker thread: load the selected layer (and an
+    /// optional second layer), apply `op`, hand the result to poll_pending.
+    fn run_overlay<F>(
+        &mut self,
+        second: Option<String>,
+        out_suffix: String,
+        out_name: String,
+        op: F,
+    ) where
+        F: FnOnce(
+                &[giscraft_core::import::RawFeature],
+                &[giscraft_core::import::RawFeature],
+            ) -> Result<Vec<giscraft_core::import::RawFeature>, String>
+            + Send
+            + 'static,
+    {
+        let Some(id) = self.selected.clone() else {
+            self.push_log("nothing selected".to_string());
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.pending = Some(rx);
+        self.push_log(format!("{out_name} ..."));
+        let db_path = self.db_path.clone();
+        std::thread::spawn(move || {
+            let out: Result<IngestBatch, String> = (|| {
+                let conn = store::open_at(Some(&db_path)).map_err(|e| e.to_string())?;
+                let load = |lid: &str| -> Result<Vec<giscraft_core::import::RawFeature>, String> {
+                    Ok(store::list_features_all(&conn, Some(lid))
+                        .map_err(|e| e.to_string())?
+                        .into_iter()
+                        .map(|f| giscraft_core::import::RawFeature {
+                            name: f.name,
+                            kind: f.kind,
+                            lng: f.lng,
+                            lat: f.lat,
+                            geom_json: f.geom_json,
+                            props: f.props,
+                        })
+                        .collect())
+                };
+                let a = load(&id)?;
+                let b = match &second {
+                    Some(s) => load(s)?,
+                    None => Vec::new(),
+                };
+                let result = op(&a, &b)?;
+                if result.is_empty() {
+                    return Err("the result is empty (no overlap?)".to_string());
+                }
+                let features = result
+                    .into_iter()
+                    .map(|f| store::StoredFeature {
+                        layer_id: String::new(),
+                        name: f.name,
+                        kind: f.kind,
+                        lng: f.lng,
+                        lat: f.lat,
+                        geom_json: f.geom_json,
+                        props: f.props,
+                    })
+                    .collect();
+                Ok(IngestBatch {
+                    layer_id: format!("{id}-{out_suffix}"),
+                    layer_name: format!("{id} {out_name}"),
+                    features,
+                })
+            })();
+            let _ = tx.send(out);
+        });
+    }
+
+    /// Processing: clip the selected layer by another layer's polygons.
+    pub(crate) fn run_clip(&mut self, clip_layer: String, invert: bool) {
+        let what = if invert { "outside" } else { "clipped" };
+        self.run_overlay(
+            Some(clip_layer.clone()),
+            if invert {
+                "outside".to_string()
+            } else {
+                "clip".to_string()
+            },
+            format!("{what} by {clip_layer}"),
+            move |a, b| giscraft_core::overlay::clip(a, b, invert).map_err(|e| e.to_string()),
+        );
+    }
+
+    /// Processing: dissolve the selected layer's polygons.
+    pub(crate) fn run_dissolve(&mut self, by_field: Option<String>) {
+        let name = match &by_field {
+            Some(f) => format!("dissolved by {f}"),
+            None => "dissolved".to_string(),
+        };
+        self.run_overlay(None, "dissolved".to_string(), name, move |a, _| {
+            giscraft_core::overlay::dissolve(a, by_field.as_deref())
+                .map(|(out, _)| out)
+                .map_err(|e| e.to_string())
         });
     }
 

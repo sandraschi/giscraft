@@ -352,7 +352,7 @@ impl GisCraftApp {
                     })
                     .collect();
                 let buffered =
-                    match giscraft_core::processing::buffer_features(&raw, distance_m, segments) {
+                    match giscraft_core::overlay::buffer_layer(&raw, distance_m, segments) {
                         Ok(b) => b,
                         Err(e) => return serde_json::json!({"error": e.to_string()}),
                     };

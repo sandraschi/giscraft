@@ -323,7 +323,9 @@ impl GisCraftApp {
                         "Geocode places to layer",
                         "Photon search into a point layer",
                     ),
-                    ("Buffer points", "Circle polygons around selected points"),
+                    ("Buffer", "Buffer points, lines or polygons in meters"),
+                    ("Clip", "Cut a layer by another layer's polygons"),
+                    ("Dissolve", "Merge polygons, optionally by attribute"),
                     ("Create grid", "Rect or hex grid over a bbox"),
                     ("Nearest neighbor join", "Hub lines to closest features"),
                     ("Geodesic shape", "True-distance circle, ellipse or line"),
@@ -404,6 +406,13 @@ impl GisCraftApp {
                             "Doppler locate" => Dialog::Doppler {
                                 capture: String::new(),
                                 layer_id: "doppler-hits".to_string(),
+                            },
+                            "Clip" => Dialog::Clip {
+                                clip_layer: String::new(),
+                                invert: false,
+                            },
+                            "Dissolve" => Dialog::Dissolve {
+                                by_field: String::new(),
                             },
                             _ => Dialog::Buffer {
                                 radius_m: "500".to_string(),

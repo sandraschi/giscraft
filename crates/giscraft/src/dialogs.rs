@@ -71,6 +71,13 @@ pub(crate) enum Dialog {
     Buffer {
         radius_m: String,
     },
+    Clip {
+        clip_layer: String,
+        invert: bool,
+    },
+    Dissolve {
+        by_field: String,
+    },
 }
 
 impl GisCraftApp {
@@ -582,8 +589,8 @@ impl GisCraftApp {
             Dialog::Buffer { radius_m } => {
                 let mut cancel = false;
                 let mut submit: Option<f64> = None;
-                egui::Window::new("Buffer points").show(ui.ctx(), |ui| {
-                    ui.label("Radius in meters (selected layer, points only):");
+                egui::Window::new("Buffer").show(ui.ctx(), |ui| {
+                    ui.label("Distance in meters (selected layer; points become circles, lines and polygons are buffered, negative shrinks polygons):");
                     ui.text_edit_singleline(radius_m);
                     ui.horizontal(|ui| {
                         if ui.button("Buffer").clicked() {
@@ -600,6 +607,71 @@ impl GisCraftApp {
                 });
                 if let Some(r) = submit {
                     self.run_buffer(r);
+                    keep = false;
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Clip { clip_layer, invert } => {
+                let mut go = None;
+                let mut cancel = false;
+                let others: Vec<String> = self
+                    .layers
+                    .iter()
+                    .map(|l| l.id.clone())
+                    .filter(|id| Some(id) != self.selected.as_ref())
+                    .collect();
+                egui::Window::new("Clip").show(ui.ctx(), |ui| {
+                    ui.label("Clip the selected layer by the polygons of:");
+                    egui::ComboBox::from_id_salt("clip-layer")
+                        .selected_text(if clip_layer.is_empty() {
+                            "(choose a layer)"
+                        } else {
+                            clip_layer.as_str()
+                        })
+                        .show_ui(ui, |ui| {
+                            for id in &others {
+                                ui.selectable_value(clip_layer, id.clone(), id);
+                            }
+                        });
+                    ui.checkbox(invert, "Keep what lies outside instead");
+                    ui.horizontal(|ui| {
+                        if ui.button("Clip").clicked() {
+                            go = Some((clip_layer.clone(), *invert));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some((c, inv)) = go {
+                    if c.is_empty() {
+                        self.push_log("choose a clip layer".to_string());
+                    } else {
+                        self.run_clip(c, inv);
+                        keep = false;
+                    }
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Dissolve { by_field } => {
+                let mut go = None;
+                let mut cancel = false;
+                egui::Window::new("Dissolve").show(ui.ctx(), |ui| {
+                    ui.label("Merge the selected layer's polygons. Group by attribute (empty = one area):");
+                    ui.text_edit_singleline(by_field);
+                    ui.horizontal(|ui| {
+                        if ui.button("Dissolve").clicked() {
+                            go = Some(by_field.trim().to_string());
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if let Some(f) = go {
+                    self.run_dissolve((!f.is_empty()).then_some(f));
                     keep = false;
                 } else if cancel {
                     keep = false;
