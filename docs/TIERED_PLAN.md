@@ -103,7 +103,7 @@ so speech in (L5) may not need a separate STT engine: test before choosing speec
 
 ## Order
 State on 2026-12-05: Tier 0 to 4 done, including the Tier 1 leftovers (R-tree, reprojection, GPX/KML,
-clip/dissolve/buffer, OSM PBF loader) and kittest image snapshots. Not released yet (after v0.3.0).
+clip/dissolve/buffer, OSM PBF loader) and kittest image snapshots. Released as v0.4.0 (2026-12-05).
 
 State on 2026-12-04 (same night, later): Tier 0 to 3 done. Tier 4 open item: kittest image snapshots (v0.3.0 published). Tier 1 leftovers: R-tree, reprojection, GPX/KML,
 clip/dissolve, OSM PBF loader.

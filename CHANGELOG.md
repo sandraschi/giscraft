@@ -1,6 +1,6 @@
 # Changelog - giscraft
 
-## Unreleased
+## 0.4.0 (2026-12-05, alpha)
 - Spatial index (rstar R-tree): the map canvas draws and picks only what is in view, nearest joins use a nearest-neighbour tree on the unit sphere (great-circle correct). Nearest join limit is now 200,000 features per side instead of a pair cap.
 - Coordinate systems (proj4rs + crs-definitions, pure Rust): import GeoJSON or CSV in any EPSG system (`crs` on `layer.import`, `--crs` on the CLI, a CRS field in the import dialog; a GeoJSON `crs` member is honoured), export a layer in another system (`layer.export`, Vector > Export Layer in another CRS), transform points (`crs.transform`). Checked against MGI / Austria GK East (EPSG:31256): Stephansdom at 3098.2, 341086.5. A projected CSV without a CRS is refused with a hint to give the EPSG code. proj wraps longitudes, so data in one projected system labelled as another is not detected.
 - GPX and KML import (gpx, kml crates): waypoints with elevation, time and description; one line per track segment with point count, elevation range, start and end; routes; KML placemarks with folders, MultiGeometry parts, polygon outer rings and ExtendedData. Layer > Add Layer from File takes all four formats, and GPX/KML files can be dropped on the window.

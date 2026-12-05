@@ -31,6 +31,9 @@ Find places, undo/redo of layer edits, symbology (point size, line width, opacit
 graduated by attribute), kept feature attributes (GeoJSON properties, CSV columns, OSM tags),
 PNG export, a Project Board, a first-run setup, an Overpass mirror chain plus an optional local
 Overpass, 29 MCP tools.
+**Added in 0.4.0 (2026-12-05):** coordinate systems (import and export in any EPSG code via
+proj4rs), GPX and KML import, buffer for lines and polygons, clip and dissolve, an offline OSM
+PBF loader, an R-tree spatial index, image snapshot tests, 34 MCP tools.
 
 ---
 
