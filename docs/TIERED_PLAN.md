@@ -30,11 +30,11 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] Fenced Overpass builder with retries; Photon geocoding; offline city table (15 cities).
 - [x] Processing: buffer (points), grid, nearest hub, geodesic shapes, doppler.locate MVP.
 - [x] `#![forbid(unsafe_code)]` in every crate (2026-12-04; there was no unsafe code).
-- [ ] Spatial index (R-tree). Not present; bbox filters are linear scans.
-- [ ] Layer reprojection (CRS to CRS). Not present.
-- [ ] GPX and KML import (1 day). Then xlsx, EXIF photos, MBTiles.
-- [ ] Clip, dissolve, buffer for lines and polygons (1-2 days).
-- [ ] OSM PBF bulk loader for offline country extracts (2 days).
+- [x] Spatial index (R-tree, rstar): canvas draws and picks what is in view; nearest join on a unit-sphere tree (2026-12-05).
+- [x] Layer reprojection (CRS to CRS) with proj4rs: import in any EPSG, export in another, `crs.transform` (2026-12-05).
+- [x] GPX and KML import (2026-12-05). Still open: xlsx, EXIF photos, MBTiles.
+- [x] Clip, dissolve, buffer for lines and polygons (geo 0.34; 2026-12-05).
+- [x] OSM PBF bulk loader for offline country extracts (osmpbf; 2026-12-05). Relations (multipolygons) not assembled yet.
 
 ## Tier 2 - Headless driver (`giscraft-mcp`)
 - [x] One binary: CLI subcommands with `--json`, and `mcp` for the stdio server (18 tools).
@@ -70,7 +70,7 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] `switch_on_hover`, Preferences (Ctrl+,), Open Recent (2026-12-04; kittest checks the hover switch).
 - [x] Light theme with high contrast and Ctrl+wheel UI zoom outside the canvas (craft-biz skins incl. Daylight Studio, 2026-12-02).
 - [x] CJK coverage and a tofu guard test (2026-12-04): system Japanese, Chinese and Korean faces at the end of the craft-biz font chain (not bundled: about 45 MB of fonts); the test checks every translated string in all 7 locales, enforced where the faces exist (Windows always).
-- [ ] `egui_kittest` snapshot tests. Interaction tests exist (board, wizard, find, menu bar); image snapshots do not.
+- [x] `egui_kittest` snapshot tests: menu bar, map canvas, Clip dialog (wgpu; skipped without an adapter; 2026-12-05).
 - [x] First release cut through `scripts/release.ps1`: plain exes, launcher zip as an extra only,
       NSIS installer, mcpb. Scaffold exists since 2026-11-12. Dry run proven 2026-12-04 (preflight, release
       build, smoke of app, CLI and MCP initialize, giscraft.exe, giscraft-mcp.exe, setup.exe, portable zip
@@ -102,6 +102,9 @@ model loop; capped and retried once. Ollama reports `audio` capability for gemma
 so speech in (L5) may not need a separate STT engine: test before choosing speech-mcp or speechcraft.
 
 ## Order
+State on 2026-12-05: Tier 0 to 4 done, including the Tier 1 leftovers (R-tree, reprojection, GPX/KML,
+clip/dissolve/buffer, OSM PBF loader) and kittest image snapshots. Not released yet (after v0.3.0).
+
 State on 2026-12-04 (same night, later): Tier 0 to 3 done. Tier 4 open item: kittest image snapshots (v0.3.0 published). Tier 1 leftovers: R-tree, reprojection, GPX/KML,
 clip/dissolve, OSM PBF loader.
 

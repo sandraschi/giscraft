@@ -1,4 +1,4 @@
-# Tool Reference (29 MCP tools + `giscraft_skill_read`, matching CLI)
+# Tool Reference (34 MCP tools + `giscraft_skill_read`, matching CLI)
 
 `mcp --connect PORT` drives the running app (`giscraft -- --control PORT`)
 for the DB-touching tools, so there is a single writer. See
@@ -14,12 +14,17 @@ stdio, MCP 2026-07-28, `initialize` / `tools/list` / `tools/call` / `ping`.
 | `project.status` | - | - | Project CRS + layer count |
 | `layer.add` | `id`, `name` | `source`, `geom_type`, `crs`, `visible`, `db` | Add (upsert) a layer, persists to SQLite |
 | `layer.list` | - | `db` | Layers in draw order + `visible` + per-layer feature counts |
-| `layer.import` | `path` | `format` (auto\|geojson\|csv), `layer_id`, `db` | GeoJSON/CSV file -> layer (auto-detected, validated, ingested) |
+| `layer.import` | `path` | `format` (auto\|geojson\|csv\|gpx\|kml), `crs` (e.g. EPSG:31256; GeoJSON and CSV), `layer_id`, `db` | GeoJSON/CSV file -> layer (auto-detected, validated, ingested) |
+| `layer.export` | `id`, `path` (.geojson/.json) | `crs` (target EPSG, def WGS84), `db` | Write a layer as GeoJSON with attributes; a non-WGS84 target adds a `crs` member |
+| `crs.transform` | `from`, `to`, `points` ([[x, y], ...]) | - | Transform coordinates between EPSG systems (geographic in degrees, x = longitude) |
+| `osm.pbf_import` | `path`, `filter` (key or key=value, comma = or) | `south/west/north/east`, `ways` (def true), `max_features` (def 100000), `layer_id`, `db` | Offline import from a local .osm.pbf extract; closed ways become polygons unless linear; relations not assembled |
 | `layer.remove` | `id` | `db` | Remove a layer and its features |
 | `geocode.search` | `query` | `limit` 1..50, `live` | Photon demo (Stephansplatz) or live lookup |
 | `overpass.query` | `key`, `value` | `south/west/north/east`, `live`, `ingest`, `db` | Fenced tag builder; dry-run QL by default; `live` executes (cap 100); `ingest` writes hits to DB (requires `live`) |
 | `features.list` | - | `layer_id`, `db` | Ingested point features (cap 500), GeoJSON in `geom_json` |
-| `processing.buffer` | `layer_id` | `distance` (meters, def 200), `segments` (8..256), `output_layer`, `db` | Great-circle buffer point features into circle polygons; persists to DB |
+| `processing.buffer` | `layer_id` | `distance` (meters, def 200; negative shrinks polygons), `segments` (8..256, points), `output_layer`, `db` | Buffer a layer: points become great-circle circles, lines and polygons are buffered in meters (UTM zone of the data); attributes kept; persists to DB |
+| `processing.clip` | `layer_id`, `clip_layer` | `invert`, `output_layer`, `db` | Clip a layer by another layer's polygons (lines cut, polygons intersected, points kept or dropped); attributes kept |
+| `processing.dissolve` | `layer_id` | `by_field`, `output_layer`, `db` | Merge polygons into one area, or one per attribute value (props: value and feature count) |
 | `map.forge` | `path` | `live`, `ingest`, `db` | MapSpec JSON file -> offline QL plan per layer; `live` executes (cap 100/layer); `ingest` writes live hits to DB (requires `live`) |
 | `wkt.show` | `wkt` | `layer_id`, `db` | WKT string (POINT/LINESTRING/POLYGON + MULTI, 2D only) as a layer; persists to DB |
 | `processing.grid` | `south`, `west`, `north`, `east` | `cell_size` (meters, def 500), `hex`, `output_layer`, `db` | Rect or hex grid over a bbox (cap 10k cells); persists to DB |
@@ -44,7 +49,7 @@ The board lives in the `tasks` table of the project DB; the app's Project Board 
 
 CLI equivalents: `status`, `project-status`, `layer-add`, `layer-list`, `layer-import`,
 `layer-remove`, `geocode-search [--live]`, `overpass-query [--live] [--ingest] [--db]`,
-`features-list`, `processing-buffer`, `processing-grid --south --west --north --east [--cell-size] [--hex]`, `processing-nearest --source-layer --target-layer`, `processing-geodesic --shape circle --lng --lat --radius_m`, `layer-color --id --color`, `doppler-locate --path --south --west --north --east`, `forge-from-spec --path SPEC [--live] [--ingest] [--db]`, `wkt-show --wkt GEOM [--layer-id] [--db]`, `export-png [--path] [--width] [--height] [--no-tiles] [--layer]`, `places-categories`, `places-find --category pharmacy (--near "48.22, 16.35" [--radius-m] | --south --west --north --east) [--no-ingest]`, `layer-visible --id ID|all [--hide]`, `layer-style --id ID [--point-radius] [--line-width] [--opacity] [--classify categorized|graduated|single --field F [--classes N] [--method quantile]] [--reset]`, `setup-show`, `setup-check`, `setup-set [--project-db --overpass-url --photon-url --home --home-zoom]`, plus `mcp` (serve, `--connect` for the live app). Per-command `--db` overrides
+`features-list`, `processing-buffer`, `processing-clip --layer-id --clip-layer [--invert]`, `processing-dissolve --layer-id [--by-field]`, `layer-export --id --path [--crs]`, `crs-transform --from --to --points "x,y;x,y"`, `osm-pbf-import --path --filter [--south --west --north --east] [--nodes-only]`, `processing-grid --south --west --north --east [--cell-size] [--hex]`, `processing-nearest --source-layer --target-layer`, `processing-geodesic --shape circle --lng --lat --radius_m`, `layer-color --id --color`, `doppler-locate --path --south --west --north --east`, `forge-from-spec --path SPEC [--live] [--ingest] [--db]`, `wkt-show --wkt GEOM [--layer-id] [--db]`, `export-png [--path] [--width] [--height] [--no-tiles] [--layer]`, `places-categories`, `places-find --category pharmacy (--near "48.22, 16.35" [--radius-m] | --south --west --north --east) [--no-ingest]`, `layer-visible --id ID|all [--hide]`, `layer-style --id ID [--point-radius] [--line-width] [--opacity] [--classify categorized|graduated|single --field F [--classes N] [--method quantile]] [--reset]`, `setup-show`, `setup-check`, `setup-set [--project-db --overpass-url --photon-url --home --home-zoom]`, plus `mcp` (serve, `--connect` for the live app). Per-command `--db` overrides
 `$GISCRAFT_DB`, default `./giscraft.db`. Forge depot `depot/maps/*/spec.json` checked by `cargo run -p xtask -- forge`.
 
 Hostile input (empty ids, injection in tag keys, out-of-range limits/bbox)

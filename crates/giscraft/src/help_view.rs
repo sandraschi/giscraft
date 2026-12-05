@@ -666,7 +666,7 @@ fn render_usage(ui: &mut egui::Ui) {
     ui.heading("MCP stdio & Live GUI Bridge");
     ui.label("• Headless: giscraft-mcp mcp (reads/writes $GISCRAFT_DB or ./giscraft.db).");
     ui.label("• Live Bridge: Start GUI with `giscraft -- --control 19250`, then run `giscraft-mcp mcp --connect 19250` so all DB mutations render live on the canvas without SQLite lock contention.");
-    ui.label("• 29 MCP Tools (full list: docs/TOOLS.md), among them: status, project.status, layer.add, layer.list, layer.import, layer.remove, layer.color, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, map.forge, wkt.show, doppler.locate, export.png (currently unsupported).");
+    ui.label("• 34 MCP Tools (full list: docs/TOOLS.md), among them: status, project.status, layer.add, layer.list, layer.import, layer.remove, layer.color, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, map.forge, wkt.show, doppler.locate, export.png, layer.export, crs.transform, processing.clip, processing.dissolve, osm.pbf_import.");
 }
 
 fn render_tips_tricks(ui: &mut egui::Ui) {
@@ -681,7 +681,7 @@ fn render_tips_tricks(ui: &mut egui::Ui) {
 fn render_pitfalls_safety(ui: &mut egui::Ui) {
     ui.heading("1. CRS / EPSG Projection Mismatches");
     ui.label("• GISCraft stores coordinates in WGS84 (EPSG:4326, degrees) and projects on-the-fly to Web Mercator (EPSG:3857, clamped at ±85.0511°).");
-    ui.label("• Importing UTM or EPSG:3857 meter coordinates without reprojecting to EPSG:4326 triggers out-of-range validation errors or plots near Null Island (0, 0).");
+    ui.label("• Importing UTM or EPSG:3857 meter coordinates without naming their EPSG code triggers an out-of-range error with a hint; give the code (import dialog CRS field, `crs` / `--crs`) and they are reprojected to EPSG:4326.");
 
     ui.add_space(8.0);
     ui.heading("2. WGS84 (lat, lng) vs. GeoJSON / WKT [lng, lat] Order");
@@ -707,10 +707,12 @@ fn render_pitfalls_safety(ui: &mut egui::Ui) {
 
 fn render_planned_extensions(ui: &mut egui::Ui) {
     ui.heading("Planned Extensions & Roadmap");
-    ui.label("• Headless Cartographic Export (export.png): Wire off-screen PNG/BMP renderer with scale bars and north arrows (currently typed `unsupported`).");
+    ui.label("• Headless Cartographic Export (export.png): landed in 0.3.0; scale bars and north arrows still planned.");
     ui.label("• GeoTIFF & DEM Hillshading: Pure-Rust raster elevation parsing, slope analysis, and contour lines.");
-    ui.label("• GPX & KML Track Ingestion: Direct import of hiking tracks, waypoints, and flight telemetry.");
-    ui.label("• GeoPackage (.gpkg) & OSM PBF Bulk Loader: Offline regional extracts without external GDAL/C libraries.");
+    ui.label(
+        "• GPX & KML Track Ingestion: landed (Layer > Add Layer from File, or drop the file).",
+    );
+    ui.label("• GeoPackage (.gpkg): still planned. OSM PBF Bulk Loader: landed (Layer > Import OSM Extract), pure Rust, no GDAL.");
     ui.label("• TravelCraft Chrono-GIS Bridge & Track B Web Console (giscraft-web on ports 11253/11254).");
 }
 
