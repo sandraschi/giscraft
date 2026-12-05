@@ -20,6 +20,13 @@ gpx = "0.10"
 kml = { version = "0.15", default-features = false }
 geo = "0.34"
 osmpbf = "0.3.8"
+fast_paths = "1"
+postcard = { version = "1", features = ["use-std"] }
+
+# Device position (Windows location service: GPS, Wi-Fi, cell). Same windows
+# version the desktop app already builds with.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Devices_Geolocation", "Foundation"] }
 
 [lints]
 workspace = true

@@ -60,6 +60,8 @@ GISCraft is organized into five workspace crates sharing one domain model and co
 | **Zoom In / Out** | `Ctrl+=` / `Ctrl+-` | Step zoom in or out; also under **View**. |
 | **Fit Data** | `Ctrl+0` | Fits viewport to all visible vector layers. |
 | **Go to Place** | `Ctrl+G` | Opens geocoder / `lat, lng` jump dialog. |
+| **Locate Me** | `Ctrl+L` | Asks the device for its position (Windows location service: GPS, Wi-Fi, cell or IP) and shows a blue dot with the accuracy circle. |
+| **Walking Directions** | `Ctrl+D` | Offline walking route from here (or a typed start) to a place, on a local `.osm.pbf` extract. |
 | **Refresh** | `F5` | Reloads layers and features from `giscraft.db`. |
 | **Attribute Table** | `F6` | Toggles bottom attribute dock; clicking a row highlights the feature. |
 | **Remove Selected Layer** | `Delete` | Deletes the currently selected layer and its features. |

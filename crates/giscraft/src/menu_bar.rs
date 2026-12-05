@@ -240,6 +240,14 @@ impl GisCraftApp {
                             self.fit_only = None;
                             self.fit_requested = true;
                         }
+                        if ui.button("Locate Me (Ctrl+L)").clicked() {
+                            self.locate_me();
+                            ui.close();
+                        }
+                        if ui.button("Walking Directions... (Ctrl+D)").clicked() {
+                            self.open_directions();
+                            ui.close();
+                        }
                         if ui.button("Go to place... (Ctrl+G)").clicked() {
                             self.dialog = Dialog::ZoomTo {
                                 text: String::new(),

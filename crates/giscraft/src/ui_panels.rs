@@ -31,6 +31,12 @@ impl GisCraftApp {
                     self.fit_only = None;
                     self.fit_requested = true;
                 }
+                PaletteAction::LocateMe => {
+                    self.locate_me();
+                }
+                PaletteAction::Directions => {
+                    self.open_directions();
+                }
                 PaletteAction::GoToPlace => {
                     self.dialog = Dialog::ZoomTo {
                         text: String::new(),
@@ -325,6 +331,10 @@ impl GisCraftApp {
                     ),
                     ("Buffer", "Buffer points, lines or polygons in meters"),
                     ("Clip", "Cut a layer by another layer's polygons"),
+                    (
+                        "Walking directions",
+                        "Offline route from here to a place (.osm.pbf)",
+                    ),
                     ("Dissolve", "Merge polygons, optionally by attribute"),
                     ("Create grid", "Rect or hex grid over a bbox"),
                     ("Nearest neighbor join", "Hub lines to closest features"),
@@ -406,6 +416,11 @@ impl GisCraftApp {
                             "Doppler locate" => Dialog::Doppler {
                                 capture: String::new(),
                                 layer_id: "doppler-hits".to_string(),
+                            },
+                            "Walking directions" => Dialog::Directions {
+                                from: "here".to_string(),
+                                to: String::new(),
+                                pbf: self.routing_pbf.clone(),
                             },
                             "Clip" => Dialog::Clip {
                                 clip_layer: String::new(),
@@ -610,6 +625,7 @@ impl GisCraftApp {
                     }
                 }
             }
+            self.paint_here(&painter, rect);
             painter.rect_stroke(
                 rect,
                 0.0,

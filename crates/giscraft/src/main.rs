@@ -18,6 +18,7 @@ mod control_bridge;
 mod dialogs;
 mod find_ui;
 mod help_view;
+mod locate;
 mod menu_bar;
 mod onboard;
 mod ops_layers;
@@ -167,6 +168,13 @@ struct GisCraftApp {
     class_results: HashMap<String, giscraft_core::classify::Classified>,
     /// Bounding boxes of `features` for picking and drawing what is in view.
     feature_index: giscraft_core::spatial::BboxIndex,
+    /// My position (device, typed or map centre).
+    here: Option<giscraft_core::position::Fix>,
+    here_rx: Option<std::sync::mpsc::Receiver<Result<giscraft_core::position::Fix, String>>>,
+    /// Prepared walking graph, kept between routes.
+    walk_graph: locate::GraphSlot,
+    /// Extract last used for directions.
+    routing_pbf: String,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -250,6 +258,10 @@ impl GisCraftApp {
             class_colors: Vec::new(),
             class_results: HashMap::new(),
             feature_index: giscraft_core::spatial::BboxIndex::default(),
+            here: None,
+            here_rx: None,
+            walk_graph: locate::GraphSlot::default(),
+            routing_pbf: std::env::var("GISCRAFT_ROUTING_PBF").unwrap_or_default(),
         };
         // Seed an empty project the way QGIS opens with a default basemap.
         match app.open_db() {
@@ -868,6 +880,7 @@ impl eframe::App for GisCraftApp {
         }
         self.poll_control();
         self.poll_pending();
+        self.poll_here();
         self.poll_jump();
         self.poll_export();
         if ui.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::J)) {
@@ -902,6 +915,12 @@ impl eframe::App for GisCraftApp {
             self.chat_dock.open_settings_requested = false;
             self.chat_dock.maximized = false;
             self.show_llm_settings = true;
+        }
+        if ui.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::L)) {
+            self.locate_me();
+        }
+        if ui.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::D)) {
+            self.open_directions();
         }
         if ui.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::G)) {
             self.dialog = Dialog::ZoomTo {
@@ -1424,6 +1443,10 @@ mod tests {
             class_colors: Vec::new(),
             class_results: HashMap::new(),
             feature_index: giscraft_core::spatial::BboxIndex::default(),
+            here: None,
+            here_rx: None,
+            walk_graph: locate::GraphSlot::default(),
+            routing_pbf: std::env::var("GISCRAFT_ROUTING_PBF").unwrap_or_default(),
         }
     }
 

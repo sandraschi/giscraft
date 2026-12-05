@@ -47,6 +47,16 @@ pub fn photon_base() -> String {
 
 /// Live Photon lookup (photon.komoot.io, keyless). Timeouts + parse fenced.
 pub async fn photon_search(query: &str, limit: u8) -> Result<Vec<Hit>, GisError> {
+    photon_search_near(query, limit, None).await
+}
+
+/// Photon search ranked by closeness to `near` (lng, lat) when given, so
+/// "Ueno Zoo" asked in Tokyo finds Tokyo's.
+pub async fn photon_search_near(
+    query: &str,
+    limit: u8,
+    near: Option<(f64, f64)>,
+) -> Result<Vec<Hit>, GisError> {
     if query.trim().is_empty() {
         return Err(GisError::InvalidInput(
             "query must not be empty".to_string(),
@@ -63,6 +73,9 @@ pub async fn photon_search(query: &str, limit: u8) -> Result<Vec<Hit>, GisError>
     let resp = client
         .get(photon_base())
         .query(&[("q", query.trim()), ("limit", limit.to_string().as_str())])
+        .query(&near.map_or_else(Vec::new, |(lng, lat)| {
+            vec![("lon", lng.to_string()), ("lat", lat.to_string())]
+        }))
         .send()
         .await
         .map_err(|e| GisError::Offline(format!("photon unreachable: {e}")))?;

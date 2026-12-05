@@ -103,6 +103,8 @@ pub enum PaletteAction {
     ZoomOut,
     FitData,
     GoToPlace,
+    LocateMe,
+    Directions,
     ToggleAttributes,
     ResetVienna,
     ToggleChat,
@@ -224,6 +226,18 @@ pub const PALETTE_ENTRIES: &[PaletteEntry] = &[
         shortcut: "Ctrl+G",
         category: "View",
         action: PaletteAction::GoToPlace,
+    },
+    PaletteEntry {
+        label: "View: Locate Me",
+        shortcut: "Ctrl+L",
+        category: "View",
+        action: PaletteAction::LocateMe,
+    },
+    PaletteEntry {
+        label: "View: Walking Directions...",
+        shortcut: "Ctrl+D",
+        category: "View",
+        action: PaletteAction::Directions,
     },
     PaletteEntry {
         label: "View: Toggle Attribute Table",
@@ -666,7 +680,7 @@ fn render_usage(ui: &mut egui::Ui) {
     ui.heading("MCP stdio & Live GUI Bridge");
     ui.label("• Headless: giscraft-mcp mcp (reads/writes $GISCRAFT_DB or ./giscraft.db).");
     ui.label("• Live Bridge: Start GUI with `giscraft -- --control 19250`, then run `giscraft-mcp mcp --connect 19250` so all DB mutations render live on the canvas without SQLite lock contention.");
-    ui.label("• 34 MCP Tools (full list: docs/TOOLS.md), among them: status, project.status, layer.add, layer.list, layer.import, layer.remove, layer.color, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, map.forge, wkt.show, doppler.locate, export.png, layer.export, crs.transform, processing.clip, processing.dissolve, osm.pbf_import.");
+    ui.label("• 36 MCP Tools (full list: docs/TOOLS.md), among them: status, project.status, layer.add, layer.list, layer.import, layer.remove, layer.color, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, map.forge, wkt.show, doppler.locate, export.png, layer.export, crs.transform, processing.clip, processing.dissolve, osm.pbf_import, position.get, route.walk.");
 }
 
 fn render_tips_tricks(ui: &mut egui::Ui) {

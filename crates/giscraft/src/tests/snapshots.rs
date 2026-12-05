@@ -139,3 +139,31 @@ fn snapshot_clip_dialog() {
         check(&mut h, "clip_dialog");
     }
 }
+
+#[test]
+fn snapshot_directions_dialog() {
+    let mut app = test_app(Vec::new(), true);
+    app.here = giscraft_core::position::Fix::manual(139.7745, 35.7138, "manual").ok();
+    app.dialog = Dialog::Directions {
+        from: "here".to_string(),
+        to: "Ueno Zoo".to_string(),
+        pbf: "kanto-latest.osm.pbf".to_string(),
+    };
+    if let Some(mut h) = harness([560.0, 300.0], app, |ui, app| app.show_dialog(ui)) {
+        check(&mut h, "directions_dialog");
+    }
+}
+
+#[test]
+fn directions_need_a_position_and_an_extract() {
+    let mut app = test_app(Vec::new(), true);
+    assert!(!app.run_walk("here".into(), "Ueno Zoo".into(), "missing.osm.pbf".into()));
+    assert!(
+        app.log.iter().any(|l| l.contains("no extract")),
+        "{:?}",
+        app.log
+    );
+    app.set_here(139.7745, 35.7138, "manual");
+    assert!(app.here.is_some());
+    assert!(!app.run_walk("here".into(), String::new(), "x.osm.pbf".into()));
+}

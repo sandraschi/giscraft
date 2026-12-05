@@ -78,6 +78,12 @@ pub(crate) enum Dialog {
     Dissolve {
         by_field: String,
     },
+    /// Walking directions on an .osm.pbf extract.
+    Directions {
+        from: String,
+        to: String,
+        pbf: String,
+    },
     /// Offline import from a local .osm.pbf extract.
     PbfImport {
         path: String,
@@ -656,6 +662,72 @@ impl GisCraftApp {
                         self.push_log("choose a clip layer".to_string());
                     } else {
                         self.run_clip(c, inv);
+                        keep = false;
+                    }
+                } else if cancel {
+                    keep = false;
+                }
+            }
+            Dialog::Directions { from, to, pbf } => {
+                let mut go = false;
+                let mut cancel = false;
+                let mut locate = false;
+                let mut centre = false;
+                let here_label = self
+                    .here
+                    .as_ref()
+                    .map_or_else(|| "not set".to_string(), |f| f.label());
+                egui::Window::new("Walking directions").show(ui.ctx(), |ui| {
+                    ui.label(format!("My position: {here_label}"));
+                    ui.horizontal(|ui| {
+                        if ui.button("Locate me (Ctrl+L)").clicked() {
+                            locate = true;
+                        }
+                        if ui.button("Use map centre").clicked() {
+                            centre = true;
+                        }
+                    });
+                    let l = ui.label("From (here, a place, or lat, lng):");
+                    ui.text_edit_singleline(from).labelled_by(l.id);
+                    let l = ui.label("To:");
+                    ui.text_edit_singleline(to).labelled_by(l.id);
+                    let l = ui.label(
+                        "Map data (.osm.pbf; the first route prepares it, later ones are instant):",
+                    );
+                    ui.horizontal(|ui| {
+                        ui.text_edit_singleline(pbf).labelled_by(l.id);
+                        if ui.button("Browse...").clicked() {
+                            if let Some(p) = rfd::FileDialog::new()
+                                .add_filter("OSM PBF", &["pbf"])
+                                .pick_file()
+                            {
+                                *pbf = p.to_string_lossy().to_string();
+                            }
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button("Route").clicked() {
+                            go = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+                if locate {
+                    self.locate_me();
+                }
+                if centre {
+                    let (lng, lat) = (self.center_lng, self.center_lat);
+                    self.set_here(lng, lat, "map");
+                }
+                if go {
+                    self.routing_pbf = pbf.trim().to_string();
+                    if self.run_walk(
+                        from.trim().to_string(),
+                        to.trim().to_string(),
+                        pbf.trim().to_string(),
+                    ) {
                         keep = false;
                     }
                 } else if cancel {
