@@ -1,7 +1,8 @@
 //! Image snapshot tests (egui_kittest + wgpu). The renderer prefers a
-//! software adapter (WARP on Windows, lavapipe on Linux) so images match
-//! across machines. Where no adapter exists at all the tests log and skip
-//! instead of failing. Refresh with `UPDATE_SNAPSHOTS=1 cargo test -p giscraft snapshots`.
+//! software adapter (WARP on Windows) and falls back to a GPU. Where no
+//! adapter exists at all the tests log and skip instead of failing. Images
+//! are compared on Windows only (see `check`). Refresh with
+//! `UPDATE_SNAPSHOTS=1 cargo test -p giscraft snapshots`.
 use super::*;
 use egui_kittest::wgpu::WgpuTestRenderer;
 use egui_kittest::{Harness, SnapshotError};
@@ -40,9 +41,21 @@ fn renderer() -> Option<WgpuTestRenderer> {
     .find_map(|(b, k)| std::panic::catch_unwind(|| WgpuTestRenderer::from_setup(pick(b, k))).ok())
 }
 
-/// Compare `h` with `tests/snapshots/{name}.png`; skip when no renderer.
+/// Compare `h` with `tests/snapshots/{name}.png` on Windows, where the
+/// references were rendered: the UI fonts come from the OS (craft-biz-ui's
+/// system font chain), so macOS and Linux draw different glyphs. There the
+/// frame is still rendered, which catches renderer errors. A few pixels may
+/// differ between the GPU and the WARP software adapter. Skip when there is
+/// no renderer.
 fn check(h: &mut Harness<'_, GisCraftApp>, name: &str) {
-    let r = h.try_snapshot(name);
+    let r = if cfg!(windows) {
+        let opts = egui_kittest::SnapshotOptions::new().max_failed_pixels(8);
+        h.try_snapshot_options(name, &opts)
+    } else {
+        h.render()
+            .map(|_| ())
+            .map_err(|err| SnapshotError::RenderError { err })
+    };
     if let Err(SnapshotError::RenderError { err }) = &r {
         eprintln!("snapshot {name} skipped: {err}");
         return;
@@ -53,7 +66,6 @@ fn check(h: &mut Harness<'_, GisCraftApp>, name: &str) {
         r.err().map(|e| e.to_string()).unwrap_or_default()
     );
 }
-
 fn harness(
     size: [f32; 2],
     app: GisCraftApp,
