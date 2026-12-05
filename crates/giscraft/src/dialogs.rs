@@ -630,7 +630,7 @@ impl GisCraftApp {
                     .collect();
                 egui::Window::new("Clip").show(ui.ctx(), |ui| {
                     ui.label("Clip the selected layer by the polygons of:");
-                    egui::ComboBox::from_id_salt("clip-layer")
+                    egui::ComboBox::from_label("Clip layer")
                         .selected_text(if clip_layer.is_empty() {
                             "(choose a layer)"
                         } else {

@@ -11,3 +11,7 @@ node_modules/
 web/dist/
 # Storytold clean-room: oracle observations live here, never committed.
 /plan/
+# egui_kittest snapshot by-products
+*.new.png
+*.diff.png
+*.old.png

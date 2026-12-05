@@ -1130,6 +1130,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    mod snapshots;
     use super::*;
 
     fn test_rect() -> egui::Rect {

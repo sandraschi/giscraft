@@ -9,3 +9,6 @@ Every non-code asset in this repository is listed here with its author, source a
 | `docs/brochure/giscraft-brochure.pdf` | GisCraft contributors | created or curated for GisCraft | MIT OR Apache-2.0 | domain asset |
 | `docs/map-bikeshops.png` | GisCraft contributors | created or curated for GisCraft | MIT OR Apache-2.0 | domain asset |
 | `docs/map-preview.png` | GisCraft contributors | created or curated for GisCraft | MIT OR Apache-2.0 | domain asset |
+| `crates/giscraft/tests/snapshots/clip_dialog.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
+| `crates/giscraft/tests/snapshots/map_canvas_geometries.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
+| `crates/giscraft/tests/snapshots/menu_bar.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |

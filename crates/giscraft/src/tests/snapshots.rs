@@ -1,0 +1,129 @@
+//! Image snapshot tests (egui_kittest + wgpu). The renderer prefers a
+//! software adapter (WARP on Windows, lavapipe on Linux) so images match
+//! across machines. Where no adapter exists at all the tests log and skip
+//! instead of failing. Refresh with `UPDATE_SNAPSHOTS=1 cargo test -p giscraft snapshots`.
+use super::*;
+use egui_kittest::wgpu::WgpuTestRenderer;
+use egui_kittest::{Harness, SnapshotError};
+
+/// A setup that takes the first adapter of one backend and device type.
+fn pick(
+    backend: egui_wgpu::wgpu::Backend,
+    kind: egui_wgpu::wgpu::DeviceType,
+) -> egui_wgpu::WgpuSetup {
+    let mut setup = egui_wgpu::WgpuSetupCreateNew::without_display_handle();
+    setup.native_adapter_selector = Some(std::sync::Arc::new(move |adapters, _surface| {
+        adapters
+            .iter()
+            .find(|a| a.get_info().backend == backend && a.get_info().device_type == kind)
+            .cloned()
+            .ok_or_else(|| format!("no {backend:?} {kind:?} adapter"))
+    }));
+    egui_wgpu::WgpuSetup::CreateNew(setup)
+}
+
+/// The software adapter first (same pixels on every machine), then the GPU
+/// when the software one cannot open a device (seen with WARP in a service
+/// session).
+fn renderer() -> Option<WgpuTestRenderer> {
+    use egui_wgpu::wgpu::{Backend, DeviceType};
+    if let Ok(r) = std::panic::catch_unwind(WgpuTestRenderer::new) {
+        return Some(r);
+    }
+    [
+        (Backend::Dx12, DeviceType::DiscreteGpu),
+        (Backend::Vulkan, DeviceType::DiscreteGpu),
+        (Backend::Metal, DeviceType::IntegratedGpu),
+        (Backend::Vulkan, DeviceType::IntegratedGpu),
+    ]
+    .into_iter()
+    .find_map(|(b, k)| std::panic::catch_unwind(|| WgpuTestRenderer::from_setup(pick(b, k))).ok())
+}
+
+/// Compare `h` with `tests/snapshots/{name}.png`; skip when no renderer.
+fn check(h: &mut Harness<'_, GisCraftApp>, name: &str) {
+    let r = h.try_snapshot(name);
+    if let Err(SnapshotError::RenderError { err }) = &r {
+        eprintln!("snapshot {name} skipped: {err}");
+        return;
+    }
+    assert!(
+        r.is_ok(),
+        "snapshot {name}: {}",
+        r.err().map(|e| e.to_string()).unwrap_or_default()
+    );
+}
+
+fn harness(
+    size: [f32; 2],
+    app: GisCraftApp,
+    draw: fn(&mut egui::Ui, &mut GisCraftApp),
+) -> Option<Harness<'static, GisCraftApp>> {
+    let Some(r) = renderer() else {
+        eprintln!("no wgpu adapter: snapshot tests skipped");
+        return None;
+    };
+    let mut fonts = false;
+    let mut h = Harness::builder()
+        .with_size(size)
+        .renderer(r)
+        .build_ui_state(
+            move |ui, app: &mut GisCraftApp| {
+                if !fonts {
+                    craft_biz_ui::theme::install_fonts(ui.ctx());
+                    fonts = true;
+                    return;
+                }
+                draw(ui, app);
+            },
+            app,
+        );
+    h.run();
+    Some(h)
+}
+
+fn styled_features() -> Vec<store::StoredFeature> {
+    let mut poly = geom_feature(
+        r#"{"type":"Polygon","coordinates":[[[16.346,48.222],[16.351,48.222],[16.351,48.226],[16.346,48.226],[16.346,48.222]]]}"#,
+    );
+    poly.name = "Block".to_string();
+    let mut line = geom_feature(
+        r#"{"type":"LineString","coordinates":[[16.343,48.228],[16.349,48.224],[16.356,48.227]]}"#,
+    );
+    line.name = "Road".to_string();
+    let mut far = center_feature("East");
+    far.lng = 16.354;
+    far.lat = 48.223;
+    vec![poly, line, center_feature("Centre"), far]
+}
+
+#[test]
+fn snapshot_menu_bar() {
+    if let Some(mut h) = harness([1200.0, 40.0], test_app(Vec::new(), true), |ui, app| {
+        app.menu_bar(ui)
+    }) {
+        check(&mut h, "menu_bar");
+    }
+}
+
+#[test]
+fn snapshot_map_canvas_points_lines_polygons() {
+    let app = test_app(styled_features(), true);
+    if let Some(mut h) = harness([800.0, 600.0], app, |ui, app| app.map_canvas(ui)) {
+        h.run();
+        check(&mut h, "map_canvas_geometries");
+    }
+}
+
+#[test]
+fn snapshot_clip_dialog() {
+    let mut app = test_app(Vec::new(), true);
+    app.selected = Some("rx".to_string());
+    app.dialog = Dialog::Clip {
+        clip_layer: String::new(),
+        invert: true,
+    };
+    if let Some(mut h) = harness([520.0, 220.0], app, |ui, app| app.show_dialog(ui)) {
+        check(&mut h, "clip_dialog");
+    }
+}

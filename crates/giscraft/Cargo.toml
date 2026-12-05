@@ -22,7 +22,9 @@ giscraft-store = { path = "../giscraft-store" }
 craft-biz-ui = { path = "../../../craft-biz/crates/craft-biz-ui", default-features = false }
 
 [dev-dependencies]
-egui_kittest = "0.37"
+egui-wgpu = "0.37"
+egui_kittest = { version = "0.37", features = ["snapshot", "wgpu"] }
+pollster = "1.0.3"
 
 [lints]
 workspace = true
