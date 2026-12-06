@@ -34,6 +34,9 @@ impl GisCraftApp {
                 PaletteAction::LocateMe => {
                     self.locate_me();
                 }
+                PaletteAction::FollowMe => {
+                    self.toggle_follow();
+                }
                 PaletteAction::Directions => {
                     self.open_directions();
                 }

@@ -132,6 +132,51 @@ pub fn route_features(r: &Route, from: &Resolved, to: &Resolved) -> Vec<crate::i
     ]
 }
 
+/// Where a position is along a route line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Progress {
+    /// Metres of the route already behind.
+    pub done_m: f64,
+    /// Metres still to go.
+    pub left_m: f64,
+    /// Distance from the position to the route line.
+    pub off_m: f64,
+}
+
+/// Project `p` onto the route `line` (lng/lat) and measure what is left.
+pub fn progress(line: &[(f64, f64)], p: (f64, f64)) -> Option<Progress> {
+    if line.len() < 2 {
+        return None;
+    }
+    let hav = crate::routing::hav;
+    let kx = p.1.to_radians().cos().max(0.05);
+    let total: f64 = line.windows(2).map(|w| hav(w[0], w[1])).sum();
+    let mut best: Option<(f64, f64)> = None; // (off_m, done_m)
+    let mut before = 0.0;
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let (ax, ay, bx, by) = (a.0 * kx, a.1, b.0 * kx, b.1);
+        let (dx, dy) = (bx - ax, by - ay);
+        let len2 = dx * dx + dy * dy;
+        let t = if len2 > 0.0 {
+            (((p.0 * kx - ax) * dx + (p.1 - ay) * dy) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let q = (a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1));
+        let off = hav(p, q);
+        if best.is_none_or(|(o, _)| off < o) {
+            best = Some((off, before + hav(a, q)));
+        }
+        before += hav(a, b);
+    }
+    best.map(|(off_m, done_m)| Progress {
+        done_m,
+        left_m: (total - done_m).max(0.0),
+        off_m,
+    })
+}
+
 /// Resolve both ends (the destination ranked near the start).
 pub async fn resolve_trip(
     from: &str,
@@ -168,6 +213,20 @@ pub async fn walk(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_along_a_route() {
+        // An L: 0.001 deg east (about 74 m at 48 N), then 0.001 deg north (111 m).
+        let line = [(16.0, 48.0), (16.001, 48.0), (16.001, 48.001)];
+        let start = progress(&line, (16.0, 48.0));
+        assert!(start.is_some_and(|p| p.done_m < 0.5 && (p.left_m - 185.6).abs() < 1.0));
+        let corner = progress(&line, (16.001, 48.0));
+        assert!(corner.is_some_and(|p| (p.done_m - 74.4).abs() < 1.0 && p.off_m < 0.5));
+        // 20 m north of the first leg's middle: off route by 20 m.
+        let off = progress(&line, (16.0005, 48.00018));
+        assert!(off.is_some_and(|p| (p.off_m - 20.0).abs() < 1.0), "{off:?}");
+        assert!(progress(&line[..1], (16.0, 48.0)).is_none());
+    }
 
     #[test]
     fn places_parse() {

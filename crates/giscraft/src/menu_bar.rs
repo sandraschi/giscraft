@@ -244,6 +244,15 @@ impl GisCraftApp {
                             self.locate_me();
                             ui.close();
                         }
+                        let follow_label = if self.follow {
+                            "Stop Following Me (Ctrl+Shift+L)"
+                        } else {
+                            "Follow Me (Ctrl+Shift+L)"
+                        };
+                        if ui.button(follow_label).clicked() {
+                            self.toggle_follow();
+                            ui.close();
+                        }
                         if ui.button("Directions... (Ctrl+D)").clicked() {
                             self.open_directions();
                             ui.close();

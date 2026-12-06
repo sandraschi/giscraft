@@ -178,3 +178,46 @@ fn directions_need_a_position_and_an_extract() {
         giscraft_core::routing::Profile::Car
     ));
 }
+
+#[test]
+fn follow_me_reports_what_is_left_of_the_route() {
+    use giscraft_core::position::Fix;
+    let mut route = geom_feature(
+        r#"{"type":"LineString","coordinates":[[16.0,48.0],[16.001,48.0],[16.001,48.001]]}"#,
+    );
+    route.layer_id = "route".to_string();
+    route.props = Some(r#"{"to":"Zoo","meters":186,"minutes":2}"#.to_string());
+    let app = test_app(vec![route], true);
+    let at = |lng: f64, lat: f64| Fix::manual(lng, lat, "manual");
+    let start = at(16.0, 48.0).ok().and_then(|f| app.route_status(&f));
+    assert_eq!(start.as_deref(), Some("186 m to Zoo, about 2 min"));
+    let corner = at(16.001, 48.0).ok().and_then(|f| app.route_status(&f));
+    assert_eq!(corner.as_deref(), Some("111 m to Zoo, about 1 min"));
+    let off = at(15.9995, 48.0009).ok().and_then(|f| app.route_status(&f));
+    assert!(
+        off.as_deref()
+            .is_some_and(|s| s.starts_with("Off route by")),
+        "{off:?}"
+    );
+    let end = at(16.001, 48.001).ok().and_then(|f| app.route_status(&f));
+    assert_eq!(end.as_deref(), Some("Arrived at Zoo"));
+    let none = test_app(Vec::new(), true);
+    assert!(at(16.0, 48.0)
+        .ok()
+        .and_then(|f| none.route_status(&f))
+        .is_none());
+}
+
+#[test]
+fn follow_me_toggles_and_schedules_fixes() {
+    let mut app = test_app(Vec::new(), true);
+    assert!(!app.follow);
+    app.toggle_follow();
+    assert!(
+        app.follow && app.last_locate.is_some(),
+        "turning it on asks for a fix at once"
+    );
+    app.toggle_follow();
+    assert!(!app.follow);
+    assert!(app.log.iter().any(|l| l.contains("follow me: off")));
+}

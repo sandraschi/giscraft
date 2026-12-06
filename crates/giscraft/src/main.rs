@@ -175,6 +175,11 @@ struct GisCraftApp {
     walk_graph: locate::GraphSlot,
     /// Extract last used for directions.
     routing_pbf: String,
+    /// Follow me: refresh the position every few seconds and keep it in view.
+    follow: bool,
+    last_locate: Option<std::time::Instant>,
+    /// The last follow-me fix failed (log the first failure only).
+    locate_failing: bool,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -262,6 +267,9 @@ impl GisCraftApp {
             here_rx: None,
             walk_graph: locate::GraphSlot::default(),
             routing_pbf: std::env::var("GISCRAFT_ROUTING_PBF").unwrap_or_default(),
+            follow: false,
+            last_locate: None,
+            locate_failing: false,
         };
         // Seed an empty project the way QGIS opens with a default basemap.
         match app.open_db() {
@@ -917,8 +925,13 @@ impl eframe::App for GisCraftApp {
             self.show_llm_settings = true;
         }
         if ui.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::L)) {
-            self.locate_me();
+            if ui.input(|input| input.modifiers.shift) {
+                self.toggle_follow();
+            } else {
+                self.locate_me();
+            }
         }
+        self.follow_tick(ui.ctx());
         if ui.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::D)) {
             self.open_directions();
         }
@@ -1447,6 +1460,9 @@ mod tests {
             here_rx: None,
             walk_graph: locate::GraphSlot::default(),
             routing_pbf: std::env::var("GISCRAFT_ROUTING_PBF").unwrap_or_default(),
+            follow: false,
+            last_locate: None,
+            locate_failing: false,
         }
     }
 

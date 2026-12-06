@@ -7,6 +7,13 @@ use giscraft_core::routing::{Graph, Profile};
 use giscraft_store as store;
 use std::sync::{Arc, Mutex};
 
+/// Follow me refreshes the position this often (seconds).
+pub(crate) const FOLLOW_EVERY_S: u64 = 10;
+/// Further than this from the route line (or the fix's accuracy, if worse) is off route.
+const OFF_ROUTE_M: f64 = 50.0;
+/// Closer than this to the end counts as arrived.
+const ARRIVED_M: f64 = 30.0;
+
 /// The graph in memory and the extract it came from.
 pub(crate) type GraphSlot = Arc<Mutex<Option<(String, Arc<Graph>)>>>;
 
@@ -20,6 +27,34 @@ impl GisCraftApp {
         };
     }
 
+    /// Follow me (Ctrl+Shift+L): refresh the position every
+    /// `FOLLOW_EVERY_S` seconds and keep it in view; with a route on the map
+    /// the canvas shows what is left of it.
+    pub(crate) fn toggle_follow(&mut self) {
+        self.follow = !self.follow;
+        self.locate_failing = false;
+        if self.follow {
+            self.push_log(format!("follow me: on (position every {FOLLOW_EVERY_S} s)"));
+            self.locate_me();
+        } else {
+            self.push_log("follow me: off".to_string());
+        }
+    }
+
+    /// Called every frame: start the next fix when one is due.
+    pub(crate) fn follow_tick(&mut self, ctx: &egui::Context) {
+        if !self.follow {
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        let due = self
+            .last_locate
+            .is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(FOLLOW_EVERY_S));
+        if due && self.here_rx.is_none() {
+            self.locate_me();
+        }
+    }
+
     /// Ask the device for its position on a worker thread.
     pub(crate) fn locate_me(&mut self) {
         if self.here_rx.is_some() {
@@ -27,7 +62,10 @@ impl GisCraftApp {
         }
         let (tx, rx) = std::sync::mpsc::channel();
         self.here_rx = Some(rx);
-        self.push_log("locating ...".to_string());
+        self.last_locate = Some(std::time::Instant::now());
+        if !self.follow {
+            self.push_log("locating ...".to_string());
+        }
         std::thread::spawn(move || {
             let _ = tx.send(position::device_fix(20).map_err(|e| e.to_string()));
         });
@@ -50,13 +88,22 @@ impl GisCraftApp {
             self.here_rx = None;
             match result {
                 Ok(f) => {
-                    self.push_log(format!("my position: {}", f.label()));
+                    if !self.follow {
+                        self.push_log(format!("my position: {}", f.label()));
+                        self.zoom = self.zoom.max(15.0);
+                    }
                     self.center_lng = f.lng;
                     self.center_lat = f.lat;
-                    self.zoom = self.zoom.max(15.0);
                     self.here = Some(f);
+                    self.locate_failing = false;
                 }
-                Err(e) => self.push_log(format!("locate failed: {e}")),
+                Err(e) => {
+                    // While following, a lost fix is logged once, not every few seconds.
+                    if !self.locate_failing {
+                        self.push_log(format!("locate failed: {e}"));
+                    }
+                    self.locate_failing = self.follow;
+                }
             }
         }
     }
@@ -91,6 +138,62 @@ impl GisCraftApp {
             }
         }
         painter.circle(pos, 7.0, blue, egui::Stroke::new(2.5, egui::Color32::WHITE));
+        if self.follow {
+            if let Some(text) = self.route_status(f) {
+                let at = rect.left_top() + egui::Vec2::new(12.0, 12.0);
+                let font = egui::FontId::proportional(15.0);
+                let galley = painter.layout_no_wrap(text, font, egui::Color32::WHITE);
+                let bg = egui::Rect::from_min_size(at, galley.size()).expand(6.0);
+                painter.rect_filled(bg, 4.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 210));
+                painter.galley(at, galley, egui::Color32::WHITE);
+            }
+        }
+    }
+
+    /// "1.2 km to Ueno Zoo, about 15 min" (or off route) for the route layer.
+    pub(crate) fn route_status(&self, f: &Fix) -> Option<String> {
+        let feat = self.features.iter().find(|x| {
+            x.layer_id == "route"
+                && x.geom_json
+                    .as_deref()
+                    .is_some_and(|g| g.contains("LineString"))
+        })?;
+        let geom: serde_json::Value = serde_json::from_str(feat.geom_json.as_deref()?).ok()?;
+        let line: Vec<(f64, f64)> = geom
+            .get("coordinates")?
+            .as_array()?
+            .iter()
+            .filter_map(|c| Some((c.get(0)?.as_f64()?, c.get(1)?.as_f64()?)))
+            .collect();
+        let props: serde_json::Value =
+            serde_json::from_str(feat.props.as_deref().unwrap_or("{}")).ok()?;
+        let to = props
+            .get("to")
+            .and_then(|v| v.as_str())
+            .unwrap_or("destination");
+        let p = giscraft_core::navigate::progress(&line, (f.lng, f.lat))?;
+        if p.off_m > OFF_ROUTE_M.max(f.accuracy_m.unwrap_or(0.0)) {
+            return Some(format!(
+                "Off route by {:.0} m (Ctrl+D to route again)",
+                p.off_m
+            ));
+        }
+        if p.left_m < ARRIVED_M {
+            return Some(format!("Arrived at {to}"));
+        }
+        let left = if p.left_m >= 1000.0 {
+            format!("{:.1} km", p.left_m / 1000.0)
+        } else {
+            format!("{:.0} m", p.left_m)
+        };
+        let total_m = props.get("meters").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let total_min = props.get("minutes").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        if total_m > 0.0 && total_min > 0.0 {
+            let min = (total_min * p.left_m / total_m).round().max(1.0);
+            Some(format!("{left} to {to}, about {min:.0} min"))
+        } else {
+            Some(format!("{left} to {to}"))
+        }
     }
 
     /// Route on a worker thread; the result arrives as a layer through

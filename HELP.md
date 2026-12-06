@@ -61,6 +61,7 @@ GISCraft is organized into five workspace crates sharing one domain model and co
 | **Fit Data** | `Ctrl+0` | Fits viewport to all visible vector layers. |
 | **Go to Place** | `Ctrl+G` | Opens geocoder / `lat, lng` jump dialog. |
 | **Locate Me** | `Ctrl+L` | Asks the device for its position (Windows location service: GPS, Wi-Fi, cell or IP) and shows a blue dot with the accuracy circle. |
+| **Follow Me** | `Ctrl+Shift+L` | Refreshes your position every 10 s and keeps it in view; with a route on the map it shows the distance and time left, "Off route" beyond 50 m, and "Arrived". |
 | **Directions** | `Ctrl+D` | Offline route on foot, by bike or by car from here (or a typed start) to a place, on a local `.osm.pbf` extract. |
 | **Refresh** | `F5` | Reloads layers and features from `giscraft.db`. |
 | **Attribute Table** | `F6` | Toggles bottom attribute dock; clicking a row highlights the feature. |

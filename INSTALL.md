@@ -48,15 +48,15 @@ Build once (Option A), then register the server in
 {
   "mcpServers": {
     "giscraft": {
-      "command": "D:\\Dev\\repos\\giscraft\\target\\debug\\giscraft-mcp.exe",
+      "command": "C:\\path\\to\\giscraft\\target\\release\\giscraft-mcp.exe",
       "args": ["mcp"],
-      "env": { "GISCRAFT_DB": "D:\\Dev\\repos\\giscraft\\giscraft.db" }
+      "env": { "GISCRAFT_DB": "C:\\path\\to\\your\\project.db" }
     }
   }
 }
 ```
 
-Adjust the paths to your checkout. Restart Claude Desktop.
+Replace both paths with your own: where you built or installed `giscraft-mcp.exe`, and the project file to work on (without `GISCRAFT_DB` it uses `giscraft.db` in the working directory). Restart Claude Desktop.
 
 ## Verify Installation
 

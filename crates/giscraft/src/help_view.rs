@@ -104,6 +104,7 @@ pub enum PaletteAction {
     FitData,
     GoToPlace,
     LocateMe,
+    FollowMe,
     Directions,
     ToggleAttributes,
     ResetVienna,
@@ -232,6 +233,12 @@ pub const PALETTE_ENTRIES: &[PaletteEntry] = &[
         shortcut: "Ctrl+L",
         category: "View",
         action: PaletteAction::LocateMe,
+    },
+    PaletteEntry {
+        label: "View: Follow Me (on/off)",
+        shortcut: "Ctrl+Shift+L",
+        category: "View",
+        action: PaletteAction::FollowMe,
     },
     PaletteEntry {
         label: "View: Directions (walk, bike, car)...",
