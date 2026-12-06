@@ -455,6 +455,32 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Public transport trip from a GTFS timetable (walk, ride, change, walk)
+    RouteTransit {
+        /// Destination: place name, "lat, lng" or "here"
+        #[arg(long)]
+        to: String,
+        #[arg(long, default_value = "here")]
+        from: String,
+        /// Known position as "lat, lng"
+        #[arg(long, allow_hyphen_values = true)]
+        here: Option<String>,
+        /// GTFS zip or folder (default $GISCRAFT_TRANSIT_GTFS)
+        #[arg(long)]
+        gtfs: Option<String>,
+        /// Departure "HH:MM" (default now in the feed's time zone)
+        #[arg(long)]
+        depart: Option<String>,
+        /// Service date "YYYY-MM-DD" (default today in the feed's time zone)
+        #[arg(long)]
+        date: Option<String>,
+        #[arg(long)]
+        layer_id: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Import tag-filtered OSM features from a local .osm.pbf extract (offline)
     OsmPbfImport {
         #[arg(long)]
@@ -1050,6 +1076,7 @@ fn tools_list() -> Value {
             {"name": "layer.export", "description": "Write a layer (all features and attributes) as GeoJSON, in WGS84 or another coordinate system (crs, EPSG code; the file then names it in its crs member)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "path": {"type": "string", "description": ".geojson or .json"}, "crs": {"type": "string"}, "db": {"type": "string"}}, "required": ["id", "path"]}},
             {"name": "crs.transform", "description": "Transform coordinates between EPSG systems (e.g. EPSG:4326 to EPSG:31256); geographic systems use degrees, x = longitude", "inputSchema": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}}, "required": ["from", "to", "points"]}},
             {"name": "position.get", "description": "Current device position from the OS location service (Windows: GPS, Wi-Fi or cell; needs location allowed for desktop apps). Returns lng, lat, accuracy_m, source. timeout_s default 15", "inputSchema": {"type": "object", "properties": {"timeout_s": {"type": "integer"}}}},
+            {"name": "route.transit", "description": "Public transport trip from a GTFS timetable (gtfs zip or folder, or $GISCRAFT_TRANSIT_GTFS; Tokyo: Toei-Train-GTFS.zip is public): walk to a stop within 1.2 km, ride, change (walking up to 400 m between stops), walk to the destination; walking wins when it is faster. to required (place, 'lat, lng' or 'here'); from default 'here'; depart 'HH:MM' and date 'YYYY-MM-DD' default to now in the feed's time zone. Stores the legs as layer layer_id (default route) and returns the legs with times", "inputSchema": {"type": "object", "properties": {"to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "gtfs": {"type": "string"}, "depart": {"type": "string"}, "date": {"type": "string"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["to"]}},
             {"name": "route.plan", "description": "Route by mode, offline on an .osm.pbf extract: mode walk (4.8 km/h), bike (15 km/h, one-way streets respected unless signed for bikes, no footways unless allowed) or car (speed per road type or signed limit, one-way streets). Same arguments as route.walk plus mode; each mode keeps its own cached graph (<extract>.<mode>.graph)", "inputSchema": {"type": "object", "properties": {"mode": {"type": "string", "enum": ["walk", "bike", "car"]}, "to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "pbf": {"type": "string"}, "layer_id": {"type": "string"}, "full": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["mode", "to"]}},
             {"name": "route.walk", "description": "Walking route, offline, on an .osm.pbf extract (pbf or $GISCRAFT_ROUTING_PBF; only the area around the trip is prepared, at least 3 km around both ends, cached next to it and reused while it covers later trips; full=true prepares the whole extract). to required: place name (ranked near the start), 'lat, lng' or 'here'; from default 'here' (device position, or the 'here' argument as 'lat, lng'). Stores the line plus start and destination as layer layer_id (default route) and returns the summary (minutes at 4.8 km/h, meters)", "inputSchema": {"type": "object", "properties": {"to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "pbf": {"type": "string"}, "layer_id": {"type": "string"}, "full": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["to"]}},
             {"name": "osm.pbf_import", "description": "Offline bulk import from a local .osm.pbf extract (e.g. a Geofabrik download): filter is key or key=value rules, comma-separated (OR); optional bbox south/west/north/east; ways (default true) adds lines and polygons; max_features default 100000; layer_id, db optional. Relations are not assembled.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "filter": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "ways": {"type": "boolean"}, "max_features": {"type": "integer"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path", "filter"]}},
@@ -1631,6 +1658,29 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
             } else {
                 route_ops::route_plan(&trip, &str_arg(args, "mode").unwrap_or_default())
             }
+        }
+        "route.transit" => {
+            let g = |k: &str| str_arg(args, k);
+            let (db, gtfs, from, to, here, depart, date, layer) = (
+                g("db"),
+                g("gtfs"),
+                g("from"),
+                g("to"),
+                g("here"),
+                g("depart"),
+                g("date"),
+                g("layer_id"),
+            );
+            route_ops::route_transit(&route_ops::TransitArgs {
+                db: db.as_deref(),
+                gtfs: gtfs.as_deref(),
+                from: from.as_deref().unwrap_or("here"),
+                to: to.as_deref().unwrap_or_default(),
+                here: here.as_deref(),
+                depart: depart.as_deref(),
+                date: date.as_deref(),
+                layer_id: layer.as_deref(),
+            })
         }
         "osm.pbf_import" => {
             let f = |k: &str| args.get(k).and_then(|v| v.as_f64());
@@ -2549,6 +2599,30 @@ fn real_main() {
                 None => show(route_ops::route_walk(&trip), json, "route.walk"),
             }
         }
+        Commands::RouteTransit {
+            to,
+            from,
+            here,
+            gtfs,
+            depart,
+            date,
+            layer_id,
+            db,
+            json,
+        } => show(
+            route_ops::route_transit(&route_ops::TransitArgs {
+                db: db.as_deref(),
+                gtfs: gtfs.as_deref(),
+                from: &from,
+                to: &to,
+                here: here.as_deref(),
+                depart: depart.as_deref(),
+                date: date.as_deref(),
+                layer_id: layer_id.as_deref(),
+            }),
+            json,
+            "route.transit",
+        ),
         Commands::OsmPbfImport {
             path,
             filter,
@@ -2686,7 +2760,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 38);
+        assert_eq!(tools.len(), 39);
     }
 
     #[test]

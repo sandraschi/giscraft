@@ -14,6 +14,10 @@ const OFF_ROUTE_M: f64 = 50.0;
 /// Closer than this to the end counts as arrived.
 const ARRIVED_M: f64 = 30.0;
 
+/// The timetable in memory: feed path, service date, prepared net.
+pub(crate) type TransitSlot =
+    Arc<Mutex<Option<(String, String, Arc<giscraft_core::transit::TransitNet>)>>>;
+
 /// The graph in memory and the extract it came from.
 pub(crate) type GraphSlot = Arc<Mutex<Option<(String, Arc<Graph>)>>>;
 
@@ -24,6 +28,9 @@ impl GisCraftApp {
             to: String::new(),
             pbf: self.routing_pbf.clone(),
             mode: Profile::Foot,
+            transit: false,
+            gtfs: self.transit_gtfs.clone(),
+            depart: String::new(),
         };
     }
 
@@ -279,6 +286,109 @@ impl GisCraftApp {
                 Ok(IngestBatch {
                     layer_id: "route".to_string(),
                     layer_name: format!("To {}: {summary}", b.label),
+                    features,
+                })
+            })();
+            let _ = tx.send(out);
+        });
+        true
+    }
+
+    /// Public transport trip on a worker thread; the legs arrive as the
+    /// `route` layer through poll_pending. Returns false on unusable input.
+    pub(crate) fn run_transit(
+        &mut self,
+        from: String,
+        to: String,
+        gtfs: String,
+        depart: String,
+    ) -> bool {
+        use giscraft_core::transit;
+        if to.trim().is_empty() {
+            self.push_log("where to? type a place, 'lat, lng' or 'here'".to_string());
+            return false;
+        }
+        if !std::path::Path::new(&gtfs).exists() {
+            self.push_log(format!("no timetable at '{gtfs}': choose a GTFS zip"));
+            return false;
+        }
+        if !depart.is_empty() && transit::parse_hhmm(&depart).is_none() {
+            self.push_log(format!("leave at must be HH:MM, not '{depart}'"));
+            return false;
+        }
+        if giscraft_core::navigate::is_here(&from) && self.here.is_none() {
+            self.push_log("no position yet: Locate me (Ctrl+L), or type the start".to_string());
+            return false;
+        }
+        let here = self.here.clone();
+        let slot = self.transit_net.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.pending = Some(rx);
+        self.push_log(format!("public transport to {to} ..."));
+        std::thread::spawn(move || {
+            let out: Result<IngestBatch, String> = (|| {
+                let cached = slot.lock().ok().and_then(|s| s.clone());
+                let (net, depart_s) = match cached {
+                    Some((p, day, net)) if p == gtfs => {
+                        let (today, now_s) =
+                            transit::now_in(&net.timezone()).map_err(|e| e.to_string())?;
+                        if day == today.to_string() {
+                            (net, now_s)
+                        } else {
+                            let feed = transit::read_feed(std::path::Path::new(&gtfs))
+                                .map_err(|e| e.to_string())?;
+                            let n = Arc::new(
+                                transit::TransitNet::from_feed(feed, today)
+                                    .map_err(|e| e.to_string())?,
+                            );
+                            (n, now_s)
+                        }
+                    }
+                    _ => {
+                        let feed = transit::read_feed(std::path::Path::new(&gtfs))
+                            .map_err(|e| e.to_string())?;
+                        let (today, now_s) = transit::now_in(&transit::feed_timezone(&feed))
+                            .map_err(|e| e.to_string())?;
+                        let n = Arc::new(
+                            transit::TransitNet::from_feed(feed, today)
+                                .map_err(|e| e.to_string())?,
+                        );
+                        (n, now_s)
+                    }
+                };
+                if let Ok(mut s) = slot.lock() {
+                    *s = Some((gtfs.clone(), net.date().to_string(), net.clone()));
+                }
+                let depart_s = transit::parse_hhmm(&depart).unwrap_or(depart_s);
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|e| e.to_string())?;
+                let (a, b) = rt
+                    .block_on(giscraft_core::navigate::resolve_trip(
+                        &from,
+                        &to,
+                        here.as_ref(),
+                    ))
+                    .map_err(|e| e.to_string())?;
+                let trip = net
+                    .plan((a.lng, a.lat), (b.lng, b.lat), depart_s)
+                    .map_err(|e| e.to_string())?;
+                let features = transit::trip_features(&trip, &a, &b)
+                    .into_iter()
+                    .map(|f| store::StoredFeature {
+                        layer_id: String::new(),
+                        name: f.name,
+                        kind: f.kind,
+                        lng: f.lng,
+                        lat: f.lat,
+                        geom_json: f.geom_json,
+                        props: f.props,
+                    })
+                    .collect();
+                Ok(IngestBatch {
+                    layer_id: "route".to_string(),
+                    layer_name: format!("To {}: {}", b.label, trip.describe()),
                     features,
                 })
             })();

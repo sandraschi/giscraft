@@ -73,10 +73,7 @@ pub async fn resolve(text: &str, here: Option<&Fix>) -> Result<Resolved, GisErro
         }),
         Place::Query(q) => {
             let near = here.map(|f| (f.lng, f.lat));
-            let hits = crate::geocode::photon_search_near(&q, 1, near).await?;
-            let Some(h) = hits.into_iter().next() else {
-                return Err(GisError::InvalidInput(format!("no place found for '{q}'")));
-            };
+            let h = crate::geocode::photon_best(&q, near).await?;
             Ok(Resolved {
                 lng: h.lng,
                 lat: h.lat,

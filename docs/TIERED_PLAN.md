@@ -121,5 +121,7 @@ Original order (2026-11-14):
 - [x] Device position on Windows (location service: GPS, Wi-Fi, cell or IP): `position.get`, Ctrl+L, blue dot with accuracy.
 - [ ] iPhone: CoreLocation fix (objc2-core-location) in the iOS shell; ship a prepared city graph instead of preparing on the phone.
 - [x] Bike and car profiles from the same extract (one-way streets, speeds per road type): `route.plan`, Directions dialog (2026-12-06).
-- [ ] Tokyo transit: ODPT GTFS (Toei, Tokyo Metro; free developer key), station-to-station router plus walking legs (3 to 4 days).
+- [x] Tokyo transit, first step: Toei GTFS (public) with RAPTOR (vulture), walking access and transfers, `route.transit`, Train / bus in Directions (2026-12-07).
+- [ ] Tokyo Metro (ODPT developer key needed) and several feeds at once; JR is not open data.
+- [ ] Walking legs of transit trips on streets (the foot graph) instead of straight lines.
 - [x] Follow-me mode: position every 10 s, map follows, distance and time left, off route, arrived (Ctrl+Shift+L; 2026-12-06).

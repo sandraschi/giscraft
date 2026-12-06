@@ -15,6 +15,19 @@ ignore = [
     # requires it for calendar dates and craft-libs depends on it. Revisit when the standard
     # names a successor.
     { id = "RUSTSEC-2026-0543", reason = "chrono is mandated by craft-contrib app-agents rule 12" },
+    # zip 7.4 (via gtfs-structures 0.47, via vulture 0.24, the transit router). gtfs-structures
+    # opens a GTFS zip with ZipArchive::by_index only and builds zip with default-features off,
+    # so only deflate is compiled: no extract()/ZipStreamReader (0367, 0368, 0369, 0429, 0547,
+    # 0548), no AES (0545), no legacy Shrink/Reduce/Implode decoders (0546). Re-check when
+    # gtfs-structures moves to zip >= 9 (patched) and drop these.
+    { id = "RUSTSEC-2026-0367", reason = "zip extract() not used; GTFS read by index" },
+    { id = "RUSTSEC-2026-0368", reason = "zip extract() not used; GTFS read by index" },
+    { id = "RUSTSEC-2026-0369", reason = "zip extract()/stream not used; GTFS read by index" },
+    { id = "RUSTSEC-2026-0429", reason = "zip extract() not used; GTFS read by index" },
+    { id = "RUSTSEC-2026-0545", reason = "zip AES feature not compiled" },
+    { id = "RUSTSEC-2026-0546", reason = "zip legacy decoders not compiled (deflate only)" },
+    { id = "RUSTSEC-2026-0547", reason = "zip extract() not used; GTFS read by index" },
+    { id = "RUSTSEC-2026-0548", reason = "zip ZipStreamReader not used" },
 ]
 
 [licenses]

@@ -180,6 +180,10 @@ struct GisCraftApp {
     last_locate: Option<std::time::Instant>,
     /// The last follow-me fix failed (log the first failure only).
     locate_failing: bool,
+    /// GTFS feed last used for public transport.
+    transit_gtfs: String,
+    /// Prepared timetable, kept between trips.
+    transit_net: locate::TransitSlot,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -270,6 +274,8 @@ impl GisCraftApp {
             follow: false,
             last_locate: None,
             locate_failing: false,
+            transit_gtfs: std::env::var("GISCRAFT_TRANSIT_GTFS").unwrap_or_default(),
+            transit_net: locate::TransitSlot::default(),
         };
         // Seed an empty project the way QGIS opens with a default basemap.
         match app.open_db() {
@@ -1463,6 +1469,8 @@ mod tests {
             follow: false,
             last_locate: None,
             locate_failing: false,
+            transit_gtfs: std::env::var("GISCRAFT_TRANSIT_GTFS").unwrap_or_default(),
+            transit_net: locate::TransitSlot::default(),
         }
     }
 

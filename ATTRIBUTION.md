@@ -13,3 +13,4 @@ Every non-code asset in this repository is listed here with its author, source a
 | `crates/giscraft/tests/snapshots/map_canvas_geometries.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
 | `crates/giscraft/tests/snapshots/menu_bar.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
 | `crates/giscraft/tests/snapshots/directions_dialog.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
+| `crates/giscraft/tests/snapshots/directions_dialog_transit.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |

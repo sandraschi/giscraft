@@ -1,0 +1,650 @@
+//! Public transport trips from GTFS timetables: walk to a stop, ride, maybe
+//! change, walk to the destination.
+//!
+//! The timetable search is RAPTOR (`vulture`) over one GTFS feed for one
+//! service day; the feed is read with `gtfs-structures`. Start and
+//! destination connect to every stop within `ACCESS_M` (straight line times
+//! `DETOUR` at walking speed), and transfers walk between stops up to
+//! `TRANSFER_M` apart. A trip that is not faster than walking is reported as
+//! a walk. Walking legs are straight lines here; the street router can
+//! replace them later.
+//!
+//! Tokyo: Toei (subway lines, Nippori-Toneri Liner, Arakawa tram) publishes
+//! its GTFS without a key (CC-BY-4.0, public transport open data centre);
+//! Tokyo Metro needs a free developer key.
+use crate::error::GisError;
+use crate::routing::{hav, WALK_KMH};
+use gtfs_structures::Gtfs;
+use jiff::civil::Date;
+use std::path::Path;
+use vulture::gtfs::GtfsTimetable;
+use vulture::{Duration, SecondOfDay, StopIdx, Timetable};
+
+/// Stops this close to the start or destination are reachable on foot.
+pub const ACCESS_M: f64 = 1_200.0;
+/// Walking transfers between stops up to this far apart.
+pub const TRANSFER_M: f64 = 400.0;
+/// Street distance is about this much longer than the straight line.
+pub const DETOUR: f64 = 1.3;
+
+fn walk_s(m: f64) -> u32 {
+    (m * DETOUR / (WALK_KMH / 3.6)).round() as u32
+}
+
+/// One part of a trip.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Leg {
+    Walk {
+        from: String,
+        to: String,
+        meters: f64,
+        depart_s: u32,
+        arrive_s: u32,
+        coords: Vec<(f64, f64)>,
+    },
+    Ride {
+        line: String,
+        /// "#RRGGBB" when the feed gives one.
+        color: Option<String>,
+        headsign: Option<String>,
+        board: String,
+        alight: String,
+        stops: usize,
+        depart_s: u32,
+        arrive_s: u32,
+        coords: Vec<(f64, f64)>,
+    },
+}
+
+impl Leg {
+    pub fn depart_s(&self) -> u32 {
+        match self {
+            Leg::Walk { depart_s, .. } | Leg::Ride { depart_s, .. } => *depart_s,
+        }
+    }
+    pub fn arrive_s(&self) -> u32 {
+        match self {
+            Leg::Walk { arrive_s, .. } | Leg::Ride { arrive_s, .. } => *arrive_s,
+        }
+    }
+    pub fn coords(&self) -> &[(f64, f64)] {
+        match self {
+            Leg::Walk { coords, .. } | Leg::Ride { coords, .. } => coords,
+        }
+    }
+}
+
+/// A planned trip.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Trip {
+    pub legs: Vec<Leg>,
+    pub depart_s: u32,
+    pub arrive_s: u32,
+}
+
+/// "09:05" (hours past 24 stay, as in GTFS: "25:10").
+pub fn hhmm(s: u32) -> String {
+    format!("{:02}:{:02}", s / 3600, (s % 3600) / 60)
+}
+
+/// "HH:MM" or "HH:MM:SS" to seconds of the day.
+pub fn parse_hhmm(text: &str) -> Option<u32> {
+    let mut it = text.trim().split(':');
+    let h: u32 = it.next()?.trim().parse().ok()?;
+    let m: u32 = it.next()?.trim().parse().ok()?;
+    let s: u32 = it.next().map_or(Some(0), |s| s.trim().parse().ok())?;
+    (h < 48 && m < 60 && s < 60).then_some(h * 3600 + m * 60 + s)
+}
+
+/// "2026-12-24" to a date.
+pub fn parse_date(text: &str) -> Option<Date> {
+    text.trim().parse().ok()
+}
+
+/// The present date and second of the day in the feed's time zone.
+pub fn now_in(tz: &str) -> Result<(Date, u32), GisError> {
+    let zone = jiff::tz::TimeZone::get(tz)
+        .map_err(|e| GisError::InvalidInput(format!("time zone {tz}: {e}")))?;
+    let now = jiff::Timestamp::now().to_zoned(zone);
+    let t = now.time();
+    Ok((
+        now.date(),
+        t.hour() as u32 * 3600 + t.minute() as u32 * 60 + t.second() as u32,
+    ))
+}
+
+impl Trip {
+    pub fn minutes(&self) -> u32 {
+        (self.arrive_s.saturating_sub(self.depart_s) + 30) / 60
+    }
+
+    /// "34 min, 09:02 to 09:36: walk 5 min, Õñºµ▒ƒµê©þÀÜ Õà¡µ£¼µ£¿ to õ©èÚçÄÕ¥íÕ¥Æþö║ (6 stops), walk 7 min"
+    pub fn describe(&self) -> String {
+        let parts: Vec<String> = self
+            .legs
+            .iter()
+            .map(|l| match l {
+                Leg::Walk {
+                    depart_s, arrive_s, ..
+                } => {
+                    format!(
+                        "walk {} min",
+                        ((arrive_s.saturating_sub(*depart_s)) + 30) / 60
+                    )
+                }
+                Leg::Ride {
+                    line,
+                    board,
+                    alight,
+                    stops,
+                    ..
+                } => {
+                    format!("{line} {board} to {alight} ({stops} stops)")
+                }
+            })
+            .collect();
+        format!(
+            "{} min, {} to {}: {}",
+            self.minutes(),
+            hhmm(self.depart_s),
+            hhmm(self.arrive_s),
+            parts.join(", ")
+        )
+    }
+}
+
+/// Fill stop times the feed leaves empty: a missing departure takes the
+/// arrival and vice versa, and a stop with neither is interpolated between
+/// its timed neighbours (GTFS allows untimed stops; Toei leaves the
+/// departure empty at the last stop of some trips). Returns how many stop
+/// times were filled.
+pub fn fill_stop_times(gtfs: &mut Gtfs) -> usize {
+    let mut filled = 0;
+    for trip in gtfs.trips.values_mut() {
+        let st = &mut trip.stop_times;
+        for t in st.iter_mut() {
+            match (t.arrival_time, t.departure_time) {
+                (Some(a), None) => {
+                    t.departure_time = Some(a);
+                    filled += 1;
+                }
+                (None, Some(d)) => {
+                    t.arrival_time = Some(d);
+                    filled += 1;
+                }
+                _ => {}
+            }
+        }
+        let timed: Vec<(usize, u32)> = st
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| t.departure_time.map(|d| (i, d)))
+            .collect();
+        for w in timed.windows(2) {
+            let ((i0, t0), (i1, t1)) = (w[0], w[1]);
+            for (k, t) in st.iter_mut().enumerate().take(i1).skip(i0 + 1) {
+                let v = t0
+                    + ((t1.saturating_sub(t0)) as u64 * (k - i0) as u64 / (i1 - i0) as u64) as u32;
+                t.arrival_time = Some(v);
+                t.departure_time = Some(v);
+                filled += 1;
+            }
+        }
+    }
+    filled
+}
+
+/// Read a GTFS zip or folder (stop times without a time are filled).
+pub fn read_feed(path: &Path) -> Result<Gtfs, GisError> {
+    let p = path
+        .to_str()
+        .ok_or_else(|| GisError::InvalidInput("GTFS path is not valid UTF-8".to_string()))?;
+    let mut gtfs =
+        Gtfs::new(p).map_err(|e| GisError::Protocol(format!("GTFS {}: {e}", path.display())))?;
+    fill_stop_times(&mut gtfs);
+    Ok(gtfs)
+}
+
+/// The feed's time zone (first agency), e.g. "Asia/Tokyo".
+pub fn feed_timezone(gtfs: &Gtfs) -> String {
+    gtfs.agencies
+        .first()
+        .map_or_else(|| "UTC".to_string(), |a| a.timezone.clone())
+}
+
+/// A feed prepared for one service day.
+pub struct TransitNet {
+    gtfs: Gtfs,
+    tt: GtfsTimetable,
+    /// Stops with coordinates (the timetable index and lng/lat).
+    stops: Vec<(StopIdx, String, (f64, f64))>,
+    date: Date,
+}
+
+impl TransitNet {
+    /// Read a GTFS zip or folder and prepare `date`'s services.
+    pub fn load(path: &Path, date: Date) -> Result<Self, GisError> {
+        Self::from_feed(read_feed(path)?, date)
+    }
+
+    /// Prepare `date`'s services of a feed already read with `read_feed`.
+    pub fn from_feed(gtfs: Gtfs, date: Date) -> Result<Self, GisError> {
+        let tt = GtfsTimetable::new(&gtfs, date)
+            .map_err(|e| GisError::Protocol(format!("GTFS timetable: {e}")))?
+            .with_walking_footpaths(&gtfs, TRANSFER_M, WALK_KMH / 3.6 / DETOUR);
+        let stops = gtfs
+            .stops
+            .values()
+            .filter_map(|s| {
+                let idx = tt.stop_idx(&s.id)?;
+                Some((idx, s.id.clone(), (s.longitude?, s.latitude?)))
+            })
+            .collect::<Vec<_>>();
+        if stops.is_empty() {
+            return Err(GisError::InvalidInput(
+                "the GTFS feed has no stops with coordinates".to_string(),
+            ));
+        }
+        Ok(Self {
+            gtfs,
+            tt,
+            stops,
+            date,
+        })
+    }
+
+    /// The feed's time zone (first agency), e.g. "Asia/Tokyo".
+    pub fn timezone(&self) -> String {
+        self.gtfs
+            .agencies
+            .first()
+            .map_or_else(|| "UTC".to_string(), |a| a.timezone.clone())
+    }
+
+    pub fn date(&self) -> Date {
+        self.date
+    }
+
+    pub fn stop_count(&self) -> usize {
+        self.stops.len()
+    }
+
+    fn stop_name(&self, idx: StopIdx) -> String {
+        let id = self.tt.stop_id(idx);
+        self.gtfs
+            .stops
+            .get(id)
+            .and_then(|s| s.name.clone())
+            .unwrap_or_else(|| id.to_string())
+    }
+
+    fn stop_pos(&self, idx: StopIdx) -> Option<(f64, f64)> {
+        let s = self.gtfs.stops.get(self.tt.stop_id(idx))?;
+        Some((s.longitude?, s.latitude?))
+    }
+
+    /// Stops within `ACCESS_M` of `p`, with the walking time.
+    fn near(&self, p: (f64, f64)) -> Vec<(StopIdx, Duration)> {
+        self.stops
+            .iter()
+            .filter_map(|(idx, _, q)| {
+                let m = hav(p, *q);
+                (m <= ACCESS_M).then(|| (*idx, Duration::from_secs(walk_s(m))))
+            })
+            .collect()
+    }
+
+    fn walk_leg(from: (&str, (f64, f64)), to: (&str, (f64, f64)), depart_s: u32) -> Leg {
+        let meters = hav(from.1, to.1);
+        Leg::Walk {
+            from: from.0.to_string(),
+            to: to.0.to_string(),
+            meters,
+            depart_s,
+            arrive_s: depart_s + walk_s(meters),
+            coords: vec![from.1, to.1],
+        }
+    }
+
+    /// Stop positions of `trip_id` from `board` to `alight`.
+    fn ride_coords(&self, trip_id: &str, board: &str, alight: &str) -> (Vec<(f64, f64)>, usize) {
+        let Some(trip) = self.gtfs.trips.get(trip_id) else {
+            return (Vec::new(), 0);
+        };
+        let mut on = false;
+        let mut pts = Vec::new();
+        for st in &trip.stop_times {
+            if !on && st.stop.id == board {
+                on = true;
+            }
+            if on {
+                if let (Some(x), Some(y)) = (st.stop.longitude, st.stop.latitude) {
+                    pts.push((x, y));
+                }
+                if st.stop.id == alight {
+                    break;
+                }
+            }
+        }
+        let stops = pts.len().saturating_sub(1);
+        (pts, stops)
+    }
+
+    /// Plan from `from` to `to` (lng/lat), leaving at `depart_s` seconds of
+    /// the service day.
+    pub fn plan(&self, from: (f64, f64), to: (f64, f64), depart_s: u32) -> Result<Trip, GisError> {
+        let walk_only = Trip {
+            legs: vec![Self::walk_leg(
+                ("start", from),
+                ("destination", to),
+                depart_s,
+            )],
+            depart_s,
+            arrive_s: depart_s + walk_s(hav(from, to)),
+        };
+        let origins = self.near(from);
+        let targets = self.near(to);
+        if origins.is_empty() || targets.is_empty() {
+            let which = if origins.is_empty() {
+                "start"
+            } else {
+                "destination"
+            };
+            if hav(from, to) <= 3.0 * ACCESS_M {
+                return Ok(walk_only);
+            }
+            return Err(GisError::InvalidInput(format!(
+                "no stop of this timetable within {:.1} km of the {which}",
+                ACCESS_M / 1000.0
+            )));
+        }
+        let journeys = self
+            .tt
+            .query()
+            .from(origins.clone())
+            .to(targets)
+            .max_transfers(6u8)
+            .depart_at(SecondOfDay::from_secs(depart_s))
+            .run();
+        let best = journeys
+            .iter()
+            .min_by_key(|j| (j.arrival().as_secs(), j.plan.len()));
+        let Some(j) = best else {
+            if hav(from, to) <= 3.0 * ACCESS_M {
+                return Ok(walk_only);
+            }
+            return Err(GisError::InvalidInput(format!(
+                "no connection after {} on {} in this timetable",
+                hhmm(depart_s),
+                self.date
+            )));
+        };
+        if j.arrival().as_secs() >= walk_only.arrive_s {
+            return Ok(walk_only);
+        }
+        let origin_walk = origins
+            .iter()
+            .find(|(s, _)| *s == j.origin)
+            .map_or(Duration::from_secs(0), |(_, d)| *d);
+        let timed = j
+            .with_timing(&self.tt, SecondOfDay::from_secs(depart_s), origin_walk)
+            .map_err(|e| GisError::Protocol(format!("trip reconstruction: {e:?}")))?;
+        let mut legs = Vec::new();
+        let o = self.stop_pos(j.origin).unwrap_or(from);
+        legs.push(Self::walk_leg(
+            ("start", from),
+            (&self.stop_name(j.origin), o),
+            depart_s,
+        ));
+        let mut here = (j.origin, depart_s + origin_walk.as_secs());
+        for t in &timed {
+            if t.board != here.0 {
+                let (a, b) = (
+                    self.stop_pos(here.0).unwrap_or(o),
+                    self.stop_pos(t.board).unwrap_or(o),
+                );
+                legs.push(Self::walk_leg(
+                    (&self.stop_name(here.0), a),
+                    (&self.stop_name(t.board), b),
+                    here.1,
+                ));
+            }
+            let trip_id = self.tt.trip_id(t.trip).to_string();
+            let route = self
+                .gtfs
+                .trips
+                .get(&trip_id)
+                .and_then(|tr| self.gtfs.routes.get(&tr.route_id));
+            let line = route
+                .and_then(|r| {
+                    r.long_name
+                        .clone()
+                        .filter(|n| !n.is_empty())
+                        .or_else(|| r.short_name.clone())
+                })
+                .unwrap_or_else(|| self.tt.route_id(t.route).to_string());
+            let color = route
+                .and_then(|r| r.color)
+                .map(|c| format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b));
+            let headsign = self
+                .gtfs
+                .trips
+                .get(&trip_id)
+                .and_then(|tr| tr.trip_headsign.clone());
+            let (coords, stops) = self.ride_coords(
+                &trip_id,
+                self.tt.stop_id(t.board),
+                self.tt.stop_id(t.alight),
+            );
+            legs.push(Leg::Ride {
+                line,
+                color,
+                headsign,
+                board: self.stop_name(t.board),
+                alight: self.stop_name(t.alight),
+                stops,
+                depart_s: t.depart.as_secs(),
+                arrive_s: t.arrive.as_secs(),
+                coords,
+            });
+            here = (t.alight, t.arrive.as_secs());
+        }
+        let d = self.stop_pos(here.0).unwrap_or(to);
+        legs.push(Self::walk_leg(
+            (&self.stop_name(here.0), d),
+            ("destination", to),
+            here.1,
+        ));
+        let arrive_s = legs.last().map_or(depart_s, Leg::arrive_s);
+        Ok(Trip {
+            legs,
+            depart_s,
+            arrive_s,
+        })
+    }
+}
+
+/// The trip as features: one line per leg (props: mode, line, colour,
+/// times) plus start and destination points.
+pub fn trip_features(
+    t: &Trip,
+    from: &crate::navigate::Resolved,
+    to: &crate::navigate::Resolved,
+) -> Vec<crate::import::RawFeature> {
+    let mut out = Vec::new();
+    for (i, leg) in t.legs.iter().enumerate() {
+        let c = leg.coords();
+        if c.len() < 2 {
+            continue;
+        }
+        let (name, props) = match leg {
+            Leg::Walk {
+                from,
+                to,
+                meters,
+                depart_s,
+                arrive_s,
+                ..
+            } => (
+                format!("walk {from} to {to}"),
+                serde_json::json!({"leg": i + 1, "mode": "walk", "meters": meters.round(),
+                    "depart": hhmm(*depart_s), "arrive": hhmm(*arrive_s)}),
+            ),
+            Leg::Ride {
+                line,
+                color,
+                headsign,
+                board,
+                alight,
+                stops,
+                depart_s,
+                arrive_s,
+                ..
+            } => (
+                format!("{line} {board} to {alight}"),
+                serde_json::json!({"leg": i + 1, "mode": "ride", "line": line, "color": color,
+                    "headsign": headsign, "stops": stops, "depart": hhmm(*depart_s), "arrive": hhmm(*arrive_s)}),
+            ),
+        };
+        let mid = c[c.len() / 2];
+        let line: Vec<serde_json::Value> =
+            c.iter().map(|(x, y)| serde_json::json!([x, y])).collect();
+        out.push(crate::import::RawFeature {
+            name,
+            kind: "way".to_string(),
+            lng: mid.0,
+            lat: mid.1,
+            geom_json: Some(
+                serde_json::json!({"type": "LineString", "coordinates": line}).to_string(),
+            ),
+            props: Some(props.to_string()),
+        });
+    }
+    let summary = t.describe();
+    for (name, p) in [("start", from), ("destination", to)] {
+        out.push(crate::import::RawFeature {
+            name: name.to_string(),
+            kind: "node".to_string(),
+            lng: p.lng,
+            lat: p.lat,
+            geom_json: None,
+            props: Some(serde_json::json!({"place": p.label, "summary": summary}).to_string()),
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tiny feed: line A runs west to east (S1, S2, S3), line B runs north
+    /// from S3 (S3, S4), every 10 minutes from 08:00, all days of 2026.
+    fn feed(tag: &str) -> Result<std::path::PathBuf, GisError> {
+        let dir = std::env::temp_dir().join(format!("giscraft-gtfs-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| GisError::Protocol(e.to_string()))?;
+        let mut stop_times =
+            String::from("trip_id,arrival_time,departure_time,stop_id,stop_sequence\n");
+        let mut trips = String::from("route_id,service_id,trip_id,trip_headsign\n");
+        for k in 0..12u32 {
+            let t0 = 8 * 3600 + k * 600;
+            trips.push_str(&format!("A,all,A{k},East\nB,all,B{k},North\n"));
+            for (i, s) in ["S1", "S2", "S3"].iter().enumerate() {
+                let t = hhmm(t0 + i as u32 * 180);
+                // The last stop has no departure time (as in Toei's feed).
+                let dep = if i == 2 {
+                    String::new()
+                } else {
+                    format!("{t}:00")
+                };
+                stop_times.push_str(&format!("A{k},{t}:00,{dep},{s},{}\n", i + 1));
+            }
+            for (i, s) in ["S3", "S4"].iter().enumerate() {
+                let t = hhmm(t0 + 420 + i as u32 * 240);
+                stop_times.push_str(&format!("B{k},{t}:00,{t}:00,{s},{}\n", i + 1));
+            }
+        }
+        let files = [
+            ("agency.txt", "agency_id,agency_name,agency_url,agency_timezone\nT,Test,https://example.org,Asia/Tokyo\n".to_string()),
+            (
+                "stops.txt",
+                "stop_id,stop_name,stop_lat,stop_lon\nS1,West,35.70,139.70\nS2,Middle,35.70,139.72\nS3,East,35.70,139.74\nS4,North,35.72,139.74\n"
+                    .to_string(),
+            ),
+            (
+                "routes.txt",
+                "route_id,agency_id,route_short_name,route_long_name,route_type,route_color\nA,T,A,Line A,1,CF3366\nB,T,B,Line B,1,0067B0\n"
+                    .to_string(),
+            ),
+            ("trips.txt", trips),
+            ("stop_times.txt", stop_times),
+            (
+                "calendar.txt",
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nall,1,1,1,1,1,1,1,20260101,20261231\n"
+                    .to_string(),
+            ),
+        ];
+        for (name, body) in files {
+            std::fs::write(dir.join(name), body).map_err(|e| GisError::Protocol(e.to_string()))?;
+        }
+        Ok(dir)
+    }
+
+    #[test]
+    fn time_helpers() {
+        assert_eq!(parse_hhmm("09:05"), Some(9 * 3600 + 300));
+        assert_eq!(parse_hhmm("25:10:30"), Some(25 * 3600 + 630));
+        assert_eq!(parse_hhmm("9h"), None);
+        assert_eq!(hhmm(9 * 3600 + 300), "09:05");
+        assert!(parse_date("2026-12-24").is_some());
+        assert!(now_in("Asia/Tokyo").is_ok_and(|(_, s)| s < 86_400));
+    }
+
+    #[test]
+    fn plans_a_ride_with_a_change() -> Result<(), GisError> {
+        let dir = feed("change")?;
+        let date = parse_date("2026-12-07").ok_or_else(|| GisError::InvalidInput("date".into()))?;
+        let net = TransitNet::load(&dir, date)?;
+        assert_eq!(net.stop_count(), 4);
+        assert_eq!(net.timezone(), "Asia/Tokyo");
+        // From next to S1 to next to S4 at 07:58: walk to S1, line A to S3,
+        // line B to S4, walk.
+        let trip = net.plan((139.7005, 35.7), (139.7405, 35.7205), 7 * 3600 + 58 * 60)?;
+        let rides: Vec<String> = trip
+            .legs
+            .iter()
+            .filter_map(|l| match l {
+                Leg::Ride {
+                    line,
+                    board,
+                    alight,
+                    ..
+                } => Some(format!("{line}: {board}-{alight}")),
+                Leg::Walk { .. } => None,
+            })
+            .collect();
+        assert_eq!(
+            rides,
+            ["Line A: West-East", "Line B: East-North"],
+            "{}",
+            trip.describe()
+        );
+        // Board the 08:00 at S1, East 08:06, line B leaves East at 08:07,
+        // North 08:11, then a short walk.
+        assert_eq!(hhmm(trip.legs[1].depart_s()), "08:00");
+        assert!(
+            trip.arrive_s >= 8 * 3600 + 11 * 60 && trip.arrive_s < 8 * 3600 + 15 * 60,
+            "{}",
+            trip.describe()
+        );
+        assert!(trip.describe().contains("Line B"));
+        // Near each other: walking wins.
+        let short = net.plan((139.70, 35.70), (139.701, 35.7005), 8 * 3600)?;
+        assert!(matches!(short.legs.as_slice(), [Leg::Walk { .. }]));
+        // Far from every stop: refused with a reason.
+        assert!(net.plan((140.5, 36.5), (139.74, 35.72), 8 * 3600).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+}

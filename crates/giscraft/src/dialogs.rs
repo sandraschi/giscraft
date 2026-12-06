@@ -84,6 +84,12 @@ pub(crate) enum Dialog {
         to: String,
         pbf: String,
         mode: giscraft_core::routing::Profile,
+        /// Public transport instead of `mode`.
+        transit: bool,
+        /// GTFS zip or folder for public transport.
+        gtfs: String,
+        /// Departure "HH:MM" for public transport; empty: now.
+        depart: String,
     },
     /// Offline import from a local .osm.pbf extract.
     PbfImport {
@@ -674,6 +680,9 @@ impl GisCraftApp {
                 to,
                 pbf,
                 mode,
+                transit,
+                gtfs,
+                depart,
             } => {
                 let mut go = false;
                 let mut cancel = false;
@@ -698,26 +707,46 @@ impl GisCraftApp {
                     ui.horizontal(|ui| {
                         use giscraft_core::routing::Profile;
                         ui.label("By:");
-                        ui.radio_value(mode, Profile::Foot, "Walk");
-                        ui.radio_value(mode, Profile::Bike, "Bike");
-                        ui.radio_value(mode, Profile::Car, "Car");
+                        for (p, label) in [(Profile::Foot, "Walk"), (Profile::Bike, "Bike"), (Profile::Car, "Car")] {
+                            if ui.radio(!*transit && *mode == p, label).clicked() {
+                                *mode = p;
+                                *transit = false;
+                            }
+                        }
+                        if ui.radio(*transit, "Train / bus").clicked() {
+                            *transit = true;
+                        }
                     });
                     let l = ui.label("To:");
                     ui.text_edit_singleline(to).labelled_by(l.id);
-                    let l = ui.label(
-                        "Map data (.osm.pbf; the first route prepares it, later ones are instant):",
-                    );
-                    ui.horizontal(|ui| {
-                        ui.text_edit_singleline(pbf).labelled_by(l.id);
-                        if ui.button("Browse...").clicked() {
-                            if let Some(p) = rfd::FileDialog::new()
-                                .add_filter("OSM PBF", &["pbf"])
-                                .pick_file()
-                            {
-                                *pbf = p.to_string_lossy().to_string();
+                    if *transit {
+                        let l = ui.label("Timetable (GTFS zip, e.g. Toei-Train-GTFS.zip):");
+                        ui.horizontal(|ui| {
+                            ui.text_edit_singleline(gtfs).labelled_by(l.id);
+                            if ui.button("Browse...").clicked() {
+                                if let Some(p) = rfd::FileDialog::new().add_filter("GTFS", &["zip"]).pick_file() {
+                                    *gtfs = p.to_string_lossy().to_string();
+                                }
                             }
-                        }
-                    });
+                        });
+                        let l = ui.label("Leave at (HH:MM, empty: now):");
+                        ui.text_edit_singleline(depart).labelled_by(l.id);
+                    } else {
+                        let l = ui.label(
+                            "Map data (.osm.pbf; the first route prepares it, later ones are instant):",
+                        );
+                        ui.horizontal(|ui| {
+                            ui.text_edit_singleline(pbf).labelled_by(l.id);
+                            if ui.button("Browse...").clicked() {
+                                if let Some(p) = rfd::FileDialog::new()
+                                    .add_filter("OSM PBF", &["pbf"])
+                                    .pick_file()
+                                {
+                                    *pbf = p.to_string_lossy().to_string();
+                                }
+                            }
+                        });
+                    }
                     ui.horizontal(|ui| {
                         if ui.button("Route").clicked() {
                             go = true;
@@ -734,7 +763,17 @@ impl GisCraftApp {
                     let (lng, lat) = (self.center_lng, self.center_lat);
                     self.set_here(lng, lat, "map");
                 }
-                if go {
+                if go && *transit {
+                    self.transit_gtfs = gtfs.trim().to_string();
+                    if self.run_transit(
+                        from.trim().to_string(),
+                        to.trim().to_string(),
+                        gtfs.trim().to_string(),
+                        depart.trim().to_string(),
+                    ) {
+                        keep = false;
+                    }
+                } else if go {
                     self.routing_pbf = pbf.trim().to_string();
                     if self.run_route(
                         from.trim().to_string(),

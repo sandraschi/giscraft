@@ -134,3 +134,143 @@ fn route(trip: &Trip<'_>, profile: Profile, op: &str) -> Value {
         "graph": {"cached": cached, "seconds": (graph_s * 10.0).round() / 10.0, "junctions": nodes, "edges": edges},
     })
 }
+
+/// The GTFS feed for transit: the argument, else `GISCRAFT_TRANSIT_GTFS`.
+pub fn transit_gtfs(arg: Option<&str>) -> Option<String> {
+    arg.map(str::to_string)
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            std::env::var("GISCRAFT_TRANSIT_GTFS")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        })
+}
+
+/// Arguments of `route.transit`.
+pub struct TransitArgs<'a> {
+    pub db: Option<&'a str>,
+    pub gtfs: Option<&'a str>,
+    pub from: &'a str,
+    pub to: &'a str,
+    pub here: Option<&'a str>,
+    /// "HH:MM"; default now in the feed's time zone.
+    pub depart: Option<&'a str>,
+    /// "YYYY-MM-DD"; default today in the feed's time zone.
+    pub date: Option<&'a str>,
+    pub layer_id: Option<&'a str>,
+}
+
+pub fn route_transit(a: &TransitArgs<'_>) -> Value {
+    use giscraft_core::transit::{self, TransitNet};
+    const OP: &str = "route.transit";
+    if a.to.trim().is_empty() {
+        return fail(
+            OP,
+            "invalid input: 'to' is required (a place name, 'lat, lng' or 'here')",
+        );
+    }
+    let Some(gtfs) = transit_gtfs(a.gtfs) else {
+        return fail(
+            OP,
+            "invalid input: no timetable; pass gtfs (a GTFS zip, e.g. Toei-Train-GTFS.zip) or set GISCRAFT_TRANSIT_GTFS",
+        );
+    };
+    let here_fix = match a.here.map(str::trim).filter(|h| !h.is_empty()) {
+        None => None,
+        Some(h) => match position::parse_lat_lng(h) {
+            Some((lng, lat)) => Fix::manual(lng, lat, "manual").ok(),
+            None => {
+                return fail(
+                    OP,
+                    format!("invalid input: here must be 'lat, lng', got '{h}'"),
+                )
+            }
+        },
+    };
+    let started = std::time::Instant::now();
+    let feed = match transit::read_feed(Path::new(&gtfs)) {
+        Ok(f) => f,
+        Err(e) => return fail(OP, e),
+    };
+    let tz = transit::feed_timezone(&feed);
+    let (today, now_s) = match transit::now_in(&tz) {
+        Ok(x) => x,
+        Err(e) => return fail(OP, e),
+    };
+    let date = match a.date.map(str::trim).filter(|d| !d.is_empty()) {
+        None => today,
+        Some(d) => match transit::parse_date(d) {
+            Some(x) => x,
+            None => {
+                return fail(
+                    OP,
+                    format!("invalid input: date must be YYYY-MM-DD, got '{d}'"),
+                )
+            }
+        },
+    };
+    let depart_s = match a.depart.map(str::trim).filter(|d| !d.is_empty()) {
+        None => now_s,
+        Some(t) => match transit::parse_hhmm(t) {
+            Some(x) => x,
+            None => {
+                return fail(
+                    OP,
+                    format!("invalid input: depart must be HH:MM, got '{t}'"),
+                )
+            }
+        },
+    };
+    let net = match TransitNet::from_feed(feed, date) {
+        Ok(n) => n,
+        Err(e) => return fail(OP, e),
+    };
+    let load_s = started.elapsed().as_secs_f64();
+    let (from, to) =
+        match crate::rt().block_on(navigate::resolve_trip(a.from, a.to, here_fix.as_ref())) {
+            Ok(x) => x,
+            Err(e) => return fail(OP, e),
+        };
+    let trip = match net.plan((from.lng, from.lat), (to.lng, to.lat), depart_s) {
+        Ok(t) => t,
+        Err(e) => return fail(OP, e),
+    };
+    let out_id = a
+        .layer_id
+        .filter(|l| !l.trim().is_empty())
+        .unwrap_or("route")
+        .to_string();
+    let conn = match store::open_at(a.db) {
+        Ok(c) => c,
+        Err(e) => return fail(OP, e),
+    };
+    let feats = transit::trip_features(&trip, &from, &to);
+    let name = format!("{} min by transit to {}", trip.minutes(), to.label);
+    if let Err(e) = crate::overlay_ops::save(&conn, &out_id, name, "route:transit", feats) {
+        return fail(OP, e);
+    }
+    let legs: Vec<Value> = trip
+        .legs
+        .iter()
+        .map(|l| match l {
+            transit::Leg::Walk { from, to, meters, depart_s, arrive_s, .. } => json!({
+                "mode": "walk", "from": from, "to": to, "meters": meters.round(),
+                "depart": transit::hhmm(*depart_s), "arrive": transit::hhmm(*arrive_s)}),
+            transit::Leg::Ride { line, color, headsign, board, alight, stops, depart_s, arrive_s, .. } => json!({
+                "mode": "ride", "line": line, "color": color, "headsign": headsign, "board": board,
+                "alight": alight, "stops": stops, "depart": transit::hhmm(*depart_s), "arrive": transit::hhmm(*arrive_s)}),
+        })
+        .collect();
+    json!({
+        "summary": trip.describe(),
+        "minutes": trip.minutes(),
+        "date": date.to_string(),
+        "depart": transit::hhmm(trip.depart_s),
+        "arrive": transit::hhmm(trip.arrive_s),
+        "legs": legs,
+        "from": {"label": from.label, "lng": from.lng, "lat": from.lat},
+        "to": {"label": to.label, "lng": to.lng, "lat": to.lat},
+        "layer_id": out_id,
+        "timetable": {"stops": net.stop_count(), "time_zone": tz, "seconds": (load_s * 10.0).round() / 10.0},
+    })
+}

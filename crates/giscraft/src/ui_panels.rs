@@ -425,6 +425,9 @@ impl GisCraftApp {
                                 to: String::new(),
                                 pbf: self.routing_pbf.clone(),
                                 mode: giscraft_core::routing::Profile::Foot,
+                                transit: false,
+                                gtfs: self.transit_gtfs.clone(),
+                                depart: String::new(),
                             },
                             "Clip" => Dialog::Clip {
                                 clip_layer: String::new(),

@@ -22,6 +22,9 @@ geo = "0.34"
 osmpbf = "0.3.8"
 fast_paths = "1"
 postcard = { version = "1", features = ["use-std"] }
+vulture = "0.24"
+gtfs-structures = { version = "0.47", default-features = false }
+jiff = "0.2"
 
 # Device position (Windows location service: GPS, Wi-Fi, cell). Same windows
 # version the desktop app already builds with.

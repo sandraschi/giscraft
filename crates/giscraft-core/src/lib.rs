@@ -38,6 +38,7 @@ pub mod setup;
 pub mod skills;
 pub mod spatial;
 pub mod tiles;
+pub mod transit;
 pub mod triangulate;
 pub mod wkt;
 

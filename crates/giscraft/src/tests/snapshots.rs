@@ -149,6 +149,9 @@ fn snapshot_directions_dialog() {
         to: "Ueno Zoo".to_string(),
         pbf: "kanto-latest.osm.pbf".to_string(),
         mode: giscraft_core::routing::Profile::Foot,
+        transit: false,
+        gtfs: String::new(),
+        depart: String::new(),
     };
     if let Some(mut h) = harness([560.0, 300.0], app, |ui, app| app.show_dialog(ui)) {
         check(&mut h, "directions_dialog");
@@ -220,4 +223,47 @@ fn follow_me_toggles_and_schedules_fixes() {
     app.toggle_follow();
     assert!(!app.follow);
     assert!(app.log.iter().any(|l| l.contains("follow me: off")));
+}
+
+#[test]
+fn transit_needs_a_timetable_and_a_valid_time() {
+    let mut app = test_app(Vec::new(), true);
+    app.set_here(139.7314, 35.6628, "manual");
+    assert!(!app.run_transit(
+        "here".into(),
+        "Ueno Zoo".into(),
+        "missing.zip".into(),
+        String::new()
+    ));
+    assert!(
+        app.log.iter().any(|l| l.contains("no timetable")),
+        "{:?}",
+        app.log
+    );
+    let real = std::env::temp_dir();
+    assert!(!app.run_transit(
+        "here".into(),
+        "Ueno Zoo".into(),
+        real.to_string_lossy().to_string(),
+        "9h".into()
+    ));
+    assert!(app.log.iter().any(|l| l.contains("HH:MM")), "{:?}", app.log);
+}
+
+#[test]
+fn snapshot_directions_dialog_transit() {
+    let mut app = test_app(Vec::new(), true);
+    app.here = giscraft_core::position::Fix::manual(139.7314, 35.6628, "manual").ok();
+    app.dialog = Dialog::Directions {
+        from: "here".to_string(),
+        to: "Ueno Zoo".to_string(),
+        pbf: String::new(),
+        mode: giscraft_core::routing::Profile::Foot,
+        transit: true,
+        gtfs: "Toei-Train-GTFS.zip".to_string(),
+        depart: "09:00".to_string(),
+    };
+    if let Some(mut h) = harness([560.0, 320.0], app, |ui, app| app.show_dialog(ui)) {
+        check(&mut h, "directions_dialog_transit");
+    }
 }
