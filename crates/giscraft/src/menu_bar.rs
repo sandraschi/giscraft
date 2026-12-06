@@ -244,7 +244,7 @@ impl GisCraftApp {
                             self.locate_me();
                             ui.close();
                         }
-                        if ui.button("Walking Directions... (Ctrl+D)").clicked() {
+                        if ui.button("Directions... (Ctrl+D)").clicked() {
                             self.open_directions();
                             ui.close();
                         }

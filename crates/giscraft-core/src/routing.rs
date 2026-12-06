@@ -1,18 +1,24 @@
-//! Offline routing on OpenStreetMap data, walking first.
+//! Offline routing on OpenStreetMap data: walking, cycling and driving.
 //!
-//! A graph is built from the ways of an `.osm.pbf` extract that people may
-//! walk on, compressed to junctions (the geometry between junctions is kept
-//! per edge), and prepared with contraction hierarchies (`fast_paths`). A
-//! prepared graph is cached next to the extract, so later routes start in
-//! milliseconds. A whole region (all of Kanto: 3.7 million junctions) takes
-//! minutes to prepare, so by default only the area around the trip is
-//! prepared (`area_for`); a cached area that already covers a trip is reused. Everything here is pure Rust with no I/O beyond the files,
-//! so it builds for desktop, iOS and wasm alike.
+//! A graph is built from the ways of an `.osm.pbf` extract that the chosen
+//! profile may use, compressed to junctions (the geometry between junctions
+//! is kept per edge), and prepared with contraction hierarchies
+//! (`fast_paths`). Weights are travel time in tenths of a second: walking
+//! and cycling at a fixed speed, driving at a speed per road type (or the
+//! signed `maxspeed`). Cycling and driving respect one-way streets and wait
+//! at mapped traffic signals (`SIGNAL_WAIT_S`); without that, city driving
+//! came out at motorway pace (Shibuya to Ueno 11 km in 12 min).
 //!
-//! Start and end points are snapped to the nearest point on a walkable way
-//! (a projection onto the segment, not just the nearest vertex) and enter the
-//! search from both ends of that edge, so a point in the middle of a long
-//! street is not forced to its nearest junction.
+//! A prepared graph is cached next to the extract (`<extract>.<profile>.graph`),
+//! so later routes start in milliseconds. A whole region (all of Kanto: 3.7
+//! million walking junctions) takes minutes to prepare, so by default only
+//! the area around the trip is prepared (`area_for`), padded so nearby trips
+//! reuse it. Everything here is pure Rust with no I/O beyond the files, so it
+//! builds for desktop, iOS and wasm alike.
+//!
+//! Start and end points are snapped to the nearest point on a usable way (a
+//! projection onto the segment, not just the nearest vertex) and enter the
+//! search through the ends of that edge the profile may drive or walk to.
 use crate::error::GisError;
 use crate::geo::Bbox;
 use fast_paths::{FastGraph, InputGraph};
@@ -27,9 +33,61 @@ use std::path::{Path, PathBuf};
 
 /// Walking speed used for the time estimate.
 pub const WALK_KMH: f64 = 4.8;
-/// Points further than this from any walkable way are refused.
+/// Cycling speed used for the time estimate.
+pub const BIKE_KMH: f64 = 15.0;
+/// Points further than this from any usable way are refused.
 pub const MAX_SNAP_M: f64 = 2_000.0;
-const CACHE_VERSION: u32 = 1;
+/// Extra margin when an area is prepared: a city's worth around the trip.
+pub const BUILD_PAD_M: f64 = 8_000.0;
+const CACHE_VERSION: u32 = 3;
+
+/// How the trip is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Profile {
+    Foot,
+    Bike,
+    Car,
+}
+
+impl Profile {
+    /// Average wait at a traffic signal, seconds (walking times leave it out,
+    /// as the usual walking estimates do).
+    pub fn signal_wait_s(self) -> f64 {
+        match self {
+            Profile::Foot => 0.0,
+            Profile::Bike => 10.0,
+            Profile::Car => 15.0,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Profile::Foot => "foot",
+            Profile::Bike => "bike",
+            Profile::Car => "car",
+        }
+    }
+
+    /// "walk", "foot", "bike", "bicycle", "car", "drive" (any case).
+    pub fn parse(text: &str) -> Result<Self, GisError> {
+        match text.trim().to_lowercase().as_str() {
+            "" | "walk" | "foot" | "walking" | "zu fuss" => Ok(Profile::Foot),
+            "bike" | "bicycle" | "cycle" | "cycling" | "rad" | "fahrrad" => Ok(Profile::Bike),
+            "car" | "drive" | "driving" | "auto" => Ok(Profile::Car),
+            other => Err(GisError::InvalidInput(format!(
+                "mode must be walk, bike or car, not '{other}'"
+            ))),
+        }
+    }
+
+    fn verb(self) -> &'static str {
+        match self {
+            Profile::Foot => "walk",
+            Profile::Bike => "by bike",
+            Profile::Car => "drive",
+        }
+    }
+}
 
 /// Great-circle distance in metres between two lng/lat points.
 pub fn hav(a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -44,51 +102,171 @@ fn line_m(pts: &[(f64, f64)]) -> f64 {
     pts.windows(2).map(|w| hav(w[0], w[1])).sum()
 }
 
-/// May people walk on this way? Motorways and `foot=no`/private ways are out,
-/// `foot=yes` wins over the highway type.
-pub fn walkable(tags: &[(String, String)]) -> bool {
-    let borrowed: Vec<(&str, &str)> = tags.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-    walkable_tags(&borrowed)
+/// How a profile may use a way: speed in km/h and the allowed directions.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Usage {
+    pub kmh: f64,
+    pub forward: bool,
+    pub backward: bool,
 }
 
-/// `walkable` on borrowed tags (the hot path while reading an extract).
-pub fn walkable_tags(tags: &[(&str, &str)]) -> bool {
-    let tag = |k: &str| tags.iter().find(|(tk, _)| *tk == k).map(|(_, v)| *v);
-    let Some(hw) = tag("highway") else {
-        return false;
+fn kmh_of(maxspeed: Option<&str>) -> Option<f64> {
+    let m = maxspeed?.trim();
+    let (num, mph) = match m.strip_suffix("mph") {
+        Some(n) => (n.trim(), true),
+        None => (m.trim_end_matches("km/h").trim(), false),
     };
-    match tag("foot") {
-        Some("yes" | "designated" | "permissive") => return true,
-        Some("no" | "private" | "use_sidepath") => return false,
-        _ => {}
+    let v: f64 = num.parse().ok()?;
+    (v > 0.0 && v < 200.0).then_some(if mph { v * 1.609 } else { v })
+}
+
+/// Can `profile` use a way with these tags, how fast and in which direction?
+pub fn usage(profile: Profile, tags: &[(&str, &str)]) -> Option<Usage> {
+    let tag = |k: &str| tags.iter().find(|(tk, _)| *tk == k).map(|(_, v)| *v);
+    let hw = tag("highway")?;
+    let both = |kmh| {
+        Some(Usage {
+            kmh,
+            forward: true,
+            backward: true,
+        })
+    };
+    let no = |v: Option<&str>| matches!(v, Some("no" | "private"));
+    let yes = |v: Option<&str>| matches!(v, Some("yes" | "designated" | "permissive"));
+    let oneway = match tag("oneway") {
+        Some("yes" | "true" | "1") => Some(true),
+        Some("-1" | "reverse") => Some(false),
+        Some("no" | "false" | "0") => None,
+        _ if matches!(tag("junction"), Some("roundabout" | "circular")) => Some(true),
+        _ => None,
+    };
+    let directed = |kmh: f64, oneway: Option<bool>| {
+        Some(match oneway {
+            Some(true) => Usage {
+                kmh,
+                forward: true,
+                backward: false,
+            },
+            Some(false) => Usage {
+                kmh,
+                forward: false,
+                backward: true,
+            },
+            None => Usage {
+                kmh,
+                forward: true,
+                backward: true,
+            },
+        })
+    };
+    match profile {
+        Profile::Foot => {
+            if yes(tag("foot")) {
+                return both(WALK_KMH);
+            }
+            if no(tag("foot")) || tag("foot") == Some("use_sidepath") || no(tag("access")) {
+                return None;
+            }
+            matches!(
+                hw,
+                "footway"
+                    | "pedestrian"
+                    | "path"
+                    | "steps"
+                    | "living_street"
+                    | "residential"
+                    | "service"
+                    | "unclassified"
+                    | "tertiary"
+                    | "tertiary_link"
+                    | "secondary"
+                    | "secondary_link"
+                    | "primary"
+                    | "primary_link"
+                    | "trunk"
+                    | "trunk_link"
+                    | "track"
+                    | "cycleway"
+                    | "bridleway"
+                    | "corridor"
+                    | "road"
+            )
+            .then_some(Usage {
+                kmh: WALK_KMH,
+                forward: true,
+                backward: true,
+            })
+        }
+        Profile::Bike => {
+            let bicycle = tag("bicycle");
+            if no(bicycle)
+                || bicycle == Some("use_sidepath")
+                || (no(tag("access")) && !yes(bicycle))
+            {
+                return None;
+            }
+            let allowed = yes(bicycle)
+                || matches!(
+                    hw,
+                    "cycleway"
+                        | "path"
+                        | "track"
+                        | "living_street"
+                        | "residential"
+                        | "service"
+                        | "unclassified"
+                        | "tertiary"
+                        | "tertiary_link"
+                        | "secondary"
+                        | "secondary_link"
+                        | "primary"
+                        | "primary_link"
+                        | "road"
+                );
+            if !allowed {
+                return None;
+            }
+            let contraflow = matches!(tag("oneway:bicycle"), Some("no"))
+                || tag("cycleway").is_some_and(|c| c.starts_with("opposite"));
+            directed(BIKE_KMH, if contraflow { None } else { oneway })
+        }
+        Profile::Car => {
+            if no(tag("access")) || no(tag("motor_vehicle")) || no(tag("motorcar")) {
+                return None;
+            }
+            let base = match hw {
+                "motorway" => 100.0,
+                "motorway_link" => 60.0,
+                "trunk" => 80.0,
+                "trunk_link" => 50.0,
+                "primary" => 50.0,
+                "primary_link" => 40.0,
+                "secondary" => 45.0,
+                "secondary_link" => 35.0,
+                "tertiary" => 40.0,
+                "tertiary_link" => 30.0,
+                "unclassified" => 30.0,
+                "residential" | "road" => 25.0,
+                "living_street" => 10.0,
+                "service" => 15.0,
+                _ => return None,
+            };
+            // A signed limit is driven at about 85 % on average (junctions, traffic).
+            let kmh = kmh_of(tag("maxspeed")).map_or(base, |v| v * 0.85);
+            let oneway = if hw == "motorway" && oneway.is_none() && tag("oneway") != Some("no") {
+                Some(true)
+            } else {
+                oneway
+            };
+            directed(kmh, oneway)
+        }
     }
-    if matches!(tag("access"), Some("no" | "private")) {
-        return false;
-    }
-    matches!(
-        hw,
-        "footway"
-            | "pedestrian"
-            | "path"
-            | "steps"
-            | "living_street"
-            | "residential"
-            | "service"
-            | "unclassified"
-            | "tertiary"
-            | "tertiary_link"
-            | "secondary"
-            | "secondary_link"
-            | "primary"
-            | "primary_link"
-            | "trunk"
-            | "trunk_link"
-            | "track"
-            | "cycleway"
-            | "bridleway"
-            | "corridor"
-            | "road"
-    )
+}
+
+/// May people walk on this way? (The foot profile of `usage`.)
+pub fn walkable(tags: &[(String, String)]) -> bool {
+    let borrowed: Vec<(&str, &str)> = tags.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    usage(Profile::Foot, &borrowed).is_some()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -97,12 +275,25 @@ struct Edge {
     b: usize,
     /// Geometry from `a` to `b`, both ends included.
     pts: Vec<(f64, f64)>,
+    /// Travel time a to b and b to a, tenths of a second; None: not allowed.
+    fwd: Option<usize>,
+    bwd: Option<usize>,
+}
+
+impl Edge {
+    fn time(&self, forward: bool) -> Option<usize> {
+        if forward {
+            self.fwd
+        } else {
+            self.bwd
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
 struct Stored {
     version: u32,
-    profile: String,
+    profile: Profile,
     /// Extract size and modification time (seconds) the graph was built from.
     source_len: u64,
     source_mtime: u64,
@@ -115,9 +306,10 @@ struct Stored {
 /// A way segment in the planar index: (edge, index of its first vertex).
 type Segment = GeomWithData<Line<[f64; 2]>, (usize, usize)>;
 
-/// A prepared walking graph.
-pub struct WalkGraph {
+/// A prepared routing graph for one profile.
+pub struct Graph {
     s: Stored,
+    /// Directed (from, to) junction pair to the fastest edge between them.
     by_pair: HashMap<(usize, usize), usize>,
     index: RTree<Segment>,
     /// Longitude scale (cos of the mean latitude) for the planar index.
@@ -127,11 +319,12 @@ pub struct WalkGraph {
 /// A computed route.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Route {
+    pub profile: Profile,
     /// Geometry, lng/lat, from the requested start to the requested end.
     pub coords: Vec<(f64, f64)>,
     pub meters: f64,
     pub seconds: f64,
-    /// How far the start and end lay from the nearest walkable way.
+    /// How far the start and end lay from the nearest usable way.
     pub snap_from_m: f64,
     pub snap_to_m: f64,
 }
@@ -149,7 +342,6 @@ struct Snap {
 }
 
 impl Snap {
-    /// Position along the edge as (segment, t), comparable.
     fn pos(&self) -> (usize, f64) {
         (self.seg, self.t)
     }
@@ -170,34 +362,44 @@ fn pbf_err(e: osmpbf::Error) -> GisError {
     GisError::Protocol(format!("pbf: {e}"))
 }
 
-fn weight(m: f64) -> usize {
-    // Decimetres; never zero (fast_paths wants positive weights).
-    ((m * 10.0).round() as usize).max(1)
+/// Tenths of a second to cover `m` metres at `kmh`; never zero.
+fn ticks(m: f64, kmh: f64) -> usize {
+    ((m / (kmh / 3.6) * 10.0).round() as usize).max(1)
 }
 
-/// Cache file used for an extract: `<extract>.walk.graph`.
-pub fn cache_path(pbf: &Path) -> PathBuf {
+/// Cache file used for an extract and a profile: `<extract>.<profile>.graph`
+/// (walking keeps the older `<extract>.walk.graph` name).
+pub fn cache_path(pbf: &Path, profile: Profile) -> PathBuf {
     let mut p = pbf.as_os_str().to_owned();
-    p.push(".walk.graph");
+    p.push(match profile {
+        Profile::Foot => ".walk.graph",
+        Profile::Bike => ".bike.graph",
+        Profile::Car => ".car.graph",
+    });
     PathBuf::from(p)
 }
 
-impl WalkGraph {
-    /// Build a walking graph from an extract, optionally only inside `bbox`.
-    pub fn build(pbf: &Path, bbox: Option<Bbox>) -> Result<Self, GisError> {
+struct WayIn {
+    refs: Vec<i64>,
+    u: Usage,
+}
+
+impl Graph {
+    /// Build a graph from an extract, optionally only inside `bbox`.
+    pub fn build(pbf: &Path, bbox: Option<Bbox>, profile: Profile) -> Result<Self, GisError> {
         let (source_len, source_mtime) = meta(pbf)?;
         // Both passes decode blocks in parallel (rayon inside osmpbf): a
         // region extract is mostly decoding time.
-        let ways: Vec<Vec<i64>> = ElementReader::from_path(pbf)
+        let ways: Vec<WayIn> = ElementReader::from_path(pbf)
             .map_err(pbf_err)?
             .par_map_reduce(
                 |el| match el {
                     Element::Way(w) => {
                         let tags: Vec<(&str, &str)> = w.tags().collect();
-                        if walkable_tags(&tags) {
+                        if let Some(u) = usage(profile, &tags) {
                             let refs: Vec<i64> = w.refs().collect();
                             if refs.len() >= 2 {
-                                return vec![refs];
+                                return vec![WayIn { refs, u }];
                             }
                         }
                         Vec::new()
@@ -211,28 +413,39 @@ impl WalkGraph {
                 },
             )
             .map_err(pbf_err)?;
+        if ways.is_empty() {
+            return Err(GisError::InvalidInput(format!(
+                "the extract has no ways usable by {}",
+                profile.name()
+            )));
+        }
         let mut uses: HashMap<i64, u32> = HashMap::new();
-        for refs in &ways {
-            for (i, r) in refs.iter().enumerate() {
+        for w in &ways {
+            for (i, r) in w.refs.iter().enumerate() {
                 // Ends count twice so they always become junctions.
-                let add = if i == 0 || i + 1 == refs.len() { 2 } else { 1 };
+                let add = if i == 0 || i + 1 == w.refs.len() {
+                    2
+                } else {
+                    1
+                };
                 *uses.entry(*r).or_insert(0) += add;
             }
         }
-        if ways.is_empty() {
-            return Err(GisError::InvalidInput(
-                "the extract has no walkable ways".to_string(),
-            ));
-        }
-        let found: Vec<(i64, (f64, f64))> = ElementReader::from_path(pbf)
+        let found: Vec<(i64, (f64, f64), bool)> = ElementReader::from_path(pbf)
             .map_err(pbf_err)?
             .par_map_reduce(
                 |el| match el {
                     Element::Node(n) if uses.contains_key(&n.id()) => {
-                        vec![(n.id(), (n.lon(), n.lat()))]
+                        let s = n
+                            .tags()
+                            .any(|(k, v)| k == "highway" && v == "traffic_signals");
+                        vec![(n.id(), (n.lon(), n.lat()), s)]
                     }
                     Element::DenseNode(n) if uses.contains_key(&n.id()) => {
-                        vec![(n.id(), (n.lon(), n.lat()))]
+                        let s = n
+                            .tags()
+                            .any(|(k, v)| k == "highway" && v == "traffic_signals");
+                        vec![(n.id(), (n.lon(), n.lat()), s)]
                     }
                     _ => Vec::new(),
                 },
@@ -243,7 +456,14 @@ impl WalkGraph {
                 },
             )
             .map_err(pbf_err)?;
-        let coords: HashMap<i64, (f64, f64)> = found.into_iter().collect();
+        let signals: std::collections::HashSet<i64> = found
+            .iter()
+            .filter(|(_, _, s)| *s)
+            .map(|(id, _, _)| *id)
+            .collect();
+        let coords: HashMap<i64, (f64, f64)> =
+            found.into_iter().map(|(id, p, _)| (id, p)).collect();
+        let wait = (profile.signal_wait_s() * 10.0).round() as usize;
         let inside = |p: (f64, f64)| {
             bbox.as_ref().is_none_or(|b| {
                 p.0 >= b.min_lng && p.0 <= b.max_lng && p.1 >= b.min_lat && p.1 <= b.max_lat
@@ -254,63 +474,74 @@ impl WalkGraph {
             let n = ids.len();
             *ids.entry(osm).or_insert(n)
         };
-        let mut best: HashMap<(usize, usize), Edge> = HashMap::new();
-        for refs in &ways {
+        let mut edges: Vec<Edge> = Vec::new();
+        for w in &ways {
             let mut start: Option<usize> = None;
             let mut pts: Vec<(f64, f64)> = Vec::new();
-            for r in refs {
+            // Signals passed on the current piece (its start node excluded, so
+            // a signal at a junction counts once per edge entering it).
+            let mut lights = 0usize;
+            let mut push = |a: usize, b: usize, pts: Vec<(f64, f64)>, lights: usize| {
+                if a == b {
+                    return;
+                }
+                let t = ticks(line_m(&pts), w.u.kmh) + lights * wait;
+                edges.push(Edge {
+                    a,
+                    b,
+                    pts,
+                    fwd: w.u.forward.then_some(t),
+                    bwd: w.u.backward.then_some(t),
+                });
+            };
+            for r in &w.refs {
                 let Some(&p) = coords.get(r).filter(|p| inside(**p)) else {
                     // A gap (outside the bbox or missing): restart after it.
                     start = None;
                     pts.clear();
+                    lights = 0;
                     continue;
                 };
-                let junction = uses.get(r).is_some_and(|u| *u > 1);
                 if start.is_none() {
-                    // Mid-way start after a gap: treat this node as a junction.
                     start = Some(node_id(*r));
                     pts = vec![p];
+                    lights = 0;
                     continue;
                 }
                 pts.push(p);
-                if junction {
+                if signals.contains(r) {
+                    lights += 1;
+                }
+                if uses.get(r).is_some_and(|u| *u > 1) {
                     let b = node_id(*r);
                     if let Some(a) = start {
-                        if a != b {
-                            let e = Edge {
-                                a,
-                                b,
-                                pts: std::mem::take(&mut pts),
-                            };
-                            let key = (a.min(b), a.max(b));
-                            let shorter = best
-                                .get(&key)
-                                .is_none_or(|old| line_m(&e.pts) < line_m(&old.pts));
-                            if shorter {
-                                best.insert(key, e);
-                            }
-                        }
+                        push(a, b, std::mem::take(&mut pts), lights);
                     }
                     start = Some(b);
                     pts = vec![p];
+                    lights = 0;
                 }
             }
         }
-        if best.is_empty() {
-            return Err(GisError::InvalidInput(
-                "no walkable ways inside the area".to_string(),
-            ));
+        if edges.is_empty() {
+            return Err(GisError::InvalidInput(format!(
+                "no ways usable by {} inside the area",
+                profile.name()
+            )));
         }
-        let edges: Vec<Edge> = best.into_values().collect();
+        let by_pair = Self::pairs(&edges);
         let mut input = InputGraph::new();
-        for e in &edges {
-            input.add_edge_bidir(e.a, e.b, weight(line_m(&e.pts)));
+        for (&(u, v), &ei) in &by_pair {
+            let e = &edges[ei];
+            if let Some(t) = e.time(e.a == u) {
+                input.add_edge(u, v, t);
+            }
         }
         input.freeze();
         let fast = fast_paths::prepare(&input);
         let stored = Stored {
             version: CACHE_VERSION,
-            profile: "foot".to_string(),
+            profile,
             source_len,
             source_mtime,
             bbox: bbox.map(|b| (b.min_lng, b.min_lat, b.max_lng, b.max_lat)),
@@ -319,6 +550,22 @@ impl WalkGraph {
             fast,
         };
         Ok(Self::index(stored))
+    }
+
+    /// Fastest edge per allowed direction between two junctions.
+    fn pairs(edges: &[Edge]) -> HashMap<(usize, usize), usize> {
+        let mut best: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
+        for (ei, e) in edges.iter().enumerate() {
+            for (u, v, t) in [(e.a, e.b, e.fwd), (e.b, e.a, e.bwd)] {
+                if let Some(t) = t {
+                    let slot = best.entry((u, v)).or_insert((t, ei));
+                    if t < slot.0 {
+                        *slot = (t, ei);
+                    }
+                }
+            }
+        }
+        best.into_iter().map(|(k, (_, ei))| (k, ei)).collect()
     }
 
     fn index(s: Stored) -> Self {
@@ -332,26 +579,36 @@ impl WalkGraph {
         } else {
             (sum / n as f64).to_radians().cos().max(0.05)
         };
-        let mut verts = Vec::new();
-        let mut by_pair = HashMap::new();
+        let mut segs = Vec::new();
         for (ei, e) in s.edges.iter().enumerate() {
-            by_pair.insert((e.a.min(e.b), e.a.max(e.b)), ei);
             for (si, w) in e.pts.windows(2).enumerate() {
                 let line = Line::new([w[0].0 * kx, w[0].1], [w[1].0 * kx, w[1].1]);
-                verts.push(GeomWithData::new(line, (ei, si)));
+                segs.push(GeomWithData::new(line, (ei, si)));
             }
         }
+        let by_pair = Self::pairs(&s.edges);
         Self {
             s,
             by_pair,
-            index: RTree::bulk_load(verts),
+            index: RTree::bulk_load(segs),
             kx,
         }
+    }
+
+    pub fn profile(&self) -> Profile {
+        self.s.profile
     }
 
     /// Junction count and edge count.
     pub fn size(&self) -> (usize, usize) {
         (self.s.nodes, self.s.edges.len())
+    }
+
+    /// Does the graph cover `need` (a whole-extract graph covers everything)?
+    pub fn covers(&self, need: &Bbox) -> bool {
+        self.s.bbox.is_none_or(|(w, s, e, n)| {
+            need.min_lng >= w && need.min_lat >= s && need.max_lng <= e && need.max_lat <= n
+        })
     }
 
     /// Write the prepared graph to `path`.
@@ -362,34 +619,33 @@ impl WalkGraph {
             .map_err(|e| GisError::Protocol(format!("{}: {e}", path.display())))
     }
 
-    /// Read a prepared graph; refused when it is from another format version.
-    pub fn load(path: &Path) -> Result<Self, GisError> {
+    /// Read a prepared graph; refused when it is from another format version
+    /// or another profile.
+    pub fn load(path: &Path, profile: Profile) -> Result<Self, GisError> {
         let bytes = std::fs::read(path)
             .map_err(|e| GisError::InvalidInput(format!("{}: {e}", path.display())))?;
         let s: Stored = postcard::from_bytes(&bytes)
             .map_err(|e| GisError::Protocol(format!("graph cache: {e}")))?;
-        if s.version != CACHE_VERSION || s.profile != "foot" {
+        if s.version != CACHE_VERSION || s.profile != profile {
             return Err(GisError::Protocol(
-                "graph cache is from another version".to_string(),
+                "graph cache is from another version or profile".to_string(),
             ));
         }
         Ok(Self::index(s))
     }
 
-    /// Does the graph cover `need` (a whole-extract graph covers everything)?
-    pub fn covers(&self, need: &Bbox) -> bool {
-        self.s.bbox.is_none_or(|(w, s, e, n)| {
-            need.min_lng >= w && need.min_lat >= s && need.max_lng <= e && need.max_lat <= n
-        })
-    }
-
     /// Use the cached graph when it comes from this extract and covers `need`,
-    /// else prepare `need` and write the cache. With `need` None the whole
-    /// extract is prepared (slow for a region; fine for a city extract).
-    pub fn open_covering(pbf: &Path, need: Option<Bbox>) -> Result<(Self, bool), GisError> {
-        let cache = cache_path(pbf);
+    /// else prepare `need` (padded, so nearby trips reuse it) and write the
+    /// cache. With `need` None the whole extract is prepared. Returns the
+    /// graph and whether it came from the cache.
+    pub fn open_covering(
+        pbf: &Path,
+        need: Option<Bbox>,
+        profile: Profile,
+    ) -> Result<(Self, bool), GisError> {
+        let cache = cache_path(pbf, profile);
         let (len, mtime) = meta(pbf)?;
-        if let Ok(g) = Self::load(&cache) {
+        if let Ok(g) = Self::load(&cache, profile) {
             let same_source = g.s.source_len == len && g.s.source_mtime == mtime;
             let enough = match &need {
                 Some(b) => g.covers(b),
@@ -399,25 +655,7 @@ impl WalkGraph {
                 return Ok((g, true));
             }
         }
-        // Prepare more than this trip needs, so the next trips nearby reuse it.
-        let g = Self::build(pbf, need.and_then(|b| pad(&b, BUILD_PAD_M).ok()))?;
-        let _ = g.save(&cache);
-        Ok((g, false))
-    }
-
-    /// Use the cached graph when it was built from this extract (same size,
-    /// time and area), else build it and write the cache. Returns the graph
-    /// and whether it came from the cache.
-    pub fn open(pbf: &Path, bbox: Option<Bbox>) -> Result<(Self, bool), GisError> {
-        let cache = cache_path(pbf);
-        let (len, mtime) = meta(pbf)?;
-        let want = bbox.map(|b| (b.min_lng, b.min_lat, b.max_lng, b.max_lat));
-        if let Ok(g) = Self::load(&cache) {
-            if g.s.source_len == len && g.s.source_mtime == mtime && g.s.bbox == want {
-                return Ok((g, true));
-            }
-        }
-        let g = Self::build(pbf, bbox)?;
+        let g = Self::build(pbf, need.and_then(|b| pad(&b, BUILD_PAD_M).ok()), profile)?;
         // A cache that cannot be written only costs time next run.
         let _ = g.save(&cache);
         Ok((g, false))
@@ -466,64 +704,91 @@ impl WalkGraph {
             .collect()
     }
 
-    /// Walking route from `from` to `to` (lng/lat).
+    /// Share `part_m` of an edge's travel time in `forward` direction.
+    fn part(&self, edge: usize, part_m: f64, forward: bool) -> Option<usize> {
+        let e = &self.s.edges[edge];
+        let total = line_m(&e.pts).max(1e-9);
+        e.time(forward)
+            .map(|t| ((t as f64) * (part_m / total)).round() as usize)
+    }
+
+    /// Route from `from` to `to` (lng/lat).
     pub fn route(&self, from: (f64, f64), to: (f64, f64)) -> Result<Route, GisError> {
+        let p = self.s.profile;
         let far = |s: Option<Snap>, what: &str| match s {
             Some(s) if s.off_m <= MAX_SNAP_M => Ok(s),
             _ => Err(GisError::InvalidInput(format!(
-                "no walkable way within 2 km of the {what} (is it inside the extract?)"
+                "no way usable {} within 2 km of the {what} (is it inside the extract?)",
+                p.verb()
             ))),
         };
         let a = far(self.snap(from), "start")?;
         let b = far(self.snap(to), "destination")?;
         let ea = &self.s.edges[a.edge];
         let eb = &self.s.edges[b.edge];
-        let sources = vec![
-            (ea.a, weight(line_m(&self.toward_a(a)))),
-            (ea.b, weight(line_m(&self.toward_b(a)))),
-        ];
-        let targets = vec![
-            (eb.a, weight(line_m(&self.toward_a(b)))),
-            (eb.b, weight(line_m(&self.toward_b(b)))),
-        ];
-        let path =
-            fast_paths::calc_path_multiple_sources_and_targets(&self.s.fast, sources, targets);
-        // Both points on one edge: walking along it may beat leaving it.
-        let direct = (a.edge == b.edge).then(|| {
-            let (lo, hi, flip) = if a.pos() <= b.pos() {
-                (a, b, false)
-            } else {
-                (b, a, true)
-            };
+        // Leaving the start edge: to `a` means driving it backward.
+        let mut sources = Vec::new();
+        if let Some(t) = self.part(a.edge, line_m(&self.toward_a(a)), false) {
+            sources.push((ea.a, t));
+        }
+        if let Some(t) = self.part(a.edge, line_m(&self.toward_b(a)), true) {
+            sources.push((ea.b, t));
+        }
+        // Entering the end edge from `a` means driving it forward.
+        let mut targets = Vec::new();
+        if let Some(t) = self.part(b.edge, line_m(&self.toward_a(b)), true) {
+            targets.push((eb.a, t));
+        }
+        if let Some(t) = self.part(b.edge, line_m(&self.toward_b(b)), false) {
+            targets.push((eb.b, t));
+        }
+        let path = if sources.is_empty() || targets.is_empty() {
+            None
+        } else {
+            fast_paths::calc_path_multiple_sources_and_targets(&self.s.fast, sources, targets)
+        };
+        // Both points on one edge: staying on it may beat leaving it.
+        let direct = if a.edge == b.edge {
+            let forward = a.pos() <= b.pos();
+            let (lo, hi) = if forward { (a, b) } else { (b, a) };
             let mut seg = vec![lo.q];
             seg.extend(ea.pts[lo.seg + 1..=hi.seg].iter().copied());
             seg.push(hi.q);
-            if flip {
+            if !forward {
                 seg.reverse();
             }
-            seg
-        });
-        let mut line: Vec<(f64, f64)> = match (path, direct) {
-            (Some(p), Some(d)) if weight(line_m(&d)) > p.get_weight() => self.assemble(&p, a, b)?,
-            (_, Some(d)) => d,
-            (Some(p), None) => self.assemble(&p, a, b)?,
+            self.part(a.edge, line_m(&seg), forward).map(|t| (seg, t))
+        } else {
+            None
+        };
+        let (mut line, mut tenths) = match (path, direct) {
+            (Some(pth), Some((_, dt))) if dt > pth.get_weight() => {
+                (self.assemble(&pth, a, b)?, pth.get_weight())
+            }
+            (_, Some((d, dt))) => (d, dt),
+            (Some(pth), None) => (self.assemble(&pth, a, b)?, pth.get_weight()),
             (None, None) => {
-                return Err(GisError::InvalidInput(
-                    "no walking connection between these points in this extract".to_string(),
-                ))
+                return Err(GisError::InvalidInput(format!(
+                    "no {} connection between these points in this extract",
+                    p.name()
+                )))
             }
         };
+        // Off-network links at both ends are walked.
         if a.off_m > 1.0 {
             line.insert(0, from);
+            tenths += ticks(a.off_m, WALK_KMH);
         }
         if b.off_m > 1.0 {
             line.push(to);
+            tenths += ticks(b.off_m, WALK_KMH);
         }
         let meters = line_m(&line);
         Ok(Route {
+            profile: p,
             coords: line,
             meters,
-            seconds: meters / (WALK_KMH / 3.6),
+            seconds: tenths as f64 / 10.0,
             snap_from_m: a.off_m,
             snap_to_m: b.off_m,
         })
@@ -547,7 +812,7 @@ impl WalkGraph {
         };
         for w in nodes.windows(2) {
             let (u, v) = (w[0], w[1]);
-            let Some(&ei) = self.by_pair.get(&(u.min(v), u.max(v))) else {
+            let Some(&ei) = self.by_pair.get(&(u, v)) else {
                 return Err(GisError::Protocol(format!("graph has no edge {u}-{v}")));
             };
             let e = &self.s.edges[ei];
@@ -568,18 +833,6 @@ impl WalkGraph {
     }
 }
 
-/// The area to prepare for a trip from `a` to `b` (lng/lat): their bounding
-/// box plus a margin of half the trip, at least 3 km, so detours fit and
-/// nearby trips reuse the same graph.
-pub fn area_for(a: (f64, f64), b: (f64, f64)) -> Result<Bbox, GisError> {
-    let margin_m = (hav(a, b) * 0.5).max(3_000.0);
-    let tight = Bbox::new(a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1))?;
-    pad(&tight, margin_m)
-}
-
-/// Extra margin when an area is prepared: a city's worth around the trip.
-pub const BUILD_PAD_M: f64 = 8_000.0;
-
 fn pad(b: &Bbox, m: f64) -> Result<Bbox, GisError> {
     let lat_mid = (b.min_lat + b.max_lat) / 2.0;
     let dlat = m / 111_320.0;
@@ -592,7 +845,15 @@ fn pad(b: &Bbox, m: f64) -> Result<Bbox, GisError> {
     )
 }
 
-/// "12 min (950 m)" style summary.
+/// The area to prepare for a trip from `a` to `b` (lng/lat): their bounding
+/// box plus a margin of half the trip, at least 3 km, so detours fit.
+pub fn area_for(a: (f64, f64), b: (f64, f64)) -> Result<Bbox, GisError> {
+    let margin_m = (hav(a, b) * 0.5).max(3_000.0);
+    let tight = Bbox::new(a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1))?;
+    pad(&tight, margin_m)
+}
+
+/// "12 min walk (950 m)" style summary.
 pub fn describe(r: &Route) -> String {
     let min = (r.seconds / 60.0).round().max(1.0);
     let dist = if r.meters >= 1000.0 {
@@ -600,14 +861,15 @@ pub fn describe(r: &Route) -> String {
     } else {
         format!("{:.0} m", r.meters)
     };
+    let verb = r.profile.verb();
     if min >= 60.0 {
         format!(
-            "{} h {:02} min walk ({dist})",
+            "{} h {:02} min {verb} ({dist})",
             (min / 60.0).floor(),
             (min % 60.0) as u32
         )
     } else {
-        format!("{min:.0} min walk ({dist})")
+        format!("{min:.0} min {verb} ({dist})")
     }
 }
 
@@ -616,27 +878,34 @@ mod tests {
     use super::*;
     use crate::pbf::testpbf;
 
-    // A 3 x 3 grid of residential streets, 0.001 deg apart (about 74 m
-    // east-west, 111 m north-south at 48 N), a motorway shortcut and a
-    // private path that must both be ignored.
+    // A 3 x 3 grid of streets, 0.001 deg apart (about 74 m east-west, 111 m
+    // north-south at 48 N), a motorway shortcut from 1 to 9 and a private
+    // path from 2 to 8. The middle row (4-5-6) is a one-way street eastward
+    // with traffic signals at 5.
     fn grid_file(tag: &str) -> Result<PathBuf, GisError> {
         let mut nodes = Vec::new();
         for r in 0..3i64 {
             for c in 0..3i64 {
+                let tags: &[(&str, &str)] = if r == 1 && c == 1 {
+                    &[("highway", "traffic_signals")]
+                } else {
+                    &[]
+                };
                 nodes.push((
                     1 + r * 3 + c,
                     16.0 + c as f64 * 0.001,
                     48.0 + r as f64 * 0.001,
-                    &[][..],
+                    tags,
                 ));
             }
         }
         let res: &[(&str, &str)] = &[("highway", "residential")];
-        let mw: &[(&str, &str)] = &[("highway", "motorway")];
+        let one: &[(&str, &str)] = &[("highway", "residential"), ("oneway", "yes")];
+        let mw: &[(&str, &str)] = &[("highway", "motorway"), ("oneway", "no")];
         let private: &[(&str, &str)] = &[("highway", "footway"), ("access", "private")];
         let ways: Vec<testpbf::WaySpec> = vec![
             (100, &[1, 2, 3], res),
-            (101, &[4, 5, 6], res),
+            (101, &[4, 5, 6], one),
             (102, &[7, 8, 9], res),
             (103, &[1, 4, 7], res),
             (104, &[3, 6, 9], res),
@@ -652,8 +921,12 @@ mod tests {
         Ok(p)
     }
 
+    fn tags<'a>(kv: &'a [(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+        kv.to_vec()
+    }
+
     #[test]
-    fn walkable_rules() {
+    fn usage_rules() {
         let t = |kv: &[(&str, &str)]| {
             kv.iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -664,15 +937,61 @@ mod tests {
         assert!(walkable(&t(&[("highway", "motorway"), ("foot", "yes")])));
         assert!(!walkable(&t(&[("highway", "primary"), ("foot", "no")])));
         assert!(!walkable(&t(&[("building", "yes")])));
+        // Bikes: no footways unless signed, steps never, contraflow honoured.
+        assert!(usage(Profile::Bike, &tags(&[("highway", "footway")])).is_none());
+        assert!(usage(
+            Profile::Bike,
+            &tags(&[("highway", "footway"), ("bicycle", "yes")])
+        )
+        .is_some());
+        assert!(usage(Profile::Bike, &tags(&[("highway", "steps")])).is_none());
+        let one = usage(
+            Profile::Bike,
+            &tags(&[("highway", "residential"), ("oneway", "yes")]),
+        );
+        assert!(one.is_some_and(|u| u.forward && !u.backward));
+        let contra = usage(
+            Profile::Bike,
+            &tags(&[
+                ("highway", "residential"),
+                ("oneway", "yes"),
+                ("oneway:bicycle", "no"),
+            ]),
+        );
+        assert!(contra.is_some_and(|u| u.forward && u.backward));
+        // Cars: speed by road type or signed limit, motorways one-way, no footways.
+        assert!(usage(Profile::Car, &tags(&[("highway", "footway")])).is_none());
+        let mw = usage(Profile::Car, &tags(&[("highway", "motorway")]));
+        assert!(mw.is_some_and(|u| u.kmh == 100.0 && u.forward && !u.backward));
+        let signed = usage(
+            Profile::Car,
+            &tags(&[("highway", "primary"), ("maxspeed", "30")]),
+        );
+        assert!(signed.is_some_and(|u| (u.kmh - 25.5).abs() < 1e-9));
+        let rev = usage(
+            Profile::Car,
+            &tags(&[("highway", "residential"), ("oneway", "-1")]),
+        );
+        assert!(rev.is_some_and(|u| !u.forward && u.backward));
+        let round = usage(
+            Profile::Car,
+            &tags(&[("highway", "tertiary"), ("junction", "roundabout")]),
+        );
+        assert!(round.is_some_and(|u| u.forward && !u.backward));
+        assert!(usage(
+            Profile::Car,
+            &tags(&[("highway", "residential"), ("motor_vehicle", "no")])
+        )
+        .is_none());
+        assert_eq!(kmh_of(Some("30 mph")).map(|v| v.round()), Some(48.0));
+        assert!(Profile::parse("Fahrrad").is_ok_and(|p| p == Profile::Bike));
+        assert!(Profile::parse("plane").is_err());
     }
 
     #[test]
-    fn routes_around_the_block_and_ignores_motorway_and_private() -> Result<(), GisError> {
-        let p = grid_file("grid")?;
-        let g = WalkGraph::build(&p, None)?;
-        // Corner 1 (south-west) to corner 9 (north-east): the motorway and
-        // the private path are not walkable, so the walk goes around: two
-        // blocks east (about 149 m) and two north (about 222 m).
+    fn walking_goes_around_the_block_and_ignores_motorway_and_private() -> Result<(), GisError> {
+        let p = grid_file("walk")?;
+        let g = Graph::build(&p, None, Profile::Foot)?;
         let r = g.route((16.0, 48.0), (16.002, 48.002))?;
         assert!((r.meters - 371.0).abs() < 3.0, "meters {}", r.meters);
         let near = |p: Option<&(f64, f64)>, q: (f64, f64)| p.is_some_and(|p| hav(*p, q) < 0.5);
@@ -686,9 +1005,13 @@ mod tests {
             "{:?}",
             r.coords.last()
         );
-        assert!((r.seconds - r.meters / (WALK_KMH / 3.6)).abs() < 1e-6);
-        // Mid-block start (on the south street between 1 and 2), off-network
-        // by a few metres: the start link is added.
+        assert!(
+            (r.seconds - r.meters / (WALK_KMH / 3.6)).abs() < 2.0,
+            "{} s",
+            r.seconds
+        );
+        assert!(describe(&r).contains("walk"));
+        // Mid-block start a few metres off the south street.
         let r2 = g.route((16.0005, 47.99997), (16.0, 48.002))?;
         assert!(
             r2.snap_from_m > 1.0 && r2.snap_from_m < 10.0,
@@ -700,28 +1023,79 @@ mod tests {
             "goes west then north, not around: {}",
             r2.meters
         );
-        // Far away is refused with a reason.
         assert!(g.route((17.0, 48.0), (16.0, 48.0)).is_err());
         let _ = std::fs::remove_file(&p);
         Ok(())
     }
 
     #[test]
-    fn cache_round_trip_and_reuse() -> Result<(), GisError> {
+    fn walkers_ignore_one_way_streets_bikes_and_cars_do_not() -> Result<(), GisError> {
+        let p = grid_file("oneway")?;
+        // From the east end of the one-way middle row (node 6) to its west
+        // end (node 4): walking takes the street (148 m), a car or a bike has
+        // to go round (at least 2 x 111 + 148 = 370 m).
+        let (from, to) = ((16.002, 48.001), (16.0, 48.001));
+        let walk = Graph::build(&p, None, Profile::Foot)?.route(from, to)?;
+        assert!((walk.meters - 148.0).abs() < 3.0, "walk {}", walk.meters);
+        let car_graph = Graph::build(&p, None, Profile::Car)?;
+        let car = car_graph.route(from, to)?;
+        // (It may take the fast motorway diagonal on the way round.)
+        assert!(
+            car.meters > 360.0,
+            "the car may not drive the one-way backwards: {}",
+            car.meters
+        );
+        assert!(describe(&car).contains("drive"));
+        // With the one-way: the car takes it directly.
+        let along = car_graph.route(to, from)?;
+        assert!(
+            (along.meters - 148.0).abs() < 3.0,
+            "car along {}",
+            along.meters
+        );
+        // Residential at 25 km/h: 148 m in about 21 s, plus 15 s at the
+        // signal in the middle (node 5).
+        assert!((along.seconds - 36.3).abs() < 1.0, "{} s", along.seconds);
+        // The motorway shortcut (100 km/h) is the car's fastest way from 1 to 9.
+        let mw = car_graph.route((16.0, 48.0), (16.002, 48.002))?;
+        assert!(mw.meters < 300.0, "motorway diagonal: {}", mw.meters);
+        let bike = Graph::build(&p, None, Profile::Bike)?.route(from, to)?;
+        assert!((bike.meters - 371.0).abs() < 3.0, "bike {}", bike.meters);
+        let _ = std::fs::remove_file(&p);
+        Ok(())
+    }
+
+    #[test]
+    fn cache_per_profile_and_area() -> Result<(), GisError> {
         let p = grid_file("cache")?;
-        let _ = std::fs::remove_file(cache_path(&p));
-        let (g1, cached1) = WalkGraph::open(&p, None)?;
-        let (g2, cached2) = WalkGraph::open(&p, None)?;
-        assert!(!cached1 && cached2);
+        for prof in [Profile::Foot, Profile::Car] {
+            let _ = std::fs::remove_file(cache_path(&p, prof));
+        }
+        let (g1, c1) = Graph::open_covering(&p, None, Profile::Foot)?;
+        let (g2, c2) = Graph::open_covering(&p, None, Profile::Foot)?;
+        assert!(!c1 && c2);
         assert_eq!(g1.size(), g2.size());
-        let a = g1.route((16.0, 48.0), (16.002, 48.002))?;
-        let b = g2.route((16.0, 48.0), (16.002, 48.002))?;
-        assert_eq!(a, b);
-        let bbox = Bbox::new(15.99, 47.99, 16.0015, 48.0015)?;
-        let (small, cached3) = WalkGraph::open(&p, Some(bbox))?;
-        assert!(!cached3, "another area is not served from the cache");
-        assert!(small.size().1 < g1.size().1);
-        let _ = std::fs::remove_file(cache_path(&p));
+        let (car, c3) = Graph::open_covering(&p, None, Profile::Car)?;
+        assert!(!c3, "another profile has its own cache");
+        assert_eq!(car.profile(), Profile::Car);
+        let small = Bbox::new(15.999, 47.999, 16.0012, 48.0012)?;
+        let _ = std::fs::remove_file(cache_path(&p, Profile::Foot));
+        let (g4, c4) = Graph::open_covering(&p, Some(small), Profile::Foot)?;
+        assert!(!c4 && g4.covers(&small));
+        let inner = Bbox::new(15.9995, 47.9995, 16.0005, 48.0005)?;
+        assert!(
+            Graph::open_covering(&p, Some(inner), Profile::Foot)?.1,
+            "covered area from the cache"
+        );
+        let wider = Bbox::new(15.8, 47.8, 16.2, 48.2)?;
+        let (g5, c5) = Graph::open_covering(&p, Some(wider), Profile::Foot)?;
+        assert!(
+            !c5 && g5.covers(&wider),
+            "beyond the padded area it is prepared again"
+        );
+        for prof in [Profile::Foot, Profile::Car] {
+            let _ = std::fs::remove_file(cache_path(&p, prof));
+        }
         let _ = std::fs::remove_file(&p);
         Ok(())
     }
@@ -732,37 +1106,32 @@ mod tests {
         let b = (139.7713, 35.7148);
         let area = area_for(a, b)?;
         assert!(area.min_lng < a.0 && area.max_lat > b.1);
-        // About 3 km either side.
         assert!(hav((area.min_lng, a.1), (a.0.min(b.0), a.1)) > 2_900.0);
-        let p = grid_file("area")?;
-        let _ = std::fs::remove_file(cache_path(&p));
-        let small = Bbox::new(15.999, 47.999, 16.0012, 48.0012)?;
-        let (g1, c1) = WalkGraph::open_covering(&p, Some(small))?;
-        assert!(!c1 && g1.covers(&small));
-        let inner = Bbox::new(15.9995, 47.9995, 16.0005, 48.0005)?;
-        let (_, c2) = WalkGraph::open_covering(&p, Some(inner))?;
-        assert!(c2, "a covered area comes from the cache");
-        let wider = Bbox::new(15.8, 47.8, 16.2, 48.2)?;
-        let (g3, c3) = WalkGraph::open_covering(&p, Some(wider))?;
-        assert!(
-            !c3 && g3.covers(&wider),
-            "beyond the padded area it is prepared again"
-        );
-        let _ = std::fs::remove_file(cache_path(&p));
-        let _ = std::fs::remove_file(&p);
         Ok(())
     }
 
     #[test]
     fn describe_formats() {
-        let r = |m: f64| Route {
+        let r = |m: f64, p: Profile, kmh: f64| Route {
+            profile: p,
             coords: vec![],
             meters: m,
-            seconds: m / (WALK_KMH / 3.6),
+            seconds: m / (kmh / 3.6),
             snap_from_m: 0.0,
             snap_to_m: 0.0,
         };
-        assert_eq!(describe(&r(950.0)), "12 min walk (950 m)");
-        assert!(describe(&r(6000.0)).starts_with("1 h 15 min"));
+        assert_eq!(
+            describe(&r(950.0, Profile::Foot, WALK_KMH)),
+            "12 min walk (950 m)"
+        );
+        assert!(describe(&r(6000.0, Profile::Foot, WALK_KMH)).starts_with("1 h 15 min walk"));
+        assert_eq!(
+            describe(&r(5000.0, Profile::Bike, BIKE_KMH)),
+            "20 min by bike (5.0 km)"
+        );
+        assert_eq!(
+            describe(&r(10000.0, Profile::Car, 50.0)),
+            "12 min drive (10.0 km)"
+        );
     }
 }

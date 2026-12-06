@@ -83,6 +83,7 @@ pub(crate) enum Dialog {
         from: String,
         to: String,
         pbf: String,
+        mode: giscraft_core::routing::Profile,
     },
     /// Offline import from a local .osm.pbf extract.
     PbfImport {
@@ -668,7 +669,12 @@ impl GisCraftApp {
                     keep = false;
                 }
             }
-            Dialog::Directions { from, to, pbf } => {
+            Dialog::Directions {
+                from,
+                to,
+                pbf,
+                mode,
+            } => {
                 let mut go = false;
                 let mut cancel = false;
                 let mut locate = false;
@@ -677,7 +683,7 @@ impl GisCraftApp {
                     .here
                     .as_ref()
                     .map_or_else(|| "not set".to_string(), |f| f.label());
-                egui::Window::new("Walking directions").show(ui.ctx(), |ui| {
+                egui::Window::new("Directions").show(ui.ctx(), |ui| {
                     ui.label(format!("My position: {here_label}"));
                     ui.horizontal(|ui| {
                         if ui.button("Locate me (Ctrl+L)").clicked() {
@@ -689,6 +695,13 @@ impl GisCraftApp {
                     });
                     let l = ui.label("From (here, a place, or lat, lng):");
                     ui.text_edit_singleline(from).labelled_by(l.id);
+                    ui.horizontal(|ui| {
+                        use giscraft_core::routing::Profile;
+                        ui.label("By:");
+                        ui.radio_value(mode, Profile::Foot, "Walk");
+                        ui.radio_value(mode, Profile::Bike, "Bike");
+                        ui.radio_value(mode, Profile::Car, "Car");
+                    });
                     let l = ui.label("To:");
                     ui.text_edit_singleline(to).labelled_by(l.id);
                     let l = ui.label(
@@ -723,10 +736,11 @@ impl GisCraftApp {
                 }
                 if go {
                     self.routing_pbf = pbf.trim().to_string();
-                    if self.run_walk(
+                    if self.run_route(
                         from.trim().to_string(),
                         to.trim().to_string(),
                         pbf.trim().to_string(),
+                        *mode,
                     ) {
                         keep = false;
                     }

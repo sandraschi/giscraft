@@ -2,7 +2,7 @@
 //! (my position, "lat, lng", or a place name), then route.
 use crate::error::GisError;
 use crate::position::{self, Fix};
-use crate::routing::{Route, WalkGraph};
+use crate::routing::{Graph, Route};
 
 /// What the user typed for a start or a destination.
 #[derive(Debug, Clone, PartialEq)]
@@ -149,7 +149,7 @@ pub async fn resolve_trip(
 
 /// Resolve both ends and route on `graph`.
 pub async fn walk(
-    graph: &WalkGraph,
+    graph: &Graph,
     from: &str,
     to: &str,
     here: Option<&Fix>,

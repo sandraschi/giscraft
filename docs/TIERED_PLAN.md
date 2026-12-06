@@ -120,6 +120,6 @@ Original order (2026-11-14):
 - [x] Offline walking routes on an .osm.pbf extract (fast_paths, area around the trip, cached graph): `route.walk`, Ctrl+D.
 - [x] Device position on Windows (location service: GPS, Wi-Fi, cell or IP): `position.get`, Ctrl+L, blue dot with accuracy.
 - [ ] iPhone: CoreLocation fix (objc2-core-location) in the iOS shell; ship a prepared city graph instead of preparing on the phone.
-- [ ] Bike and car profiles from the same extract (1 day).
+- [x] Bike and car profiles from the same extract (one-way streets, speeds per road type): `route.plan`, Directions dialog (2026-12-06).
 - [ ] Tokyo transit: ODPT GTFS (Toei, Tokyo Metro; free developer key), station-to-station router plus walking legs (3 to 4 days).
 - [ ] Follow-me mode: refresh the position while a route is shown (tablets).

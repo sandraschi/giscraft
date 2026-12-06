@@ -148,6 +148,7 @@ fn snapshot_directions_dialog() {
         from: "here".to_string(),
         to: "Ueno Zoo".to_string(),
         pbf: "kanto-latest.osm.pbf".to_string(),
+        mode: giscraft_core::routing::Profile::Foot,
     };
     if let Some(mut h) = harness([560.0, 300.0], app, |ui, app| app.show_dialog(ui)) {
         check(&mut h, "directions_dialog");
@@ -157,7 +158,12 @@ fn snapshot_directions_dialog() {
 #[test]
 fn directions_need_a_position_and_an_extract() {
     let mut app = test_app(Vec::new(), true);
-    assert!(!app.run_walk("here".into(), "Ueno Zoo".into(), "missing.osm.pbf".into()));
+    assert!(!app.run_route(
+        "here".into(),
+        "Ueno Zoo".into(),
+        "missing.osm.pbf".into(),
+        giscraft_core::routing::Profile::Foot
+    ));
     assert!(
         app.log.iter().any(|l| l.contains("no extract")),
         "{:?}",
@@ -165,5 +171,10 @@ fn directions_need_a_position_and_an_extract() {
     );
     app.set_here(139.7745, 35.7138, "manual");
     assert!(app.here.is_some());
-    assert!(!app.run_walk("here".into(), String::new(), "x.osm.pbf".into()));
+    assert!(!app.run_route(
+        "here".into(),
+        String::new(),
+        "x.osm.pbf".into(),
+        giscraft_core::routing::Profile::Car
+    ));
 }

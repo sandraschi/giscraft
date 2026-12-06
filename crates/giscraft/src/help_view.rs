@@ -234,7 +234,7 @@ pub const PALETTE_ENTRIES: &[PaletteEntry] = &[
         action: PaletteAction::LocateMe,
     },
     PaletteEntry {
-        label: "View: Walking Directions...",
+        label: "View: Directions (walk, bike, car)...",
         shortcut: "Ctrl+D",
         category: "View",
         action: PaletteAction::Directions,
@@ -680,7 +680,7 @@ fn render_usage(ui: &mut egui::Ui) {
     ui.heading("MCP stdio & Live GUI Bridge");
     ui.label("• Headless: giscraft-mcp mcp (reads/writes $GISCRAFT_DB or ./giscraft.db).");
     ui.label("• Live Bridge: Start GUI with `giscraft -- --control 19250`, then run `giscraft-mcp mcp --connect 19250` so all DB mutations render live on the canvas without SQLite lock contention.");
-    ui.label("• 36 MCP Tools (full list: docs/TOOLS.md), among them: status, project.status, layer.add, layer.list, layer.import, layer.remove, layer.color, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, map.forge, wkt.show, doppler.locate, export.png, layer.export, crs.transform, processing.clip, processing.dissolve, osm.pbf_import, position.get, route.walk.");
+    ui.label("• 37 MCP Tools (full list: docs/TOOLS.md), among them: status, project.status, layer.add, layer.list, layer.import, layer.remove, layer.color, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, map.forge, wkt.show, doppler.locate, export.png, layer.export, crs.transform, processing.clip, processing.dissolve, osm.pbf_import, position.get, route.walk, route.plan.");
 }
 
 fn render_tips_tricks(ui: &mut egui::Ui) {

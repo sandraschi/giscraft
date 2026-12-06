@@ -3,12 +3,12 @@
 //! The prepared graph stays in memory, so the second route is instant.
 use super::{GisCraftApp, IngestBatch};
 use giscraft_core::position::{self, Fix};
-use giscraft_core::routing::WalkGraph;
+use giscraft_core::routing::{Graph, Profile};
 use giscraft_store as store;
 use std::sync::{Arc, Mutex};
 
 /// The graph in memory and the extract it came from.
-pub(crate) type GraphSlot = Arc<Mutex<Option<(String, Arc<WalkGraph>)>>>;
+pub(crate) type GraphSlot = Arc<Mutex<Option<(String, Arc<Graph>)>>>;
 
 impl GisCraftApp {
     pub(crate) fn open_directions(&mut self) {
@@ -16,6 +16,7 @@ impl GisCraftApp {
             from: "here".to_string(),
             to: String::new(),
             pbf: self.routing_pbf.clone(),
+            mode: Profile::Foot,
         };
     }
 
@@ -94,7 +95,13 @@ impl GisCraftApp {
 
     /// Route on a worker thread; the result arrives as a layer through
     /// poll_pending (and is fitted). Returns false when the input is unusable.
-    pub(crate) fn run_walk(&mut self, from: String, to: String, pbf: String) -> bool {
+    pub(crate) fn run_route(
+        &mut self,
+        from: String,
+        to: String,
+        pbf: String,
+        mode: Profile,
+    ) -> bool {
         if to.trim().is_empty() {
             self.push_log("where to? type a place, 'lat, lng' or 'here'".to_string());
             return false;
@@ -134,14 +141,14 @@ impl GisCraftApp {
                     .map_err(|e| e.to_string())?;
                 let in_memory = slot.lock().ok().and_then(|g| {
                     g.as_ref()
-                        .filter(|(p, g)| *p == pbf && g.covers(&need))
+                        .filter(|(p, g)| *p == pbf && g.profile() == mode && g.covers(&need))
                         .map(|(_, g)| g.clone())
                 });
                 let graph = match in_memory {
                     Some(g) => g,
                     None => {
                         let (g, _) =
-                            WalkGraph::open_covering(std::path::Path::new(&pbf), Some(need))
+                            Graph::open_covering(std::path::Path::new(&pbf), Some(need), mode)
                                 .map_err(|e| e.to_string())?;
                         let g = Arc::new(g);
                         if let Ok(mut s) = slot.lock() {
@@ -168,7 +175,7 @@ impl GisCraftApp {
                     .collect();
                 Ok(IngestBatch {
                     layer_id: "route".to_string(),
-                    layer_name: format!("Walk to {}: {summary}", b.label),
+                    layer_name: format!("To {}: {summary}", b.label),
                     features,
                 })
             })();

@@ -2,7 +2,7 @@
 //! and their CLI twins.
 use giscraft_core::navigate;
 use giscraft_core::position::{self, Fix};
-use giscraft_core::routing::{self, WalkGraph};
+use giscraft_core::routing::{self, Graph, Profile};
 use giscraft_store as store;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -33,26 +33,45 @@ pub fn routing_pbf(arg: Option<&str>) -> Option<String> {
         })
 }
 
-pub fn route_walk(
-    db: Option<&str>,
-    pbf: Option<&str>,
-    from: &str,
-    to: &str,
-    here: Option<&str>,
-    layer_id: Option<&str>,
-    full: bool,
-) -> Value {
-    const OP: &str = "route.walk";
+/// Arguments of `route.plan` / `route.walk`.
+pub struct Trip<'a> {
+    pub db: Option<&'a str>,
+    pub pbf: Option<&'a str>,
+    pub from: &'a str,
+    pub to: &'a str,
+    pub here: Option<&'a str>,
+    pub layer_id: Option<&'a str>,
+    pub full: bool,
+}
+
+pub fn route_plan(trip: &Trip<'_>, mode: &str) -> Value {
+    let profile = match Profile::parse(mode) {
+        Ok(p) => p,
+        Err(e) => return fail("route.plan", e),
+    };
+    route(trip, profile, "route.plan")
+}
+
+pub fn route_walk(trip: &Trip<'_>) -> Value {
+    route(trip, Profile::Foot, "route.walk")
+}
+
+fn route(trip: &Trip<'_>, profile: Profile, op: &str) -> Value {
+    let Trip {
+        db,
+        pbf,
+        from,
+        to,
+        here,
+        layer_id,
+        full,
+    } = *trip;
+    let fail = |e: &dyn std::fmt::Display| self::fail(op, e);
     if to.trim().is_empty() {
-        return fail(
-            OP,
-            "invalid input: 'to' is required (a place name, 'lat, lng' or 'here')",
-        );
+        return fail(&"invalid input: 'to' is required (a place name, 'lat, lng' or 'here')");
     }
     let Some(pbf) = routing_pbf(pbf) else {
-        return fail(
-            OP,
-            "invalid input: no extract to route on; pass pbf (a Geofabrik .osm.pbf) or set GISCRAFT_ROUTING_PBF",
+        return fail(&"invalid input: no extract to route on; pass pbf (a Geofabrik .osm.pbf) or set GISCRAFT_ROUTING_PBF",
         );
     };
     let here_fix = match here.map(str::trim).filter(|h| !h.is_empty()) {
@@ -60,34 +79,33 @@ pub fn route_walk(
         Some(h) => match position::parse_lat_lng(h) {
             Some((lng, lat)) => Fix::manual(lng, lat, "manual").ok(),
             None => {
-                return fail(
-                    OP,
-                    format!("invalid input: here must be 'lat, lng', got '{h}'"),
-                )
+                return fail(&format!(
+                    "invalid input: here must be 'lat, lng', got '{h}'"
+                ))
             }
         },
     };
     let (a, b) = match crate::rt().block_on(navigate::resolve_trip(from, to, here_fix.as_ref())) {
         Ok(x) => x,
-        Err(e) => return fail(OP, e),
+        Err(e) => return fail(&e),
     };
     let need = if full {
         None
     } else {
         match routing::area_for((a.lng, a.lat), (b.lng, b.lat)) {
             Ok(bb) => Some(bb),
-            Err(e) => return fail(OP, e),
+            Err(e) => return fail(&e),
         }
     };
     let started = std::time::Instant::now();
-    let (graph, cached) = match WalkGraph::open_covering(Path::new(&pbf), need) {
+    let (graph, cached) = match Graph::open_covering(Path::new(&pbf), need, profile) {
         Ok(g) => g,
-        Err(e) => return fail(OP, e),
+        Err(e) => return fail(&e),
     };
     let graph_s = started.elapsed().as_secs_f64();
     let r = match graph.route((a.lng, a.lat), (b.lng, b.lat)) {
         Ok(r) => r,
-        Err(e) => return fail(OP, e),
+        Err(e) => return fail(&e),
     };
     let out_id = layer_id
         .filter(|l| !l.trim().is_empty())
@@ -95,15 +113,17 @@ pub fn route_walk(
         .to_string();
     let conn = match store::open_at(db) {
         Ok(c) => c,
-        Err(e) => return fail(OP, e),
+        Err(e) => return fail(&e),
     };
     let feats = navigate::route_features(&r, &a, &b);
-    let name = format!("Walk to {}", b.label);
-    if let Err(e) = crate::overlay_ops::save(&conn, &out_id, name, "route:walk", feats) {
-        return fail(OP, e);
+    let name = format!("{} to {}", routing::describe(&r), b.label);
+    let source = format!("route:{}", profile.name());
+    if let Err(e) = crate::overlay_ops::save(&conn, &out_id, name, &source, feats) {
+        return fail(&e);
     }
     let (nodes, edges) = graph.size();
     json!({
+        "mode": profile.name(),
         "summary": routing::describe(&r),
         "meters": r.meters.round(),
         "minutes": (r.seconds / 60.0).round(),

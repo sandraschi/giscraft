@@ -427,7 +427,8 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Walking route between two places, offline on an .osm.pbf extract
+    /// Route between two places (walk, bike or car), offline on an .osm.pbf extract
+    #[command(alias = "route-plan")]
     RouteWalk {
         /// Destination: place name, "lat, lng" or "here"
         #[arg(long)]
@@ -446,6 +447,9 @@ enum Commands {
         /// Prepare the whole extract instead of the area around the trip
         #[arg(long)]
         full: bool,
+        /// walk (default), bike or car
+        #[arg(long)]
+        mode: Option<String>,
         #[arg(long)]
         db: Option<String>,
         #[arg(long)]
@@ -1046,6 +1050,7 @@ fn tools_list() -> Value {
             {"name": "layer.export", "description": "Write a layer (all features and attributes) as GeoJSON, in WGS84 or another coordinate system (crs, EPSG code; the file then names it in its crs member)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "path": {"type": "string", "description": ".geojson or .json"}, "crs": {"type": "string"}, "db": {"type": "string"}}, "required": ["id", "path"]}},
             {"name": "crs.transform", "description": "Transform coordinates between EPSG systems (e.g. EPSG:4326 to EPSG:31256); geographic systems use degrees, x = longitude", "inputSchema": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}}, "required": ["from", "to", "points"]}},
             {"name": "position.get", "description": "Current device position from the OS location service (Windows: GPS, Wi-Fi or cell; needs location allowed for desktop apps). Returns lng, lat, accuracy_m, source. timeout_s default 15", "inputSchema": {"type": "object", "properties": {"timeout_s": {"type": "integer"}}}},
+            {"name": "route.plan", "description": "Route by mode, offline on an .osm.pbf extract: mode walk (4.8 km/h), bike (15 km/h, one-way streets respected unless signed for bikes, no footways unless allowed) or car (speed per road type or signed limit, one-way streets). Same arguments as route.walk plus mode; each mode keeps its own cached graph (<extract>.<mode>.graph)", "inputSchema": {"type": "object", "properties": {"mode": {"type": "string", "enum": ["walk", "bike", "car"]}, "to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "pbf": {"type": "string"}, "layer_id": {"type": "string"}, "full": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["mode", "to"]}},
             {"name": "route.walk", "description": "Walking route, offline, on an .osm.pbf extract (pbf or $GISCRAFT_ROUTING_PBF; only the area around the trip is prepared, at least 3 km around both ends, cached next to it and reused while it covers later trips; full=true prepares the whole extract). to required: place name (ranked near the start), 'lat, lng' or 'here'; from default 'here' (device position, or the 'here' argument as 'lat, lng'). Stores the line plus start and destination as layer layer_id (default route) and returns the summary (minutes at 4.8 km/h, meters)", "inputSchema": {"type": "object", "properties": {"to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "pbf": {"type": "string"}, "layer_id": {"type": "string"}, "full": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["to"]}},
             {"name": "osm.pbf_import", "description": "Offline bulk import from a local .osm.pbf extract (e.g. a Geofabrik download): filter is key or key=value rules, comma-separated (OR); optional bbox south/west/north/east; ways (default true) adds lines and polygons; max_features default 100000; layer_id, db optional. Relations are not assembled.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "filter": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "ways": {"type": "boolean"}, "max_features": {"type": "integer"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path", "filter"]}},
             {"name": "processing.clip", "description": "Clip a layer by another layer's polygons: lines are cut, polygons intersected, points kept or dropped; invert keeps what lies outside. layer_id and clip_layer required; output_layer, db optional", "inputSchema": {"type": "object", "properties": {"layer_id": {"type": "string"}, "clip_layer": {"type": "string"}, "invert": {"type": "boolean"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["layer_id", "clip_layer"]}},
@@ -1603,15 +1608,30 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
         "position.get" => {
             route_ops::position_get(args.get("timeout_s").and_then(|v| v.as_u64()).unwrap_or(15))
         }
-        "route.walk" => route_ops::route_walk(
-            str_arg(args, "db").as_deref(),
-            str_arg(args, "pbf").as_deref(),
-            &str_arg(args, "from").unwrap_or_else(|| "here".to_string()),
-            &str_arg(args, "to").unwrap_or_default(),
-            str_arg(args, "here").as_deref(),
-            str_arg(args, "layer_id").as_deref(),
-            args.get("full").and_then(|v| v.as_bool()).unwrap_or(false),
-        ),
+        "route.walk" | "route.plan" => {
+            let (db, pbf, from, to, here, layer) = (
+                str_arg(args, "db"),
+                str_arg(args, "pbf"),
+                str_arg(args, "from").unwrap_or_else(|| "here".to_string()),
+                str_arg(args, "to").unwrap_or_default(),
+                str_arg(args, "here"),
+                str_arg(args, "layer_id"),
+            );
+            let trip = route_ops::Trip {
+                db: db.as_deref(),
+                pbf: pbf.as_deref(),
+                from: &from,
+                to: &to,
+                here: here.as_deref(),
+                layer_id: layer.as_deref(),
+                full: args.get("full").and_then(|v| v.as_bool()).unwrap_or(false),
+            };
+            if name == "route.walk" {
+                route_ops::route_walk(&trip)
+            } else {
+                route_ops::route_plan(&trip, &str_arg(args, "mode").unwrap_or_default())
+            }
+        }
         "osm.pbf_import" => {
             let f = |k: &str| args.get(k).and_then(|v| v.as_f64());
             match pbf_bbox(f("south"), f("west"), f("north"), f("east")) {
@@ -2511,21 +2531,24 @@ fn real_main() {
             pbf,
             layer_id,
             full,
+            mode,
             db,
             json,
-        } => show(
-            route_ops::route_walk(
-                db.as_deref(),
-                pbf.as_deref(),
-                &from,
-                &to,
-                here.as_deref(),
-                layer_id.as_deref(),
+        } => {
+            let trip = route_ops::Trip {
+                db: db.as_deref(),
+                pbf: pbf.as_deref(),
+                from: &from,
+                to: &to,
+                here: here.as_deref(),
+                layer_id: layer_id.as_deref(),
                 full,
-            ),
-            json,
-            "route.walk",
-        ),
+            };
+            match mode {
+                Some(m) => show(route_ops::route_plan(&trip, &m), json, "route.plan"),
+                None => show(route_ops::route_walk(&trip), json, "route.walk"),
+            }
+        }
         Commands::OsmPbfImport {
             path,
             filter,
@@ -2663,7 +2686,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 37);
+        assert_eq!(tools.len(), 38);
     }
 
     #[test]

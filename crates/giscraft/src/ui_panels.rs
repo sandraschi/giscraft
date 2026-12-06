@@ -332,8 +332,8 @@ impl GisCraftApp {
                     ("Buffer", "Buffer points, lines or polygons in meters"),
                     ("Clip", "Cut a layer by another layer's polygons"),
                     (
-                        "Walking directions",
-                        "Offline route from here to a place (.osm.pbf)",
+                        "Directions",
+                        "Offline walk, bike or car route to a place (.osm.pbf)",
                     ),
                     ("Dissolve", "Merge polygons, optionally by attribute"),
                     ("Create grid", "Rect or hex grid over a bbox"),
@@ -417,10 +417,11 @@ impl GisCraftApp {
                                 capture: String::new(),
                                 layer_id: "doppler-hits".to_string(),
                             },
-                            "Walking directions" => Dialog::Directions {
+                            "Directions" => Dialog::Directions {
                                 from: "here".to_string(),
                                 to: String::new(),
                                 pbf: self.routing_pbf.clone(),
+                                mode: giscraft_core::routing::Profile::Foot,
                             },
                             "Clip" => Dialog::Clip {
                                 clip_layer: String::new(),
