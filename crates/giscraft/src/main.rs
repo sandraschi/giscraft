@@ -133,6 +133,8 @@ struct GisCraftApp {
     /// Index into `features` for the attribute-table highlight.
     selected_feature: Option<usize>,
     show_attributes: bool,
+    show_left_panel: bool,
+    show_right_panel: bool,
     control_rx: Option<std::sync::mpsc::Receiver<control::ControlRequest>>,
     last_rect: Option<egui::Rect>,
     chat_dock: chat_dock::ChatDockState,
@@ -247,6 +249,8 @@ impl GisCraftApp {
             tile_worker: Some(tile_worker::TileWorker::spawn()),
             selected_feature: None,
             show_attributes: false,
+            show_left_panel: true,
+            show_right_panel: true,
             control_rx,
             last_rect: None,
             chat_dock: chat_dock::ChatDockState::default(),
@@ -923,6 +927,7 @@ impl eframe::App for GisCraftApp {
             self.zoom
         );
         self.chat_dock.db_path = Some(self.db_path.clone());
+        self.chat_dock.sync_locale(self.locale);
         self.chat_dock.poll(&chat_status);
         self.settings.poll(&mut self.chat_dock);
         if self.chat_dock.open_settings_requested {
@@ -953,6 +958,12 @@ impl eframe::App for GisCraftApp {
         }
         if ui.input(|input| input.key_pressed(egui::Key::F6)) {
             self.show_attributes = !self.show_attributes;
+        }
+        if ui.input(|input| input.key_pressed(egui::Key::F7)) {
+            self.show_left_panel = !self.show_left_panel;
+        }
+        if ui.input(|input| input.key_pressed(egui::Key::F8)) {
+            self.show_right_panel = !self.show_right_panel;
         }
         if ui.input(|input| input.key_pressed(egui::Key::F9)) {
             self.board.toggle();
@@ -999,9 +1010,13 @@ impl eframe::App for GisCraftApp {
                 });
         }
 
-        self.left_docks(ui);
+        if self.show_left_panel {
+            self.left_docks(ui);
+        }
 
-        self.right_docks(ui);
+        if self.show_right_panel {
+            self.right_docks(ui);
+        }
 
         // Center: map canvas. XYZ tiles under vector points; Ctrl+wheel
         // zooms to cursor (slippy zoom, QGIS muscle memory); drag pans.
@@ -1442,6 +1457,8 @@ mod tests {
             tile_worker: None,
             selected_feature: None,
             show_attributes: false,
+            show_left_panel: true,
+            show_right_panel: true,
             control_rx: None,
             last_rect: None,
             chat_dock: chat_dock::ChatDockState::default(),
@@ -1830,5 +1847,36 @@ mod tests {
             hit.map(|(i, h)| (i, h.name)),
             Some((2000, "here".to_string()))
         );
+    }
+
+    #[test]
+    fn sidebars_default_visible_and_chat_welcome_tracks_locale() {
+        let mut app = test_app(Vec::new(), true);
+        assert!(app.show_left_panel);
+        assert!(app.show_right_panel);
+        app.show_left_panel = false;
+        app.show_right_panel = false;
+        assert!(!app.show_left_panel && !app.show_right_panel);
+
+        // Default locale is English, switching to German updates untouched greeting.
+        assert!(app
+            .chat_dock
+            .messages
+            .first()
+            .is_some_and(|m| m.content.starts_with("Hello!")));
+        app.chat_dock
+            .sync_locale(giscraft_core::i18n::AppLocale::De);
+        assert!(app
+            .chat_dock
+            .messages
+            .first()
+            .is_some_and(|m| m.content.starts_with("Hallo!")));
+        app.chat_dock
+            .sync_locale(giscraft_core::i18n::AppLocale::En);
+        assert!(app
+            .chat_dock
+            .messages
+            .first()
+            .is_some_and(|m| m.content.starts_with("Hello!")));
     }
 }

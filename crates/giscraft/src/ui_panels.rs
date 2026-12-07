@@ -48,6 +48,12 @@ impl GisCraftApp {
                 PaletteAction::ToggleAttributes => {
                     self.show_attributes = !self.show_attributes;
                 }
+                PaletteAction::ToggleLeftPanel => {
+                    self.show_left_panel = !self.show_left_panel;
+                }
+                PaletteAction::ToggleRightPanel => {
+                    self.show_right_panel = !self.show_right_panel;
+                }
                 PaletteAction::ResetVienna => {
                     self.center_lng = 16.3738;
                     self.center_lat = 48.2082;
@@ -177,8 +183,17 @@ impl GisCraftApp {
             .default_size(250.0)
             .size_range(170.0..=420.0)
             .show(ui, |ui| {
-                ui.heading("Browser");
-                ui.label("XYZ Tiles / GeoPackage / PostGIS / WMS (Phase 0.1)");
+                ui.heading("Quick Start");
+                ui.horizontal(|ui| {
+                    if ui.button("Find places (F3)").clicked() {
+                        self.find.toggle();
+                    }
+                    if ui.button("Go to... (Ctrl+G)").clicked() {
+                        self.dialog = Dialog::ZoomTo {
+                            text: String::new(),
+                        };
+                    }
+                });
                 ui.separator();
                 ui.heading("Layers");
                 let mut toggle: Option<(String, bool)> = None;
@@ -452,8 +467,13 @@ impl GisCraftApp {
     pub(crate) fn map_canvas(&mut self, ui: &mut egui::Ui) {
         egui::CentralPanel::default().show(ui, |ui| {
             if self.show_llm_settings {
+                let back_label = if self.locale == giscraft_core::i18n::AppLocale::De {
+                    "<- Zurueck zur Karte"
+                } else {
+                    "<- Back to Map"
+                };
                 ui.horizontal(|ui| {
-                    if ui.button("← Zurück zur Karte").clicked() {
+                    if ui.button(back_label).clicked() {
                         self.show_llm_settings = false;
                     }
                 });

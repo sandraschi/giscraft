@@ -26,10 +26,20 @@ pub struct ChatDockState {
     pub tool_rounds: u8,
     /// The project the app has open; tool calls read and write it.
     pub db_path: Option<String>,
+    /// Locale last applied to the initial welcome message.
+    pub welcome_locale: giscraft_core::i18n::AppLocale,
+}
+
+fn welcome_text(locale: giscraft_core::i18n::AppLocale) -> String {
+    match locale {
+        giscraft_core::i18n::AppLocale::De => "Hallo! Ich bin der GisCraft-Berater (Karten, Orte, Ebenen, Routen, Overpass). Frag mich z.B.:\n- 'Welche Layer und Features sind aktuell im Projekt?'\n- 'Finde Apotheken oder Cafes im sichtbaren Bereich.'\n- 'Suche Koordinaten fuer Wien oder Tokio.'".into(),
+        _ => "Hello! I am the GISCraft Advisor (maps, places, layers, routing, Overpass). Try asking:\n- 'What layers and features are in this project?'\n- 'Find pharmacies or cafes in the current map area.'\n- 'Look up coordinates for Vienna or Tokyo.'".into(),
+    }
 }
 
 impl Default for ChatDockState {
     fn default() -> Self {
+        let locale = giscraft_core::i18n::AppLocale::default();
         Self {
             open: false,
             maximized: false,
@@ -37,7 +47,7 @@ impl Default for ChatDockState {
             input: String::new(),
             messages: vec![ChatMessage {
                 role: "assistant".into(),
-                content: "Hallo! Ich bin der GisCraft-Berater (Spatial, CRS, WKT, Buffer/Grid, Overpass). Frag mich z.B.:\n- 'Welche Layer und Features sind aktuell im Projekt?'\n- 'Was ist der Unterschied zwischen EPSG:4326 und EPSG:3857?'\n- 'Suche Koordinaten für Wien oder Tokio.'".into(),
+                content: welcome_text(locale),
                 tool_name: None,
                 tool_args: None,
                 tool_result: None,
@@ -53,11 +63,26 @@ impl Default for ChatDockState {
             rx: None,
             tool_rounds: 0,
             db_path: None,
+            welcome_locale: locale,
         }
     }
 }
 
 impl ChatDockState {
+    /// Update the untouched initial greeting when the user switches UI language.
+    pub fn sync_locale(&mut self, locale: giscraft_core::i18n::AppLocale) {
+        if self.welcome_locale == locale {
+            return;
+        }
+        self.welcome_locale = locale;
+        if self.messages.len() == 1 {
+            if let Some(first) = self.messages.first_mut() {
+                if first.role == "assistant" {
+                    first.content = welcome_text(locale);
+                }
+            }
+        }
+    }
     pub fn poll(&mut self, active_status: &str) {
         let Some(rx) = self.rx.as_ref() else {
             return;

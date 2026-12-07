@@ -107,6 +107,8 @@ pub enum PaletteAction {
     FollowMe,
     Directions,
     ToggleAttributes,
+    ToggleLeftPanel,
+    ToggleRightPanel,
     ResetVienna,
     ToggleChat,
     ShowAllLayers,
@@ -251,6 +253,18 @@ pub const PALETTE_ENTRIES: &[PaletteEntry] = &[
         shortcut: "F6",
         category: "View",
         action: PaletteAction::ToggleAttributes,
+    },
+    PaletteEntry {
+        label: "View: Toggle Layers Panel (Left Sidebar)",
+        shortcut: "F7",
+        category: "View",
+        action: PaletteAction::ToggleLeftPanel,
+    },
+    PaletteEntry {
+        label: "View: Toggle Styling & Toolbox (Right Sidebar)",
+        shortcut: "F8",
+        category: "View",
+        action: PaletteAction::ToggleRightPanel,
     },
     PaletteEntry {
         label: "Find places (cafes, pharmacies, playgrounds...)",
@@ -482,6 +496,8 @@ impl HelpState {
                 ui.add_space(8.0);
                 ui.heading("Layers & Attribute Table");
                 shortcut_row(ui, "F6", "Toggle Attribute Table dock");
+                shortcut_row(ui, "F7", "Toggle Layers panel (left sidebar)");
+                shortcut_row(ui, "F8", "Toggle Styling & Toolbox (right sidebar)");
                 shortcut_row(
                     ui,
                     "F9",

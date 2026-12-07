@@ -270,6 +270,50 @@ impl GisCraftApp {
                             self.status = "reset".to_string();
                         }
                         ui.separator();
+                        ui.menu_button("Panels", |ui| {
+                            if ui
+                                .selectable_label(self.show_left_panel, "Layers Panel (F7)")
+                                .clicked()
+                            {
+                                self.show_left_panel = !self.show_left_panel;
+                                ui.close();
+                            }
+                            if ui
+                                .selectable_label(self.show_right_panel, "Styling & Toolbox (F8)")
+                                .clicked()
+                            {
+                                self.show_right_panel = !self.show_right_panel;
+                                ui.close();
+                            }
+                            if ui
+                                .selectable_label(self.show_attributes, "Attribute Table (F6)")
+                                .clicked()
+                            {
+                                self.show_attributes = !self.show_attributes;
+                                ui.close();
+                            }
+                            if ui
+                                .selectable_label(self.find.open, "Find Places (F3)")
+                                .clicked()
+                            {
+                                self.find.toggle();
+                                ui.close();
+                            }
+                            if ui
+                                .selectable_label(self.board.open, "Project Board (F9)")
+                                .clicked()
+                            {
+                                self.board.toggle();
+                                ui.close();
+                            }
+                            if ui
+                                .selectable_label(self.chat_dock.open, "AI Chat (Ctrl+J)")
+                                .clicked()
+                            {
+                                self.chat_dock.open = !self.chat_dock.open;
+                                ui.close();
+                            }
+                        });
                         ui.menu_button("Skin", |ui| {
                             for id in SkinId::ALL {
                                 if ui
@@ -451,6 +495,21 @@ impl GisCraftApp {
 
                 titles.push(
                     ui.menu_button("Window", |ui| {
+                        if ui
+                            .selectable_label(self.show_left_panel, "Layers Panel (F7)")
+                            .clicked()
+                        {
+                            self.show_left_panel = !self.show_left_panel;
+                            ui.close();
+                        }
+                        if ui
+                            .selectable_label(self.show_right_panel, "Styling & Toolbox (F8)")
+                            .clicked()
+                        {
+                            self.show_right_panel = !self.show_right_panel;
+                            ui.close();
+                        }
+                        ui.separator();
                         if ui
                             .selectable_label(self.find.open, "Find Places (F3)")
                             .clicked()
