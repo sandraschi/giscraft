@@ -15,3 +15,7 @@ web/dist/
 *.new.png
 *.diff.png
 *.old.png
+
+# editor and agent backup files
+*.bak-*
+*.bak_*
