@@ -160,3 +160,49 @@ webapp parallel on 11253/11254 for users who never learned QGIS.
   and lenscraft do. CI and release workflows check both out next to this repo.
   Call `craft_biz_ui::theme::install_fonts` before any kanban draws (it panics on the
   missing `semibold` family otherwise).
+
+## Commit messages: body, co-author, Agent/Model/Surface (Sandra, 2026-12-07)
+
+All commits carry Sandra's git identity, so the message is the only record of
+which agent and model did the work. Fleet standard:
+`mcp-central-docs/standards/AGENT_PROTOCOLS.md` ("Every agent commit says who
+made it"). Every commit you make MUST have:
+
+1. A subject line: imperative, conventional prefix (`feat:`, `fix:`, `docs:`,
+   `chore:` ...), under 72 characters.
+2. A body, never empty, wrapped at about 72 characters: what changed and why,
+   how it was verified (which tests, the gate, a live check), and what is left
+   undone or known to be weak. A subject line alone is not acceptable.
+3. Trailers at the very end, filled in truthfully:
+
+```
+Agent: agy
+Model: <exact model id, e.g. gemini-3-pro; write unknown if you do not know>
+Surface: Antigravity
+Co-Authored-By: <model name> <noreply@google.com>
+```
+
+Never claim a stronger model than you are. Keep any trailers your harness adds.
+
+Before every push, run the repo's gate (in Rust craft repos
+`cargo run -p xtask -- ci`) and push only when it is green. New images, PDFs
+or fonts need an `ATTRIBUTION.md` row in the same commit, or CI fails.
+
+Example:
+
+```
+feat(app): hide the side panels with F7 and F8
+
+Adds View > Panels and F7/F8 toggles for the left and right docks, so the
+map can use the full window on small screens. The chat greeting now follows
+the UI language until the user has typed something.
+
+Verified: cargo run -p xtask -- ci green; new test
+sidebars_default_visible_and_chat_welcome_tracks_locale.
+Not done: panel state is not saved between runs.
+
+Agent: agy
+Model: gemini-3-pro
+Surface: Antigravity
+Co-Authored-By: Gemini 3 Pro <noreply@google.com>
+```
