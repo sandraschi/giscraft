@@ -8,10 +8,10 @@ annotations can live after they leave this app.
 
 | Source | What | Access |
 |---|---|---|
-| OpenStreetMap planet / Geofabrik extracts | The whole map as files (planet ~70 GB, Austria ~500 MB, PBF format) | Download; our PBF bulk loader is planned, Overpass covers most needs meanwhile |
+| OpenStreetMap planet / Geofabrik extracts | The whole map as files (planet ~70 GB, Austria ~500 MB, PBF format) | Built in (`osm.pbf_import`, Layer > Import OSM Extract, drag-and-drop `.pbf`); also feeds offline walk/bike/car routing |
 | Overpass API | Live queries: "all X in bbox Y" (Overpass QL) | Built in (Download dialog, `overpass.query`); public instances are rate-limited, self-host for heavy use |
 | Photon / Nominatim | Address <-> coordinates (geocoding) | Built in (Geocode dialog, `geocode.search`); keyless |
-| Your files | GeoJSON (RFC 7946), CSV with lng/lat columns (KML/GPX planned) | Vector > Add Vector/Delimited Text Layer, or `layer.import` |
+| Your files | GeoJSON (RFC 7946), CSV with lng/lat, GPX tracks/waypoints, KML placemarks | Layer > Add Layer from File, drag-and-drop, or `layer.import` |
 | XYZ tiles | Pre-rendered map pictures under your vectors | Built-in OSM default + custom tile layers (Raster menu) and the Web preset gallery |
 
 ## Standards that matter (GTFS and friends)
@@ -64,3 +64,20 @@ your review). Missing on our side today: features carry name/coords/geometry
 only - no photo attachments, no field-capture flow. That lands before any
 OSM-upload feature, since verified local data is what makes uploads
 trustworthy.
+
+## How GISCraft, LensCraft, and TravelCraft cooperate
+
+These three crafts form a deliberate trio where each owns one axis and shares core crates without duplicating engines:
+
+| Craft | Primary question | Owns | Depends on |
+|---|---|---|---|
+| **GISCraft** | *Where is it, how do I get there, and what is on the map?* | Spatial core (`giscraft-core`): tiles, Web Mercator, R-tree, Overpass/PBF, CRS reprojection, vector processing, offline walk/bike/car + GTFS transit routing, `bearing_lens.rs` (L7 compass ray-cast against OSM building footprints). | Independent (shared geo foundation) |
+| **LensCraft** | *What am I looking at right now?* | Visual + museum core (`lenscraft-core`): local Ollama vision identification, wall-label OCR/grounding (Wikidata/Wikipedia), 30s/3m/10m spoken guides (TTS/STT), museum floorplans, 3D walk-in worlds, iPhone PWA. | Independent (shared vision/museum foundation) |
+| **TravelCraft** | *What is my trip plan, story, and journal?* | Narrative & trip core (`travelcraft-core`, `travelcraft-baedeker`): chrono-cartography, multi-day Baedeker itineraries, sensory atmosphere profiles, offline travel journal, Sight Chat. | Imports **both** `giscraft-core` and `lenscraft-core` as Rust path dependencies |
+
+### Recommended boundary rules
+
+1. **GISCraft stays the spatial engine**: all map rendering, OSM/PBF/GPX/KML/GeoJSON I/O, spatial analysis, offline routing, and geometric ray-casting (`bearing_lens`) live in `giscraft-core`.
+2. **LensCraft stays the camera & museum engine**: photo recognition, artwork grounding, audio guides, and indoor museum floorplans live in `lenscraft-core`. When you point a phone at a building outdoors, LensCraft can call GISCraft's L7 `bearing_lens` to narrow candidates by compass ray-cast before asking the vision model.
+3. **TravelCraft stays the orchestrator & journal**: instead of reimplementing tiles, routing, or vision, TravelCraft composes `giscraft-core` (maps, nearby POIs, routing) and `lenscraft-core` (photo sight identification) into itineraries and a durable travel journal.
+4. **Data handoff between apps**: GISCraft exports RFC 7946 GeoJSON (and PNG maps) for TravelCraft itineraries; TravelCraft and LensCraft sightings (lat/lng + label + photo note) can be imported into GISCraft as a CSV/GeoJSON layer or pinned as cards on the Project Board.

@@ -11,6 +11,95 @@ use store::{StoredTask, TASK_COLUMNS};
 const UNDO_DEPTH: usize = 30;
 pub const BOARD_ID: &str = "gis_project_board";
 
+/// One starter card: `(column, title, note)`.
+pub type TemplateCard = (&'static str, &'static str, &'static str);
+/// Named starter board pack: `(name, cards)`.
+pub type BoardTemplate = (&'static str, &'static [TemplateCard]);
+
+/// Everyday starter card packs for non-GIS users.
+pub const BOARD_TEMPLATES: &[BoardTemplate] = &[
+    (
+        "Weekend Trip",
+        &[
+            (
+                "ideas",
+                "Pick neighborhood and must-see spots",
+                "Use Find places (F3) to drop pins",
+            ),
+            (
+                "todo",
+                "Check transit or walking times",
+                "Use View > Directions (Ctrl+D)",
+            ),
+            (
+                "todo",
+                "Export map PNG for offline sharing",
+                "Use File > Export > Map as PNG (Ctrl+E)",
+            ),
+        ],
+    ),
+    (
+        "Apartment Hunt",
+        &[
+            (
+                "ideas",
+                "Import shortlist CSV or drop pins",
+                "Drag a CSV with lat/lng onto the map",
+            ),
+            (
+                "todo",
+                "Check nearby pharmacies, transit & parks",
+                "Use Find places (F3) around each listing",
+            ),
+            (
+                "doing",
+                "Schedule viewings & note pros/cons",
+                "Pin each listing to a card with notes",
+            ),
+        ],
+    ),
+    (
+        "Neighborhood Audit",
+        &[
+            (
+                "ideas",
+                "Download local POIs from OpenStreetMap",
+                "Use Find places (F3) or Processing > OSM",
+            ),
+            (
+                "todo",
+                "Walk route and verify opening hours",
+                "Use View > Follow Me (Ctrl+Shift+L)",
+            ),
+            (
+                "review",
+                "Export verified GeoJSON for uMap / OSM",
+                "Use File > Export > Selected Layer as GeoJSON",
+            ),
+        ],
+    ),
+    (
+        "Hike Prep",
+        &[
+            (
+                "todo",
+                "Import GPX track",
+                "Drag a .gpx file onto the map window",
+            ),
+            (
+                "todo",
+                "Check shelters, water & transit stops",
+                "Use Find places (F3) along the trail",
+            ),
+            (
+                "todo",
+                "Save printable trail map PNG",
+                "Use File > Export > Map as PNG (Ctrl+E)",
+            ),
+        ],
+    ),
+];
+
 #[derive(Debug, Clone, Default)]
 struct AddDraft {
     column: String,
@@ -124,6 +213,33 @@ impl ProjectBoardUi {
         if self.open {
             self.reload();
         }
+    }
+
+    /// Open the board pre-filled with a draft card from a clicked map feature.
+    pub fn open_with_draft(&mut self, title: String, note: String, layer: Option<String>) {
+        self.open = true;
+        self.reload();
+        self.add = Some(AddDraft {
+            column: "todo".to_string(),
+            title,
+            note,
+            layer,
+        });
+    }
+
+    /// Seed starter cards from a named template in `BOARD_TEMPLATES`.
+    pub fn seed_template(&mut self, template_name: &str) -> String {
+        let Some((_, cards)) = BOARD_TEMPLATES.iter().find(|(n, _)| *n == template_name) else {
+            return format!("Board: unknown template '{template_name}'.");
+        };
+        let mut count = 0usize;
+        for (col, title, note) in *cards {
+            let msg = self.add_task(col, title, note, None);
+            if msg.starts_with("Added ") {
+                count += 1;
+            }
+        }
+        format!("Seeded {count} cards from '{template_name}'.")
     }
 
     #[cfg(test)]
@@ -358,6 +474,14 @@ impl ProjectBoardUi {
                             ..AddDraft::default()
                         });
                     }
+                    ui.menu_button("Templates", |ui| {
+                        for (name, _) in BOARD_TEMPLATES {
+                            if ui.button(*name).clicked() {
+                                out.push(BoardOut::Status(self.seed_template(name)));
+                                ui.close();
+                            }
+                        }
+                    });
                     if ui
                         .add_enabled(!self.undo.is_empty(), egui::Button::new("Undo"))
                         .clicked()
@@ -640,5 +764,24 @@ mod tests {
         let m = b.add_task("todo", "x", "", None);
         assert!(m.contains("could not be read"), "{m}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn templates_and_draft_open_populate_board() {
+        let db = temp_db("tpl");
+        let mut b = ProjectBoardUi::new(Some(db.clone()));
+        b.toggle();
+        let msg = b.seed_template("Weekend Trip");
+        assert!(msg.contains("Seeded 3 cards"), "{msg}");
+        assert_eq!(b.tasks().len(), 3);
+
+        b.open_with_draft(
+            "Cafe Central".to_string(),
+            "48.21040, 16.36540 (node)".to_string(),
+            Some("cafes".to_string()),
+        );
+        assert!(b.open);
+        assert!(b.add.as_ref().is_some_and(|d| d.title == "Cafe Central"));
+        let _ = std::fs::remove_file(&db);
     }
 }

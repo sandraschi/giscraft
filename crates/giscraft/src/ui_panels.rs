@@ -273,6 +273,22 @@ impl GisCraftApp {
                 if ui.button("Attribute table (F6)").clicked() {
                     self.show_attributes = !self.show_attributes;
                 }
+                if let Some(feat) = self.selected_feature.and_then(|i| self.features.get(i)) {
+                    let title = if feat.name.trim().is_empty() {
+                        format!("{} feature", feat.kind)
+                    } else {
+                        feat.name.clone()
+                    };
+                    let note = format!("{:.5}, {:.5} ({})", feat.lat, feat.lng, feat.kind);
+                    let layer = Some(feat.layer_id.clone());
+                    if ui
+                        .button("Pin selected to Board...")
+                        .on_hover_text("Create a Kanban card linked to this map feature")
+                        .clicked()
+                    {
+                        self.board.open_with_draft(title, note, layer);
+                    }
+                }
             });
     }
 
