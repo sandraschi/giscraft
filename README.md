@@ -5,6 +5,8 @@
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio-purple)
 ![ArtCraft harness](https://img.shields.io/badge/ArtCraft-harness-green)
 
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/giscraft/releases/download/v0.4.0/giscraft-manual-v0.4.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/giscraft/releases/download/v0.4.0/giscraft-manual-v0.4.0.pdf) ([source files](docs/booklet/)).
+
 ## Install
 
 Tell Claude, Cursor, Antigravity, or OpenCode: **Install giscraft from github sandraschi.**
