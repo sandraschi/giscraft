@@ -1,5 +1,19 @@
 # Changelog - giscraft
 
+## 0.5.0 - 2026-12-08
+
+Changes since v0.4.0 (commit subjects, newest first):
+
+- docs(todo): park rayshader 1.0 spatial context and hillshade ideas
+- docs(agents): commit messages need a body, co-author and Agent/Model/Surface
+- feat(board): civilian starter templates, pin map feature to board, and trio ecosystem doc
+- feat(app): hidable sidebars (F7/F8), View > Panels, locale greeting, and CI gate fixes
+- docs(booklet): add studio screenshots, DesignCraft A5 PDF + EPUB 3 manual and vendored builder
+- feat: public transport trips from GTFS (Toei first), ranked place lookup
+- feat(app): follow me with route progress; docs without machine paths
+- feat(routing): bike and car profiles, one-way streets, traffic signals
+- feat: offline walking directions and device position
+
 ## Unreleased
 - Project Board civilian polish: added 4 one-click starter templates (`Weekend Trip`, `Apartment Hunt`, `Neighborhood Audit`, `Hike Prep`) under Project Board > Templates, plus "Pin selected to Board..." in the Layers dock to turn any clicked map feature into a linked Kanban card with coordinates. Updated `docs/ECOSYSTEM.md` with current v0.4.0 format/PBF status and the GISCraft / LensCraft / TravelCraft cooperation boundaries.
 - Hidable sidebars and View > Panels: left Layers panel (`F7`) and right Styling & Toolbox panel (`F8`) can now be toggled from View > Panels, Window, or Command Palette; replaced the stale Phase 0.1 Browser placeholder with Quick Start buttons (`Find places (F3)`, `Go to... (Ctrl+G)`); fixed hardcoded German AI chat welcome and LLM settings back button to follow UI locale.

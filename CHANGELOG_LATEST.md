@@ -1,3 +1,29 @@
+# GisCraft v0.5.0
+
+Changes since v0.4.0:
+
+- docs(todo): park rayshader 1.0 spatial context and hillshade ideas
+- docs(agents): commit messages need a body, co-author and Agent/Model/Surface
+- feat(board): civilian starter templates, pin map feature to board, and trio ecosystem doc
+- feat(app): hidable sidebars (F7/F8), View > Panels, locale greeting, and CI gate fixes
+- docs(booklet): add studio screenshots, DesignCraft A5 PDF + EPUB 3 manual and vendored builder
+- feat: public transport trips from GTFS (Toei first), ranked place lookup
+- feat(app): follow me with route progress; docs without machine paths
+- feat(routing): bike and car profiles, one-way streets, traffic signals
+- feat: offline walking directions and device position
+
+## Install
+
+Download the per-user `giscraft-0.5.0-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The owner's manual is attached as PDF
+(print, A5) and EPUB (phone, tablet, e-reader). The exes are unsigned:
+Windows SmartScreen may ask, choose "More info" then "Run anyway".
+
+---
+
+_Previous release notes, kept for reference (full history in CHANGELOG.md):_
+
 # giscraft 0.4.0 (2026-12-05, alpha)
 
 The GIS core grows up: coordinate systems, GPS tracks, real overlay operations and offline OSM
