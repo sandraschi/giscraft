@@ -18,3 +18,8 @@ Every non-code asset in this repository is listed here with its author, source a
 | `docs/booklet/giscraft-manual-v0.4.0.pdf` | GisCraft contributors | built from repo docs by the vendored manual builder | MIT OR Apache-2.0 | A5 user manual |
 | `docs/screenshots/01_giscraft_studio.png` | GisCraft contributors | captured from the running GisCraft app | MIT OR Apache-2.0 | studio screenshot; map tiles (c) OpenStreetMap contributors (ODbL) |
 | `docs/screenshots/02_vienna_map_preview.png` | GisCraft contributors | rendered headless by GisCraft | MIT OR Apache-2.0 | map preview; map tiles (c) OpenStreetMap contributors (ODbL) |
+
+## Release documentation assets
+
+- `docs/booklet/giscraft-manual-v0.4.0.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/giscraft-manual-v0.4.0.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
