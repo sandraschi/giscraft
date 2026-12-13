@@ -220,6 +220,7 @@
 	Planned Extensions & Roadmap	今後の拡張とロードマップ
 	Storytold Craft Ecosystem	Storytold Craft エコシステム
 	No bundled skills found.	同梱スキルが見つかりません。
+	Arrive about {time}	到着予定 {time} ごろ
 	Off route by {off_m} m (Ctrl+D to route again)	経路から {off_m} m 外れています(Ctrl+D で再検索)
 	Arrived at {to}	{to} に到着しました
 	{left} to {to}, about {min} min	{to} まで {left}、約 {min} 分
@@ -262,6 +263,10 @@
 	Skin	スキン
 	Toggle Daylight / dark	ライト / ダーク切り替え
 	More skin settings...	スキンの詳細設定...
+	Map colours	地図の配色
+	Follow the skin	スキンに合わせる
+	Light map	明るい地図
+	Dark map	暗い地図
 	Import OSM Extract (.osm.pbf)...	OSM 抽出データを読み込み (.osm.pbf)...
 	Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)	ファイルからレイヤを追加... (GeoJSON、CSV、GPX、KML、任意の CRS)
 	New Scratch Layer...	新しい一時レイヤ...
@@ -407,6 +412,7 @@
 	Reset to palette	パレットに戻す
 	Select a layer to style its symbol color.	シンボルの色を設定するレイヤを選択してください。
 	Processing Toolbox	プロセシングツールボックス
+	Search:	検索:
 	Search algorithms. Click to run (dialog opens).	アルゴリズムを検索。クリックで実行(ダイアログが開きます)。
 	Overpass tag query into a new layer	Overpass のタグ検索を新しいレイヤへ
 	Photon search into a point layer	Photon 検索を点レイヤへ

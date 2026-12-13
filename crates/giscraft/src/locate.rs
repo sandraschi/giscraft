@@ -146,15 +146,55 @@ impl GisCraftApp {
         }
         painter.circle(pos, 7.0, blue, egui::Stroke::new(2.5, egui::Color32::WHITE));
         if self.follow {
-            if let Some(text) = self.route_status(f) {
-                let at = rect.left_top() + egui::Vec2::new(12.0, 12.0);
-                let font = egui::FontId::proportional(15.0);
-                let galley = painter.layout_no_wrap(text, font, egui::Color32::WHITE);
-                let bg = egui::Rect::from_min_size(at, galley.size()).expand(6.0);
-                painter.rect_filled(bg, 4.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 210));
-                painter.galley(at, galley, egui::Color32::WHITE);
+            if let Some((kind, text, sub)) = self.route_nav(f) {
+                crate::look::nav_card(
+                    painter,
+                    rect,
+                    &self.skin.palette(),
+                    kind,
+                    &text,
+                    sub.as_deref(),
+                );
             }
         }
+    }
+
+    /// The navigation card: kind, headline and an arrival clock time.
+    pub(crate) fn route_nav(
+        &self,
+        f: &Fix,
+    ) -> Option<(crate::look::NavKind, String, Option<String>)> {
+        use crate::look::NavKind;
+        let text = self.route_status(f)?;
+        let feat = self.features.iter().find(|x| {
+            x.layer_id == "route"
+                && x.geom_json
+                    .as_deref()
+                    .is_some_and(|g| g.contains("LineString"))
+        })?;
+        let geom: serde_json::Value = serde_json::from_str(feat.geom_json.as_deref()?).ok()?;
+        let line: Vec<(f64, f64)> = geom
+            .get("coordinates")?
+            .as_array()?
+            .iter()
+            .filter_map(|c| Some((c.get(0)?.as_f64()?, c.get(1)?.as_f64()?)))
+            .collect();
+        let props: serde_json::Value =
+            serde_json::from_str(feat.props.as_deref().unwrap_or("{}")).ok()?;
+        let p = giscraft_core::navigate::progress(&line, (f.lng, f.lat))?;
+        if p.off_m > OFF_ROUTE_M.max(f.accuracy_m.unwrap_or(0.0)) {
+            return Some((NavKind::OffRoute, text, None));
+        }
+        if p.left_m < ARRIVED_M {
+            return Some((NavKind::Arrived, text, None));
+        }
+        let total_m = props.get("meters").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let total_min = props.get("minutes").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let sub = (total_m > 0.0 && total_min > 0.0)
+            .then(|| clock_in(total_min * p.left_m / total_m))
+            .flatten()
+            .map(|t| crate::trf("Arrive about {time}", &[("time", t.as_str())]));
+        Some((NavKind::OnRoute, text, sub))
     }
 
     /// "1.2 km to Ueno Zoo, about 15 min" (or off route) for the route layer.
@@ -453,4 +493,17 @@ impl GisCraftApp {
         });
         true
     }
+}
+
+/// Clock time `minutes` from now; fixed at 09:00 plus `minutes` in tests so
+/// reference images do not change with the time of day.
+#[cfg(not(test))]
+fn clock_in(minutes: f64) -> Option<String> {
+    giscraft_core::navigate::arrival_clock(minutes)
+}
+
+#[cfg(test)]
+fn clock_in(minutes: f64) -> Option<String> {
+    let m = 9 * 60 + minutes.round() as i64;
+    Some(format!("{:02}:{:02}", (m / 60) % 24, m % 60))
 }

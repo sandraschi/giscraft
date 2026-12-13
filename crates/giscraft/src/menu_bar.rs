@@ -342,6 +342,25 @@ impl GisCraftApp {
                                 ui.close();
                             }
                         });
+                        ui.menu_button(tr("Map colours"), |ui| {
+                            let current = self.setup.map_style.clone();
+                            for (value, label) in [
+                                (None, crate::n_("Follow the skin")),
+                                (Some("light"), crate::n_("Light map")),
+                                (Some("dark"), crate::n_("Dark map")),
+                            ] {
+                                let on = current.as_deref() == value;
+                                if ui.selectable_label(on, tr(label)).clicked() {
+                                    self.setup.map_style = value.map(str::to_string);
+                                    if let Err(e) =
+                                        self.setup.save(&giscraft_core::setup::setup_path())
+                                    {
+                                        self.push_log(format!("map colours not saved: {e}"));
+                                    }
+                                    ui.close();
+                                }
+                            }
+                        });
                     })
                     .response,
                 );

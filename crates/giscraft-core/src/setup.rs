@@ -38,6 +38,9 @@ pub struct GisSetup {
     /// Interface language code (`en`, `de`, `ja` ...). None follows the system.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locale: Option<String>,
+    /// Map colours: "light", "dark", or None to follow the skin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map_style: Option<String>,
     #[serde(default)]
     pub completed_epoch: i64,
 }
@@ -55,6 +58,7 @@ impl Default for GisSetup {
             photon_url: None,
             home: None,
             locale: None,
+            map_style: None,
             completed_epoch: 0,
         }
     }

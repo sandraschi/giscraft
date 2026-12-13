@@ -7,6 +7,16 @@ use eframe::egui;
 use giscraft_core::tiles;
 
 impl super::GisCraftApp {
+    /// Night map: the saved choice, else follow the skin (dark skins get a
+    /// dark map).
+    pub(super) fn dark_map(&self) -> bool {
+        match self.setup.map_style.as_deref() {
+            Some("dark") => true,
+            Some("light") => false,
+            _ => !self.skin.skin.is_light(),
+        }
+    }
+
     pub(super) fn paint_tile_underlay(
         &mut self,
         ui: &mut egui::Ui,
@@ -21,6 +31,14 @@ impl super::GisCraftApp {
                 worker.invalidate();
             }
             self.push_log("basemap switched (cache cleared)".to_string());
+        }
+        let want_dark = self.dark_map() && crate::look::darkens(&template);
+        if want_dark != self.tiles_dark {
+            self.tiles_dark = want_dark;
+            self.textures.clear();
+            if let Some(worker) = self.tile_worker.as_mut() {
+                worker.invalidate();
+            }
         }
         self.upload_ready_tiles(ui);
         let tile_z = (self.zoom.floor() as i64).clamp(0, 19) as u8;
@@ -88,8 +106,11 @@ impl super::GisCraftApp {
                     key,
                     width,
                     height,
-                    rgba,
+                    mut rgba,
                 } if event_generation == generation && width > 0 && height > 0 => {
+                    if self.tiles_dark {
+                        crate::look::darken_tile(&mut rgba);
+                    }
                     let image = egui::ColorImage::from_rgba_unmultiplied(
                         [width as usize, height as usize],
                         &rgba,

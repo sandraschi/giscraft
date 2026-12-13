@@ -220,6 +220,7 @@
 	Planned Extensions & Roadmap	计划中的扩展与路线图
 	Storytold Craft Ecosystem	Storytold Craft 生态
 	No bundled skills found.	未找到内置技能。
+	Arrive about {time}	预计 {time} 左右到达
 	Off route by {off_m} m (Ctrl+D to route again)	偏离路线 {off_m} 米(Ctrl+D 重新规划)
 	Arrived at {to}	已到达 {to}
 	{left} to {to}, about {min} min	距 {to} 还有 {left},约 {min} 分钟
@@ -262,6 +263,10 @@
 	Skin	皮肤
 	Toggle Daylight / dark	切换日间 / 深色
 	More skin settings...	更多皮肤设置...
+	Map colours	地图配色
+	Follow the skin	跟随皮肤
+	Light map	浅色地图
+	Dark map	深色地图
 	Import OSM Extract (.osm.pbf)...	导入 OSM 提取文件 (.osm.pbf)...
 	Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)	从文件添加图层... (GeoJSON、CSV、GPX、KML,任意坐标系)
 	New Scratch Layer...	新建临时图层...
@@ -407,6 +412,7 @@
 	Reset to palette	重置为调色板
 	Select a layer to style its symbol color.	选择一个图层以设置其符号颜色。
 	Processing Toolbox	处理工具箱
+	Search:	搜索:
 	Search algorithms. Click to run (dialog opens).	搜索算法。点击运行(会打开对话框)。
 	Overpass tag query into a new layer	Overpass 标签查询到新图层
 	Photon search into a point layer	Photon 搜索到点图层

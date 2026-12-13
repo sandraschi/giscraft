@@ -220,6 +220,7 @@
 	Planned Extensions & Roadmap	계획된 확장과 로드맵
 	Storytold Craft Ecosystem	Storytold Craft 생태계
 	No bundled skills found.	동봉된 스킬이 없습니다.
+	Arrive about {time}	도착 예정 {time}경
 	Off route by {off_m} m (Ctrl+D to route again)	경로에서 {off_m} m 벗어남(Ctrl+D로 다시 탐색)
 	Arrived at {to}	{to}에 도착했습니다
 	{left} to {to}, about {min} min	{to}까지 {left}, 약 {min}분
@@ -262,6 +263,10 @@
 	Skin	스킨
 	Toggle Daylight / dark	밝게 / 어둡게 전환
 	More skin settings...	스킨 설정 더 보기...
+	Map colours	지도 색상
+	Follow the skin	스킨 따르기
+	Light map	밝은 지도
+	Dark map	어두운 지도
 	Import OSM Extract (.osm.pbf)...	OSM 추출본 가져오기 (.osm.pbf)...
 	Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)	파일에서 레이어 추가... (GeoJSON, CSV, GPX, KML, 모든 좌표계)
 	New Scratch Layer...	새 임시 레이어...
@@ -407,6 +412,7 @@
 	Reset to palette	팔레트로 되돌리기
 	Select a layer to style its symbol color.	심볼 색을 꾸밀 레이어를 선택하세요.
 	Processing Toolbox	공간 처리 도구 상자
+	Search:	검색:
 	Search algorithms. Click to run (dialog opens).	알고리즘 검색. 클릭하면 실행됩니다(대화 상자가 열림).
 	Overpass tag query into a new layer	Overpass 태그 검색 결과를 새 레이어로
 	Photon search into a point layer	Photon 검색 결과를 점 레이어로

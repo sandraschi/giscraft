@@ -159,6 +159,38 @@ fn snapshot_directions_dialog_german() {
 }
 
 #[test]
+fn snapshot_follow_me_nav_card_and_route() {
+    let mut route = geom_feature(
+        r#"{"type":"LineString","coordinates":[[16.343,48.222],[16.35,48.2245],[16.357,48.228]]}"#,
+    );
+    route.layer_id = "route".to_string();
+    route.props = Some(r#"{"to":"Ueno Zoo","meters":1200,"minutes":15}"#.to_string());
+    let mut app = test_app(vec![route], true);
+    let mut row = test_app(Vec::new(), true).layers.remove(0);
+    row.id = "route".to_string();
+    row.name = "Route".to_string();
+    app.layers.push(row);
+    app.here = giscraft_core::position::Fix::manual(16.3465, 48.2233, "manual").ok();
+    app.follow = true;
+    if let Some(mut h) = harness([800.0, 500.0], app, |ui, app| app.map_canvas(ui)) {
+        h.run();
+        check(&mut h, "follow_me_nav_card");
+    }
+}
+
+#[test]
+fn snapshot_side_docks() {
+    let mut app = test_app(styled_features(), true);
+    app.selected = Some("rx".to_string());
+    if let Some(mut h) = harness([900.0, 700.0], app, |ui, app| {
+        app.left_docks(ui);
+        app.right_docks(ui);
+    }) {
+        check(&mut h, "side_docks");
+    }
+}
+
+#[test]
 fn snapshot_map_canvas_points_lines_polygons() {
     let app = test_app(styled_features(), true);
     if let Some(mut h) = harness([800.0, 600.0], app, |ui, app| app.map_canvas(ui)) {

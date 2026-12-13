@@ -190,7 +190,7 @@ impl GisCraftApp {
             .default_size(250.0)
             .size_range(170.0..=420.0)
             .show(ui, |ui| {
-                ui.heading(tr("Quick Start"));
+                crate::look::section_header(ui, &self.skin.palette(), &tr("Quick Start"));
                 ui.horizontal(|ui| {
                     if ui.button(tr("Find places (F3)")).clicked() {
                         self.find.toggle();
@@ -202,7 +202,7 @@ impl GisCraftApp {
                     }
                 });
                 ui.separator();
-                ui.heading(tr("Layers"));
+                crate::look::section_header(ui, &self.skin.palette(), &tr("Layers"));
                 let mut toggle: Option<(String, bool)> = None;
                 let mut remove_id: Option<String> = None;
                 let mut idx = 0_usize;
@@ -311,7 +311,7 @@ impl GisCraftApp {
             .default_size(280.0)
             .size_range(200.0..=480.0)
             .show(ui, |ui| {
-                ui.heading(tr("Layer Styling"));
+                crate::look::section_header(ui, &self.skin.palette(), &tr("Layer Styling"));
                 if let Some(id) = self.selected.clone() {
                     let stored = self
                         .layers
@@ -363,8 +363,12 @@ impl GisCraftApp {
                     ui.label(tr("Select a layer to style its symbol color."));
                 }
                 ui.separator();
-                ui.heading(tr("Processing Toolbox"));
-                ui.text_edit_singleline(&mut self.toolbox_query);
+                crate::look::section_header(ui, &self.skin.palette(), &tr("Processing Toolbox"));
+                ui.horizontal(|ui| {
+                    let l = ui.label(tr("Search:"));
+                    ui.text_edit_singleline(&mut self.toolbox_query)
+                        .labelled_by(l.id);
+                });
                 ui.label(tr("Search algorithms. Click to run (dialog opens)."));
                 let query = self.toolbox_query.trim().to_lowercase();
                 let mut open: Option<Dialog> = None;
@@ -418,7 +422,9 @@ impl GisCraftApp {
                     {
                         continue;
                     }
-                    if ui.button(tr(name)).on_hover_text(tr(about)).clicked() {
+                    if crate::look::tool_row(ui, &self.skin.palette(), &tr(name), &tr(about))
+                        .clicked()
+                    {
                         self.push_log(about.to_string());
                         open = Some(match name {
                             "Download OSM features" => Dialog::OsmDownload {
@@ -647,10 +653,32 @@ impl GisCraftApp {
                                     egui::Stroke::new(sym.line_width + 3.0, egui::Color32::WHITE),
                                 ));
                             }
-                            painter.add(egui::Shape::line(
-                                pts,
-                                egui::Stroke::new(sym.line_width, color),
-                            ));
+                            if feat.layer_id == "route" {
+                                let leg_color = feat
+                                    .props
+                                    .as_deref()
+                                    .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
+                                    .and_then(|v| {
+                                        v.get("color").and_then(|c| c.as_str()).map(str::to_string)
+                                    });
+                                let (line, casing) = crate::look::route_colors(
+                                    &self.skin.palette(),
+                                    leg_color.as_deref(),
+                                    self.dark_map(),
+                                );
+                                crate::look::route_line(
+                                    &painter,
+                                    pts,
+                                    sym.line_width,
+                                    line,
+                                    casing,
+                                );
+                            } else {
+                                painter.add(egui::Shape::line(
+                                    pts,
+                                    egui::Stroke::new(sym.line_width, color),
+                                ));
+                            }
                         }
                     }
                     None => {

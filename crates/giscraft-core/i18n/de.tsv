@@ -220,6 +220,7 @@
 	Planned Extensions & Roadmap	Geplante Erweiterungen & Roadmap
 	Storytold Craft Ecosystem	Storytold-Craft-Ökosystem
 	No bundled skills found.	Keine mitgelieferten Skills gefunden.
+	Arrive about {time}	Ankunft etwa {time}
 	Off route by {off_m} m (Ctrl+D to route again)	{off_m} m abseits der Route (Strg+D für neue Route)
 	Arrived at {to}	Angekommen: {to}
 	{left} to {to}, about {min} min	{left} bis {to}, etwa {min} min
@@ -262,6 +263,10 @@
 	Skin	Skin
 	Toggle Daylight / dark	Hell / dunkel umschalten
 	More skin settings...	Weitere Skin-Einstellungen...
+	Map colours	Kartenfarben
+	Follow the skin	Wie der Skin
+	Light map	Helle Karte
+	Dark map	Dunkle Karte
 	Import OSM Extract (.osm.pbf)...	OSM-Extrakt importieren (.osm.pbf)...
 	Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)	Layer aus Datei hinzufügen... (GeoJSON, CSV, GPX, KML, jedes KBS)
 	New Scratch Layer...	Neuer Scratch-Layer...
@@ -407,6 +412,7 @@
 	Reset to palette	Auf Palette zurücksetzen
 	Select a layer to style its symbol color.	Einen Layer wählen, um seine Symbolfarbe zu gestalten.
 	Processing Toolbox	Verarbeitungswerkzeuge
+	Search:	Suchen:
 	Search algorithms. Click to run (dialog opens).	Algorithmen suchen. Klicken zum Ausführen (Dialog öffnet sich).
 	Overpass tag query into a new layer	Overpass-Tagabfrage in einen neuen Layer
 	Photon search into a point layer	Photon-Suche in einen Punktlayer

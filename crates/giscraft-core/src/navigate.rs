@@ -207,6 +207,15 @@ pub async fn walk(
     Ok((r, a, b))
 }
 
+/// Local clock time ("14:35") `minutes` from now.
+pub fn arrival_clock(minutes: f64) -> Option<String> {
+    let secs = (minutes.max(0.0) * 60.0).round() as i64;
+    let at = jiff::Zoned::now()
+        .checked_add(jiff::SignedDuration::from_secs(secs))
+        .ok()?;
+    Some(format!("{:02}:{:02}", at.hour(), at.minute()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

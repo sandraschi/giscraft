@@ -219,6 +219,7 @@
 	Planned Extensions & Roadmap	Planned Extensions & Roadmap
 	Storytold Craft Ecosystem	Storytold Craft Ecosystem
 	No bundled skills found.	No bundled skills found.
+	Arrive about {time}	Arrive about {time}
 	Off route by {off_m} m (Ctrl+D to route again)	Off route by {off_m} m (Ctrl+D to route again)
 	Arrived at {to}	Arrived at {to}
 	{left} to {to}, about {min} min	{left} to {to}, about {min} min
@@ -261,6 +262,10 @@
 	Skin	Skin
 	Toggle Daylight / dark	Toggle Daylight / dark
 	More skin settings...	More skin settings...
+	Map colours	Map colours
+	Follow the skin	Follow the skin
+	Light map	Light map
+	Dark map	Dark map
 	Import OSM Extract (.osm.pbf)...	Import OSM Extract (.osm.pbf)...
 	Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)	Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)
 	New Scratch Layer...	New Scratch Layer...
@@ -406,6 +411,7 @@
 	Reset to palette	Reset to palette
 	Select a layer to style its symbol color.	Select a layer to style its symbol color.
 	Processing Toolbox	Processing Toolbox
+	Search:	Search:
 	Search algorithms. Click to run (dialog opens).	Search algorithms. Click to run (dialog opens).
 	Overpass tag query into a new layer	Overpass tag query into a new layer
 	Photon search into a point layer	Photon search into a point layer

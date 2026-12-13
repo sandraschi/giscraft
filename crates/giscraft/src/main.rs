@@ -36,6 +36,7 @@ mod dialogs;
 mod find_ui;
 mod help_view;
 mod locate;
+mod look;
 mod menu_bar;
 mod onboard;
 mod ops_layers;
@@ -124,6 +125,8 @@ struct LayerRow {
 struct GisCraftApp {
     db_path: String,
     locale: giscraft_core::i18n::AppLocale,
+    /// The tile textures in memory are the night (darkened) version.
+    tiles_dark: bool,
     layers: Vec<LayerRow>,
     features: Vec<store::StoredFeature>,
     selected: Option<String>,
@@ -243,6 +246,7 @@ impl GisCraftApp {
         let mut app = Self {
             db_path: db_path.clone(),
             locale: giscraft_core::i18n::AppLocale::default(),
+            tiles_dark: false,
             layers: Vec::new(),
             features: Vec::new(),
             selected: None,
@@ -1461,6 +1465,7 @@ mod tests {
         GisCraftApp {
             db_path: ":memory:".to_string(),
             locale: giscraft_core::i18n::AppLocale::default(),
+            tiles_dark: false,
             layers: vec![LayerRow {
                 id: "rx".to_string(),
                 name: "Rx".to_string(),

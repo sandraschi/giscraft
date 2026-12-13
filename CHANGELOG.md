@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Night map: with a dark skin the OpenStreetMap tiles are shown in a night version (brightness inverted and compressed, hue kept at reduced saturation, so water stays blue and parks green and labels turn light). View > Map colours picks Follow the skin (default), Light map or Dark map; the choice is saved in the setup file. Tile styles that are already dark and aerial imagery are left alone. Exports and the preview keep the light map.
+- Navigation card: while Follow me runs, the map shows a skinned card with the distance and time left, the arrival clock time ("Arrive about 12:16") and an accent strip that turns to the warning colour off route and to the OK colour on arrival.
+- Route lines are drawn thicker with a casing, in the skin accent colour or, for train and bus legs, in the line's own colour from the timetable.
+- Docks: section headers with the skin accent (Quick Start, Layers, Layer Styling, Processing Toolbox), and the toolbox lists each tool as a card with its description instead of a bare button with a tooltip. The toolbox search field now has a label (screen readers and the accessibility check).
+- New reference images: follow-me navigation card on a route, and both side docks.
+
 - Full interface translation on `craft-i18n` (the same engine as devcraft): English, German, French, Spanish, Japanese, Korean and Chinese. Every menu, dialog, panel, tooltip, the first-run tour, the settings and chat panes, the Find places categories, the project board templates and columns, the undo labels and the navigation status ("Off route by 85 m", "Arrived") come from `crates/giscraft-core/i18n/<lang>.tsv` (492 strings each; English is the key, a missing row falls back to English). The language picked on the menu bar is saved in the setup file; without a saved choice the app follows the system language. The LLM settings pane and the chat dock were partly hard-coded German; their source text is English now, with the German as a translation.
 - Two tests keep it that way: every string the app looks up (`tr`, `trf`, `n_`) must have a row in all seven catalogs, and no button, label, heading or tooltip may carry a hard-coded English literal (help prose excepted). New snapshot images show the menu bar in Japanese and the Directions dialog in German.
 - Still English for now: the long help prose (headings are translated), log lines (the toast colouring reads their English prefixes) and MCP/CLI output.
