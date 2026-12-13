@@ -158,6 +158,8 @@ pub struct TransitArgs<'a> {
     /// "YYYY-MM-DD"; default today in the feed's time zone.
     pub date: Option<&'a str>,
     pub layer_id: Option<&'a str>,
+    /// OSM extract for street walks (default `$GISCRAFT_ROUTING_PBF`); none: straight lines.
+    pub pbf: Option<&'a str>,
 }
 
 pub fn route_transit(a: &TransitArgs<'_>) -> Value {
@@ -188,7 +190,7 @@ pub fn route_transit(a: &TransitArgs<'_>) -> Value {
         },
     };
     let started = std::time::Instant::now();
-    let feed = match transit::read_feed(Path::new(&gtfs)) {
+    let feed = match transit::read_feeds(&transit::split_feeds(&gtfs)) {
         Ok(f) => f,
         Err(e) => return fail(OP, e),
     };
@@ -231,7 +233,21 @@ pub fn route_transit(a: &TransitArgs<'_>) -> Value {
             Ok(x) => x,
             Err(e) => return fail(OP, e),
         };
-    let trip = match net.plan((from.lng, from.lat), (to.lng, to.lat), depart_s) {
+    let walk_graph = routing_pbf(a.pbf).and_then(|pbf| {
+        let need = routing::area_for((from.lng, from.lat), (to.lng, to.lat)).ok()?;
+        Graph::open_covering(Path::new(&pbf), Some(need), Profile::Foot)
+            .ok()
+            .map(|(g, _)| g)
+    });
+    let street = |p: (f64, f64), q: (f64, f64)| {
+        walk_graph
+            .as_ref()
+            .and_then(|g| g.route(p, q).ok())
+            .map(|r| (r.coords, r.meters))
+    };
+    let walker: Option<transit::Walker<'_>> =
+        walk_graph.as_ref().map(|_| &street as transit::Walker<'_>);
+    let trip = match net.plan_with((from.lng, from.lat), (to.lng, to.lat), depart_s, walker) {
         Ok(t) => t,
         Err(e) => return fail(OP, e),
     };
@@ -272,5 +288,6 @@ pub fn route_transit(a: &TransitArgs<'_>) -> Value {
         "to": {"label": to.label, "lng": to.lng, "lat": to.lat},
         "layer_id": out_id,
         "timetable": {"stops": net.stop_count(), "time_zone": tz, "seconds": (load_s * 10.0).round() / 10.0},
+        "walks": if walk_graph.is_some() { "streets" } else { "straight lines (no extract: pass pbf or set GISCRAFT_ROUTING_PBF)" },
     })
 }

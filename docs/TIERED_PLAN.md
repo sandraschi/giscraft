@@ -122,6 +122,7 @@ Original order (2026-11-14):
 - [ ] iPhone: CoreLocation fix (objc2-core-location) in the iOS shell; ship a prepared city graph instead of preparing on the phone.
 - [x] Bike and car profiles from the same extract (one-way streets, speeds per road type): `route.plan`, Directions dialog (2026-12-06).
 - [x] Tokyo transit, first step: Toei GTFS (public) with RAPTOR (vulture), walking access and transfers, `route.transit`, Train / bus in Directions (2026-12-07).
+- [x] Transit walks along streets (walking graph) and several GTFS feeds at once, Toei train + Toei bus (2026-12-13, 0.5.1).
 - [ ] Tokyo Metro (ODPT developer key needed) and several feeds at once; JR is not open data.
 - [ ] Walking legs of transit trips on streets (the foot graph) instead of straight lines.
 - [x] Follow-me mode: position every 10 s, map follows, distance and time left, off route, arrived (Ctrl+Shift+L; 2026-12-06).

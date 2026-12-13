@@ -1,5 +1,11 @@
 # Changelog - giscraft
 
+## 0.5.1 - 2026-12-13
+
+- Public transport walks follow streets: with an OSM extract (`pbf` argument, `$GISCRAFT_ROUTING_PBF`, or the extract set in the Directions dialog) the walk to the first stop, changes between stops and the walk from the last stop are routed on the walking graph and drawn along the streets, and timed from the real distance at 4.8 km/h instead of a straight line times 1.3. The 30 nearest stops within 1.2 km of each end are timed this way; stops the street network does not reach are skipped. Without an extract the walks stay straight lines. The app shares the walking graph with Directions, so a Train / bus trip after a walking route reuses it. Kanto extract with Toei train and bus, 14 Dec 10:00: Roppongi Station to Ueno Zoo 41 min (180 m walk, Oedo line to Ueno-okachimachi, 596 m walk); Asakusa Station to Tokyo Tower 36 min (Asakusa line to Daimon, Oedo line to Akabanebashi, 555 m walk). First trip in a new area 80 s (preparing the walking graph), later ones about 12 s from a cold CLI, most of it reading the two feeds.
+- Several GTFS timetables at once: `gtfs` takes a list separated by `;` (MCP, CLI, `$GISCRAFT_TRANSIT_GTFS`, and the dialog's GTFS field). Each feed's ids get a prefix (`f1:`, `f2:` ...) so routes, trips, services and stops of different operators cannot overwrite each other, and walking changes connect stops of different feeds (train to bus). Toei train plus Toei bus (`https://api-public.odpt.org/api/v4/files/Toei/data/ToeiBus-GTFS.zip`, CC-BY-4.0): 5,514 stops, read and prepared in 3.9 s. Tokyo Metro and JR can be added the same way once their feeds are at hand (Metro needs a free ODPT developer key).
+- `route.transit` reports whether the walks followed streets (`walks`).
+
 ## 0.5.0 - 2026-12-08
 
 Changes since v0.4.0 (commit subjects, newest first):

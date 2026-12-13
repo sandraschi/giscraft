@@ -6,8 +6,13 @@
 //! destination connect to every stop within `ACCESS_M` (straight line times
 //! `DETOUR` at walking speed), and transfers walk between stops up to
 //! `TRANSFER_M` apart. A trip that is not faster than walking is reported as
-//! a walk. Walking legs are straight lines here; the street router can
-//! replace them later.
+//! a walk. With a `Walker` (the street router over an OSM extract) the walks
+//! to the first stop and from the last stop are timed on streets and drawn
+//! along them; without one they are straight lines times `DETOUR`.
+//!
+//! Several feeds can be read at once (`read_feeds`): each feed's ids get a
+//! prefix so they cannot collide, and walking transfers connect stops of
+//! different feeds (train to bus).
 //!
 //! Tokyo: Toei (subway lines, Nippori-Toneri Liner, Arakawa tram) publishes
 //! its GTFS without a key (CC-BY-4.0, public transport open data centre);
@@ -16,7 +21,9 @@ use crate::error::GisError;
 use crate::routing::{hav, WALK_KMH};
 use gtfs_structures::Gtfs;
 use jiff::civil::Date;
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use vulture::gtfs::GtfsTimetable;
 use vulture::{Duration, SecondOfDay, StopIdx, Timetable};
 
@@ -212,6 +219,117 @@ pub fn feed_timezone(gtfs: &Gtfs) -> String {
         .map_or_else(|| "UTC".to_string(), |a| a.timezone.clone())
 }
 
+/// Walks between two points along streets: (geometry, metres), or None when
+/// the street network does not connect them.
+pub type Walker<'a> = &'a dyn Fn((f64, f64), (f64, f64)) -> Option<(Vec<(f64, f64)>, f64)>;
+
+/// At most this many nearby stops get a street-routed access walk.
+pub const MAX_ACCESS_STOPS: usize = 30;
+
+/// Give every id of `g` the prefix `p` (stops, parent stations, routes,
+/// trips, services, shapes), so several feeds can share one timetable.
+fn prefix_feed(g: &mut Gtfs, p: &str) {
+    let pre = |id: &str| format!("{p}{id}");
+    let mut stops: HashMap<String, Arc<gtfs_structures::Stop>> =
+        HashMap::with_capacity(g.stops.len());
+    for (id, st) in g.stops.drain() {
+        let mut s = (*st).clone();
+        s.id = pre(&s.id);
+        s.parent_station = s.parent_station.as_deref().map(pre);
+        stops.insert(pre(&id), Arc::new(s));
+    }
+    let mut trips = HashMap::with_capacity(g.trips.len());
+    for (id, mut t) in g.trips.drain() {
+        t.id = pre(&t.id);
+        t.route_id = pre(&t.route_id);
+        t.service_id = pre(&t.service_id);
+        t.shape_id = t.shape_id.as_deref().map(pre);
+        for st in &mut t.stop_times {
+            if let Some(new) = stops.get(&pre(&st.stop.id)) {
+                st.stop = new.clone();
+            }
+        }
+        trips.insert(pre(&id), t);
+    }
+    let routes = g
+        .routes
+        .drain()
+        .map(|(id, mut r)| {
+            r.id = pre(&r.id);
+            (pre(&id), r)
+        })
+        .collect();
+    let calendar = g
+        .calendar
+        .drain()
+        .map(|(id, mut c)| {
+            c.id = pre(&c.id);
+            (pre(&id), c)
+        })
+        .collect();
+    let calendar_dates = g
+        .calendar_dates
+        .drain()
+        .map(|(id, mut v)| {
+            for d in &mut v {
+                d.service_id = pre(&d.service_id);
+            }
+            (pre(&id), v)
+        })
+        .collect();
+    let shapes = g
+        .shapes
+        .drain()
+        .map(|(id, mut v)| {
+            for sh in &mut v {
+                sh.id = pre(&sh.id);
+            }
+            (pre(&id), v)
+        })
+        .collect();
+    g.stops = stops;
+    g.trips = trips;
+    g.routes = routes;
+    g.calendar = calendar;
+    g.calendar_dates = calendar_dates;
+    g.shapes = shapes;
+}
+
+/// Read one or more GTFS feeds as one. One feed is read as it is; with
+/// several, each feed's ids get the prefix `f1:`, `f2:` ... The first
+/// feed's agency (and so its time zone) comes first.
+pub fn read_feeds(paths: &[PathBuf]) -> Result<Gtfs, GisError> {
+    let Some((first, rest)) = paths.split_first() else {
+        return Err(GisError::InvalidInput("no GTFS feed given".to_string()));
+    };
+    let mut base = read_feed(first)?;
+    if rest.is_empty() {
+        return Ok(base);
+    }
+    prefix_feed(&mut base, "f1:");
+    for (i, path) in rest.iter().enumerate() {
+        let mut g = read_feed(path)?;
+        prefix_feed(&mut g, &format!("f{}:", i + 2));
+        base.stops.extend(g.stops);
+        base.trips.extend(g.trips);
+        base.routes.extend(g.routes);
+        base.calendar.extend(g.calendar);
+        base.calendar_dates.extend(g.calendar_dates);
+        base.shapes.extend(g.shapes);
+        base.agencies.extend(g.agencies);
+    }
+    Ok(base)
+}
+
+/// Split "a.zip;b.zip" (also with newlines) into paths.
+pub fn split_feeds(text: &str) -> Vec<PathBuf> {
+    text.split([';', '\n'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
 /// A feed prepared for one service day.
 pub struct TransitNet {
     gtfs: Gtfs,
@@ -283,13 +401,38 @@ impl TransitNet {
         Some((s.longitude?, s.latitude?))
     }
 
-    /// Stops within `ACCESS_M` of `p`, with the walking time.
-    fn near(&self, p: (f64, f64)) -> Vec<(StopIdx, Duration)> {
-        self.stops
+    /// Stops within `ACCESS_M` (straight line) of `p`, nearest first, with
+    /// the walk to or from each: along streets with a walker, else a straight
+    /// line times `DETOUR`. Stops the streets do not reach are left out.
+    fn access(&self, p: (f64, f64), walker: Option<Walker<'_>>, outbound: bool) -> Vec<Access> {
+        let mut near: Vec<(StopIdx, (f64, f64), f64)> = self
+            .stops
             .iter()
-            .filter_map(|(idx, _, q)| {
-                let m = hav(p, *q);
-                (m <= ACCESS_M).then(|| (*idx, Duration::from_secs(walk_s(m))))
+            .map(|(idx, _, q)| (*idx, *q, hav(p, *q)))
+            .filter(|(_, _, m)| *m <= ACCESS_M)
+            .collect();
+        near.sort_by(|a, b| a.2.total_cmp(&b.2));
+        near.truncate(MAX_ACCESS_STOPS);
+        near.into_iter()
+            .filter_map(|(stop, q, m)| {
+                let (coords, meters, street) = match walker {
+                    Some(w) => {
+                        let (c, m) = if outbound { w(p, q)? } else { w(q, p)? };
+                        (c, m, true)
+                    }
+                    None => (if outbound { vec![p, q] } else { vec![q, p] }, m, false),
+                };
+                let secs = if street {
+                    (meters / (WALK_KMH / 3.6)).round() as u32
+                } else {
+                    walk_s(meters)
+                };
+                (meters <= ACCESS_M * 1.6).then_some(Access {
+                    stop,
+                    coords,
+                    meters,
+                    secs,
+                })
             })
             .collect()
     }
@@ -303,6 +446,32 @@ impl TransitNet {
             depart_s,
             arrive_s: depart_s + walk_s(meters),
             coords: vec![from.1, to.1],
+        }
+    }
+
+    /// A walk between stops (a transfer), along streets when a walker is given.
+    fn transfer_leg(
+        &self,
+        a: StopIdx,
+        b: StopIdx,
+        depart_s: u32,
+        walker: Option<Walker<'_>>,
+    ) -> Leg {
+        let (pa, pb) = (
+            self.stop_pos(a).unwrap_or_default(),
+            self.stop_pos(b).unwrap_or_default(),
+        );
+        let (na, nb) = (self.stop_name(a), self.stop_name(b));
+        match walker.and_then(|w| w(pa, pb)) {
+            Some((coords, meters)) => Leg::Walk {
+                from: na,
+                to: nb,
+                meters,
+                depart_s,
+                arrive_s: depart_s + (meters / (WALK_KMH / 3.6)).round() as u32,
+                coords,
+            },
+            None => Self::walk_leg((&na, pa), (&nb, pb), depart_s),
         }
     }
 
@@ -331,19 +500,47 @@ impl TransitNet {
     }
 
     /// Plan from `from` to `to` (lng/lat), leaving at `depart_s` seconds of
-    /// the service day.
+    /// the service day, with straight-line walks.
     pub fn plan(&self, from: (f64, f64), to: (f64, f64), depart_s: u32) -> Result<Trip, GisError> {
-        let walk_only = Trip {
-            legs: vec![Self::walk_leg(
-                ("start", from),
-                ("destination", to),
+        self.plan_with(from, to, depart_s, None)
+    }
+
+    /// Plan with an optional street walker for the walks.
+    pub fn plan_with(
+        &self,
+        from: (f64, f64),
+        to: (f64, f64),
+        depart_s: u32,
+        walker: Option<Walker<'_>>,
+    ) -> Result<Trip, GisError> {
+        let walk_only = match walker.and_then(|w| w(from, to)) {
+            Some((coords, meters)) => {
+                let arrive_s = depart_s + (meters / (WALK_KMH / 3.6)).round() as u32;
+                Trip {
+                    legs: vec![Leg::Walk {
+                        from: "start".to_string(),
+                        to: "destination".to_string(),
+                        meters,
+                        depart_s,
+                        arrive_s,
+                        coords,
+                    }],
+                    depart_s,
+                    arrive_s,
+                }
+            }
+            None => Trip {
+                legs: vec![Self::walk_leg(
+                    ("start", from),
+                    ("destination", to),
+                    depart_s,
+                )],
                 depart_s,
-            )],
-            depart_s,
-            arrive_s: depart_s + walk_s(hav(from, to)),
+                arrive_s: depart_s + walk_s(hav(from, to)),
+            },
         };
-        let origins = self.near(from);
-        let targets = self.near(to);
+        let origins = self.access(from, walker, true);
+        let targets = self.access(to, walker, false);
         if origins.is_empty() || targets.is_empty() {
             let which = if origins.is_empty() {
                 "start"
@@ -358,11 +555,19 @@ impl TransitNet {
                 ACCESS_M / 1000.0
             )));
         }
+        let from_ep: Vec<(StopIdx, Duration)> = origins
+            .iter()
+            .map(|a| (a.stop, Duration::from_secs(a.secs)))
+            .collect();
+        let to_ep: Vec<(StopIdx, Duration)> = targets
+            .iter()
+            .map(|a| (a.stop, Duration::from_secs(a.secs)))
+            .collect();
         let journeys = self
             .tt
             .query()
-            .from(origins.clone())
-            .to(targets)
+            .from(from_ep)
+            .to(to_ep)
             .max_transfers(6u8)
             .depart_at(SecondOfDay::from_secs(depart_s))
             .run();
@@ -382,32 +587,30 @@ impl TransitNet {
         if j.arrival().as_secs() >= walk_only.arrive_s {
             return Ok(walk_only);
         }
-        let origin_walk = origins
-            .iter()
-            .find(|(s, _)| *s == j.origin)
-            .map_or(Duration::from_secs(0), |(_, d)| *d);
+        let Some(first) = origins.iter().find(|a| a.stop == j.origin) else {
+            return Err(GisError::Protocol(
+                "journey starts at an unknown stop".to_string(),
+            ));
+        };
         let timed = j
-            .with_timing(&self.tt, SecondOfDay::from_secs(depart_s), origin_walk)
+            .with_timing(
+                &self.tt,
+                SecondOfDay::from_secs(depart_s),
+                Duration::from_secs(first.secs),
+            )
             .map_err(|e| GisError::Protocol(format!("trip reconstruction: {e:?}")))?;
-        let mut legs = Vec::new();
-        let o = self.stop_pos(j.origin).unwrap_or(from);
-        legs.push(Self::walk_leg(
-            ("start", from),
-            (&self.stop_name(j.origin), o),
+        let mut legs = vec![Leg::Walk {
+            from: "start".to_string(),
+            to: self.stop_name(j.origin),
+            meters: first.meters,
             depart_s,
-        ));
-        let mut here = (j.origin, depart_s + origin_walk.as_secs());
+            arrive_s: depart_s + first.secs,
+            coords: first.coords.clone(),
+        }];
+        let mut here = (j.origin, depart_s + first.secs);
         for t in &timed {
             if t.board != here.0 {
-                let (a, b) = (
-                    self.stop_pos(here.0).unwrap_or(o),
-                    self.stop_pos(t.board).unwrap_or(o),
-                );
-                legs.push(Self::walk_leg(
-                    (&self.stop_name(here.0), a),
-                    (&self.stop_name(t.board), b),
-                    here.1,
-                ));
+                legs.push(self.transfer_leg(here.0, t.board, here.1, walker));
             }
             let trip_id = self.tt.trip_id(t.trip).to_string();
             let route = self
@@ -449,12 +652,30 @@ impl TransitNet {
             });
             here = (t.alight, t.arrive.as_secs());
         }
-        let d = self.stop_pos(here.0).unwrap_or(to);
-        legs.push(Self::walk_leg(
-            (&self.stop_name(here.0), d),
-            ("destination", to),
-            here.1,
-        ));
+        // The last walk: the target access found for the stop we got off at
+        // (or a transfer to the target stop the search chose, then that walk).
+        if here.0 != j.target {
+            legs.push(self.transfer_leg(here.0, j.target, here.1, walker));
+            here.1 = legs.last().map_or(here.1, Leg::arrive_s);
+        }
+        match targets.iter().find(|a| a.stop == j.target) {
+            Some(last) => legs.push(Leg::Walk {
+                from: self.stop_name(j.target),
+                to: "destination".to_string(),
+                meters: last.meters,
+                depart_s: here.1,
+                arrive_s: here.1 + last.secs,
+                coords: last.coords.clone(),
+            }),
+            None => {
+                let d = self.stop_pos(j.target).unwrap_or(to);
+                legs.push(Self::walk_leg(
+                    (&self.stop_name(j.target), d),
+                    ("destination", to),
+                    here.1,
+                ));
+            }
+        }
         let arrive_s = legs.last().map_or(depart_s, Leg::arrive_s);
         Ok(Trip {
             legs,
@@ -462,6 +683,15 @@ impl TransitNet {
             arrive_s,
         })
     }
+}
+
+/// A walk between a point and a stop.
+#[derive(Debug, Clone)]
+struct Access {
+    stop: StopIdx,
+    coords: Vec<(f64, f64)>,
+    meters: f64,
+    secs: u32,
 }
 
 /// The trip as features: one line per leg (props: mode, line, colour,
@@ -589,6 +819,109 @@ mod tests {
             std::fs::write(dir.join(name), body).map_err(|e| GisError::Protocol(e.to_string()))?;
         }
         Ok(dir)
+    }
+
+    /// A second feed: a bus from North (its own stop N1 next to S4) further
+    /// north, with ids that collide with the first feed (route "A", trip ids).
+    fn bus_feed(tag: &str) -> Result<std::path::PathBuf, GisError> {
+        let dir =
+            std::env::temp_dir().join(format!("giscraft-gtfs-bus-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| GisError::Protocol(e.to_string()))?;
+        let mut stop_times =
+            String::from("trip_id,arrival_time,departure_time,stop_id,stop_sequence\n");
+        let mut trips = String::from("route_id,service_id,trip_id,trip_headsign\n");
+        for k in 0..12u32 {
+            let t0 = 8 * 3600 + 15 * 60 + k * 600;
+            trips.push_str(&format!("A,all,A{k},Hill\n"));
+            for (i, s) in ["S1", "S2"].iter().enumerate() {
+                let t = hhmm(t0 + i as u32 * 300);
+                stop_times.push_str(&format!("A{k},{t}:00,{t}:00,{s},{}\n", i + 1));
+            }
+        }
+        let files = [
+            ("agency.txt", "agency_id,agency_name,agency_url,agency_timezone\nB,Bus,https://example.org,Asia/Tokyo\n".to_string()),
+            ("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nS1,North bus,35.7202,139.7402\nS2,Hill,35.74,139.74\n".to_string()),
+            ("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\nA,B,10,Bus 10,3\n".to_string()),
+            ("trips.txt", trips),
+            ("stop_times.txt", stop_times),
+            (
+                "calendar.txt",
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nall,1,1,1,1,1,1,1,20260101,20261231\n"
+                    .to_string(),
+            ),
+        ];
+        for (name, body) in files {
+            std::fs::write(dir.join(name), body).map_err(|e| GisError::Protocol(e.to_string()))?;
+        }
+        Ok(dir)
+    }
+
+    #[test]
+    fn two_feeds_with_colliding_ids_make_one_network() -> Result<(), GisError> {
+        let (a, b) = (feed("multi")?, bus_feed("multi")?);
+        let date = parse_date("2026-12-07").ok_or_else(|| GisError::InvalidInput("date".into()))?;
+        let net = TransitNet::from_feed(read_feeds(&[a.clone(), b.clone()])?, date)?;
+        assert_eq!(net.stop_count(), 6, "both feeds' stops, none overwritten");
+        assert_eq!(net.timezone(), "Asia/Tokyo");
+        // West to Hill: line A, line B to North, walk to the bus stop, bus 10.
+        let trip = net.plan((139.7005, 35.7), (139.7401, 35.7401), 7 * 3600 + 58 * 60)?;
+        let lines: Vec<&str> = trip
+            .legs
+            .iter()
+            .filter_map(|l| match l {
+                Leg::Ride { line, .. } => Some(line.as_str()),
+                Leg::Walk { .. } => None,
+            })
+            .collect();
+        assert_eq!(lines, ["Line A", "Line B", "Bus 10"], "{}", trip.describe());
+        assert!(split_feeds("a.zip; b.zip\n").len() == 2);
+        let _ = std::fs::remove_dir_all(&a);
+        let _ = std::fs::remove_dir_all(&b);
+        Ok(())
+    }
+
+    #[test]
+    fn a_walker_shapes_and_times_the_walks() -> Result<(), GisError> {
+        let dir = feed("walker")?;
+        let date = parse_date("2026-12-07").ok_or_else(|| GisError::InvalidInput("date".into()))?;
+        let net = TransitNet::load(&dir, date)?;
+        // A pretend street network: every walk goes via a corner point and
+        // is 1.5 times the straight line.
+        let calls = std::cell::Cell::new(0);
+        let walker = |a: (f64, f64), b: (f64, f64)| {
+            calls.set(calls.get() + 1);
+            Some((vec![a, (a.0, b.1), b], hav(a, b) * 1.5))
+        };
+        let trip = net.plan_with(
+            (139.7005, 35.7),
+            (139.7405, 35.7205),
+            7 * 3600 + 58 * 60,
+            Some(&walker),
+        )?;
+        assert!(calls.get() >= 2);
+        let Some(Leg::Walk {
+            coords,
+            meters,
+            depart_s,
+            arrive_s,
+            ..
+        }) = trip.legs.first()
+        else {
+            return Err(GisError::Protocol(trip.describe()));
+        };
+        assert_eq!(coords.len(), 3, "the street geometry, not a straight line");
+        let expect = (meters / (WALK_KMH / 3.6)).round() as u32;
+        assert_eq!(arrive_s - depart_s, expect);
+        assert!(matches!(trip.legs.last(), Some(Leg::Walk { coords, .. }) if coords.len() == 3));
+        // Nothing reachable on the streets: no stop, so the trip is refused
+        // (start and destination are far apart).
+        let nowhere = |_: (f64, f64), _: (f64, f64)| None;
+        assert!(net
+            .plan_with((139.70, 35.70), (139.74, 35.75), 8 * 3600, Some(&nowhere))
+            .is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 
     #[test]

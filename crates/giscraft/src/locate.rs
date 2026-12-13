@@ -308,8 +308,16 @@ impl GisCraftApp {
             self.push_log("where to? type a place, 'lat, lng' or 'here'".to_string());
             return false;
         }
-        if !std::path::Path::new(&gtfs).exists() {
-            self.push_log(format!("no timetable at '{gtfs}': choose a GTFS zip"));
+        let feeds = transit::split_feeds(&gtfs);
+        if feeds.is_empty() {
+            self.push_log("choose a GTFS zip (several: separate them with ';')".to_string());
+            return false;
+        }
+        if let Some(missing) = feeds.iter().find(|f| !f.exists()) {
+            self.push_log(format!(
+                "no timetable at '{}': choose a GTFS zip",
+                missing.display()
+            ));
             return false;
         }
         if !depart.is_empty() && transit::parse_hhmm(&depart).is_none() {
@@ -322,6 +330,8 @@ impl GisCraftApp {
         }
         let here = self.here.clone();
         let slot = self.transit_net.clone();
+        let graph_slot = self.walk_graph.clone();
+        let pbf = self.routing_pbf.trim().to_string();
         let (tx, rx) = std::sync::mpsc::channel();
         self.pending = Some(rx);
         self.push_log(format!("public transport to {to} ..."));
@@ -335,8 +345,7 @@ impl GisCraftApp {
                         if day == today.to_string() {
                             (net, now_s)
                         } else {
-                            let feed = transit::read_feed(std::path::Path::new(&gtfs))
-                                .map_err(|e| e.to_string())?;
+                            let feed = transit::read_feeds(&feeds).map_err(|e| e.to_string())?;
                             let n = Arc::new(
                                 transit::TransitNet::from_feed(feed, today)
                                     .map_err(|e| e.to_string())?,
@@ -345,8 +354,7 @@ impl GisCraftApp {
                         }
                     }
                     _ => {
-                        let feed = transit::read_feed(std::path::Path::new(&gtfs))
-                            .map_err(|e| e.to_string())?;
+                        let feed = transit::read_feeds(&feeds).map_err(|e| e.to_string())?;
                         let (today, now_s) = transit::now_in(&transit::feed_timezone(&feed))
                             .map_err(|e| e.to_string())?;
                         let n = Arc::new(
@@ -371,8 +379,41 @@ impl GisCraftApp {
                         here.as_ref(),
                     ))
                     .map_err(|e| e.to_string())?;
+                // Walks along streets when an OSM extract is set (the walking
+                // graph is shared with Directions); else straight lines.
+                let (pa, pb) = ((a.lng, a.lat), (b.lng, b.lat));
+                let graph = (!pbf.is_empty() && std::path::Path::new(&pbf).exists())
+                    .then(|| {
+                        let need = giscraft_core::routing::area_for(pa, pb).ok()?;
+                        let cached = graph_slot.lock().ok().and_then(|s| s.clone());
+                        if let Some((p, g)) = cached {
+                            if p == pbf && g.profile() == Profile::Foot && g.covers(&need) {
+                                return Some(g);
+                            }
+                        }
+                        let (g, _) = Graph::open_covering(
+                            std::path::Path::new(&pbf),
+                            Some(need),
+                            Profile::Foot,
+                        )
+                        .ok()?;
+                        let g = Arc::new(g);
+                        if let Ok(mut s) = graph_slot.lock() {
+                            *s = Some((pbf.clone(), g.clone()));
+                        }
+                        Some(g)
+                    })
+                    .flatten();
+                let street = |p: (f64, f64), q: (f64, f64)| {
+                    graph
+                        .as_ref()
+                        .and_then(|g| g.route(p, q).ok())
+                        .map(|r| (r.coords, r.meters))
+                };
+                let walker: Option<transit::Walker<'_>> =
+                    graph.as_ref().map(|_| &street as transit::Walker<'_>);
                 let trip = net
-                    .plan((a.lng, a.lat), (b.lng, b.lat), depart_s)
+                    .plan_with(pa, pb, depart_s, walker)
                     .map_err(|e| e.to_string())?;
                 let features = transit::trip_features(&trip, &a, &b)
                     .into_iter()
