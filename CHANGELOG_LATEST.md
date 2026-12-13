@@ -1,3 +1,28 @@
+# GisCraft v0.5.1
+
+Tokyo transit, second step:
+
+- Train and bus trips walk along streets: with an OSM extract the walks to
+  the first stop, between stops and from the last stop follow the walking
+  graph and are timed from the real distance, not a straight line.
+- Several GTFS timetables at once: separate them with `;` (Toei train plus
+  Toei bus, ready for Tokyo Metro or JR feeds). Ids are kept apart per feed
+  and walking changes link stops across feeds.
+
+Roppongi Station to Ueno Zoo, Mon 14 Dec 10:00: 41 min (180 m walk, Oedo
+line, 596 m walk). Asakusa Station to Tokyo Tower: 36 min. Details in
+CHANGELOG.md.
+
+## Install
+
+Download the per-user `giscraft-0.5.1-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The owner's manual is attached as PDF
+(print, A5) and EPUB (phone, tablet, e-reader). The exes are unsigned:
+Windows SmartScreen may ask, choose "More info" then "Run anyway".
+
+---
+
 # GisCraft v0.5.0
 
 Changes since v0.4.0:

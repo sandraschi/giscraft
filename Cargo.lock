@@ -2162,7 +2162,7 @@ dependencies = [
 
 [[package]]
 name = "giscraft"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "craft-biz-ui",
  "eframe",
@@ -2179,7 +2179,7 @@ dependencies = [
 
 [[package]]
 name = "giscraft-core"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "crs-definitions",
  "fast_paths",
@@ -2204,7 +2204,7 @@ dependencies = [
 
 [[package]]
 name = "giscraft-mcp"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "clap",
  "giscraft-core",
@@ -2216,7 +2216,7 @@ dependencies = [
 
 [[package]]
 name = "giscraft-store"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "rusqlite",
  "serde",
@@ -2225,7 +2225,7 @@ dependencies = [
 
 [[package]]
 name = "giscraft-web"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "axum",
  "giscraft-core",
@@ -7082,7 +7082,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.5.0"
+version = "0.5.1"
 
 [[package]]
 name = "y4m"
