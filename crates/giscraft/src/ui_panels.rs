@@ -1,6 +1,7 @@
 //! Panels and windows drawn each frame: modals, status bar, docks, map canvas.
-#[allow(unused_imports)]
 use super::*;
+#[allow(unused_imports)]
+use crate::tr;
 
 impl GisCraftApp {
     /// Help modals, palette actions, About and Configuration windows.
@@ -95,23 +96,29 @@ impl GisCraftApp {
             }
         }
         if self.show_about {
-            egui::Window::new("About GISCraft").show(ui.ctx(), |ui| {
+            egui::Window::new(tr("About GISCraft")).show(ui.ctx(), |ui| {
                 ui.label(format!("GISCraft {}", env!("CARGO_PKG_VERSION")));
-                ui.label("Desktop GIS workbench: clean-room pure-Rust spatial core.");
-                ui.label("100% Safe Rust (#![deny(clippy::unwrap_used, expect_used, panic)]).");
-                ui.label("CLI + MCP (stdio) + native egui, one command bus.");
-                ui.label(
+                ui.label(crate::tr(
+                    "Desktop GIS workbench: clean-room pure-Rust spatial core.",
+                ));
+                ui.label(crate::tr(
+                    "100% Safe Rust (#![deny(clippy::unwrap_used, expect_used, panic)]).",
+                ));
+                ui.label(tr("CLI + MCP (stdio) + native egui, one command bus."));
+                ui.label(crate::tr(
                     "License: MIT OR Apache-2.0 | Tiles: (c) OpenStreetMap contributors (ODbL).",
-                );
-                ui.label("Workflow: overpass.query --live --ingest, then Fit data.");
-                if ui.button("Close").clicked() {
+                ));
+                ui.label(crate::tr(
+                    "Workflow: overpass.query --live --ingest, then Fit data.",
+                ));
+                if ui.button(tr("Close")).clicked() {
                     self.show_about = false;
                 }
             });
         }
         if self.show_settings {
-            egui::Window::new("Configuration").show(ui.ctx(), |ui| {
-                ui.label("Effective endpoints (read-only this session):");
+            egui::Window::new(tr("Configuration")).show(ui.ctx(), |ui| {
+                ui.label(tr("Effective endpoints (read-only this session):"));
                 ui.monospace(format!("project db : {}", self.db_path));
                 ui.monospace(format!(
                     "tiles      : {}",
@@ -125,17 +132,17 @@ impl GisCraftApp {
                     "overpass   : {}",
                     giscraft_core::overpass::overpass_url()
                 ));
-                ui.label("Override via environment before launch:");
+                ui.label(tr("Override via environment before launch:"));
                 ui.monospace("GISCRAFT_DB / GISCRAFT_TILES_URL / GISCRAFT_PHOTON_URL / GISCRAFT_OVERPASS_URL");
-                ui.label("Restart the app to apply changes.");
+                ui.label(tr("Restart the app to apply changes."));
                 ui.monospace(format!(
                     "setup file : {}",
                     giscraft_core::setup::setup_path().display()
                 ));
                 ui.separator();
-                ui.label(egui::RichText::new("Look").strong());
+                ui.label(egui::RichText::new(tr("Look")).strong());
                 skins::skin_settings_card(ui, &mut self.skin);
-                if ui.button("Close").clicked() {
+                if ui.button(tr("Close")).clicked() {
                     self.show_settings = false;
                 }
             });
@@ -183,19 +190,19 @@ impl GisCraftApp {
             .default_size(250.0)
             .size_range(170.0..=420.0)
             .show(ui, |ui| {
-                ui.heading("Quick Start");
+                ui.heading(tr("Quick Start"));
                 ui.horizontal(|ui| {
-                    if ui.button("Find places (F3)").clicked() {
+                    if ui.button(tr("Find places (F3)")).clicked() {
                         self.find.toggle();
                     }
-                    if ui.button("Go to... (Ctrl+G)").clicked() {
+                    if ui.button(tr("Go to... (Ctrl+G)")).clicked() {
                         self.dialog = Dialog::ZoomTo {
                             text: String::new(),
                         };
                     }
                 });
                 ui.separator();
-                ui.heading("Layers");
+                ui.heading(tr("Layers"));
                 let mut toggle: Option<(String, bool)> = None;
                 let mut remove_id: Option<String> = None;
                 let mut idx = 0_usize;
@@ -228,7 +235,8 @@ impl GisCraftApp {
                             };
                         }
                     });
-                    if self.selected.as_ref() == Some(&id) && ui.button("Remove selected").clicked()
+                    if self.selected.as_ref() == Some(&id)
+                        && ui.button(tr("Remove selected")).clicked()
                     {
                         remove_id = Some(id.clone());
                     }
@@ -254,7 +262,7 @@ impl GisCraftApp {
                 if let Some(id) = remove_id {
                     self.remove_layer_undoable(&id);
                 }
-                if ui.button("Add OSM data...").clicked() {
+                if ui.button(tr("Add OSM data...")).clicked() {
                     self.dialog = Dialog::OsmDownload {
                         key: String::new(),
                         value: String::new(),
@@ -262,28 +270,31 @@ impl GisCraftApp {
                     };
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Fit data").clicked() {
+                    if ui.button(tr("Fit data")).clicked() {
                         self.fit_requested = true;
                     }
-                    if ui.button("Refresh (F5)").clicked() {
+                    if ui.button(tr("Refresh (F5)")).clicked() {
                         self.refresh();
                         self.push_log("refreshed".to_string());
                     }
                 });
-                if ui.button("Attribute table (F6)").clicked() {
+                if ui.button(tr("Attribute table (F6)")).clicked() {
                     self.show_attributes = !self.show_attributes;
                 }
                 if let Some(feat) = self.selected_feature.and_then(|i| self.features.get(i)) {
                     let title = if feat.name.trim().is_empty() {
-                        format!("{} feature", feat.kind)
+                        crate::trf(
+                            "{kind} feature",
+                            &[("kind", feat.kind.to_string().as_str())],
+                        )
                     } else {
                         feat.name.clone()
                     };
                     let note = format!("{:.5}, {:.5} ({})", feat.lat, feat.lng, feat.kind);
                     let layer = Some(feat.layer_id.clone());
                     if ui
-                        .button("Pin selected to Board...")
-                        .on_hover_text("Create a Kanban card linked to this map feature")
+                        .button(tr("Pin selected to Board..."))
+                        .on_hover_text(tr("Create a Kanban card linked to this map feature"))
                         .clicked()
                     {
                         self.board.open_with_draft(title, note, layer);
@@ -300,7 +311,7 @@ impl GisCraftApp {
             .default_size(280.0)
             .size_range(200.0..=480.0)
             .show(ui, |ui| {
-                ui.heading("Layer Styling");
+                ui.heading(tr("Layer Styling"));
                 if let Some(id) = self.selected.clone() {
                     let stored = self
                         .layers
@@ -312,7 +323,10 @@ impl GisCraftApp {
                         .unwrap_or(None)
                         .unwrap_or_else(|| tiles::layer_color(&id));
                     let mut rgb = [r, g, b];
-                    ui.label(format!("Single symbol: {id}"));
+                    ui.label(crate::trf(
+                        "Single symbol: {id}",
+                        &[("id", id.to_string().as_str())],
+                    ));
                     if ui.color_edit_button_srgb(&mut rgb).changed() {
                         let hex = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
                         match self.open_db().and_then(|c| store::set_color(&c, &id, &hex)) {
@@ -331,7 +345,7 @@ impl GisCraftApp {
                     }
                     self.style_controls(ui, &id);
                     self.classify_controls(ui, &id);
-                    if !stored.is_empty() && ui.button("Reset to palette").clicked() {
+                    if !stored.is_empty() && ui.button(tr("Reset to palette")).clicked() {
                         match self.open_db().and_then(|c| store::set_color(&c, &id, "")) {
                             Ok(_) => {
                                 self.history.record(undo::Edit::Color {
@@ -346,45 +360,65 @@ impl GisCraftApp {
                         }
                     }
                 } else {
-                    ui.label("Select a layer to style its symbol color.");
+                    ui.label(tr("Select a layer to style its symbol color."));
                 }
                 ui.separator();
-                ui.heading("Processing Toolbox");
+                ui.heading(tr("Processing Toolbox"));
                 ui.text_edit_singleline(&mut self.toolbox_query);
-                ui.label("Search algorithms. Click to run (dialog opens).");
+                ui.label(tr("Search algorithms. Click to run (dialog opens)."));
                 let query = self.toolbox_query.trim().to_lowercase();
                 let mut open: Option<Dialog> = None;
                 for (name, about) in [
                     (
-                        "Download OSM features",
-                        "Overpass tag query into a new layer",
+                        crate::n_("Download OSM features"),
+                        crate::n_("Overpass tag query into a new layer"),
                     ),
                     (
-                        "Geocode places to layer",
-                        "Photon search into a point layer",
+                        crate::n_("Geocode places to layer"),
+                        crate::n_("Photon search into a point layer"),
                     ),
-                    ("Buffer", "Buffer points, lines or polygons in meters"),
-                    ("Clip", "Cut a layer by another layer's polygons"),
                     (
-                        "Directions",
-                        "Offline walk, bike or car route to a place (.osm.pbf)",
+                        crate::n_("Buffer"),
+                        crate::n_("Buffer points, lines or polygons in meters"),
                     ),
-                    ("Dissolve", "Merge polygons, optionally by attribute"),
-                    ("Create grid", "Rect or hex grid over a bbox"),
-                    ("Nearest neighbor join", "Hub lines to closest features"),
-                    ("Geodesic shape", "True-distance circle, ellipse or line"),
                     (
-                        "Doppler locate",
-                        "Match curves to ADS-B tracks (colsto method)",
+                        crate::n_("Clip"),
+                        crate::n_("Cut a layer by another layer's polygons"),
+                    ),
+                    (
+                        crate::n_("Directions"),
+                        crate::n_("Offline walk, bike or car route to a place (.osm.pbf)"),
+                    ),
+                    (
+                        crate::n_("Dissolve"),
+                        crate::n_("Merge polygons, optionally by attribute"),
+                    ),
+                    (
+                        crate::n_("Create grid"),
+                        crate::n_("Rect or hex grid over a bbox"),
+                    ),
+                    (
+                        crate::n_("Nearest neighbor join"),
+                        crate::n_("Hub lines to closest features"),
+                    ),
+                    (
+                        crate::n_("Geodesic shape"),
+                        crate::n_("True-distance circle, ellipse or line"),
+                    ),
+                    (
+                        crate::n_("Doppler locate"),
+                        crate::n_("Match curves to ADS-B tracks (colsto method)"),
                     ),
                 ] {
                     if !query.is_empty()
                         && !name.to_lowercase().contains(&query)
                         && !about.to_lowercase().contains(&query)
+                        && !tr(name).to_lowercase().contains(&query)
+                        && !tr(about).to_lowercase().contains(&query)
                     {
                         continue;
                     }
-                    if ui.button(name).clicked() {
+                    if ui.button(tr(name)).on_hover_text(tr(about)).clicked() {
                         self.push_log(about.to_string());
                         open = Some(match name {
                             "Download OSM features" => Dialog::OsmDownload {
@@ -483,11 +517,7 @@ impl GisCraftApp {
     pub(crate) fn map_canvas(&mut self, ui: &mut egui::Ui) {
         egui::CentralPanel::default().show(ui, |ui| {
             if self.show_llm_settings {
-                let back_label = if self.locale == giscraft_core::i18n::AppLocale::De {
-                    "<- Zurueck zur Karte"
-                } else {
-                    "<- Back to Map"
-                };
+                let back_label = tr("<- Back to map");
                 ui.horizontal(|ui| {
                     if ui.button(back_label).clicked() {
                         self.show_llm_settings = false;
@@ -502,9 +532,12 @@ impl GisCraftApp {
                 .iter()
                 .filter(|f| self.is_visible(f.layer_id.as_str()))
                 .count();
-            ui.heading(format!(
-                "Map canvas ({shown} points, z{:.1}, zoom: wheel)",
-                self.zoom
+            ui.heading(crate::trf(
+                "Map canvas ({shown} points, z{zoom}, zoom: wheel)",
+                &[
+                    ("shown", shown.to_string().as_str()),
+                    ("zoom", format!("{:.1}", self.zoom).as_str()),
+                ],
             ));
             let (resp, painter) =
                 ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());

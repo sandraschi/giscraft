@@ -180,13 +180,16 @@ impl GisCraftApp {
             .unwrap_or("destination");
         let p = giscraft_core::navigate::progress(&line, (f.lng, f.lat))?;
         if p.off_m > OFF_ROUTE_M.max(f.accuracy_m.unwrap_or(0.0)) {
-            return Some(format!(
-                "Off route by {:.0} m (Ctrl+D to route again)",
-                p.off_m
+            return Some(crate::trf(
+                "Off route by {off_m} m (Ctrl+D to route again)",
+                &[("off_m", format!("{:.0}", p.off_m).as_str())],
             ));
         }
         if p.left_m < ARRIVED_M {
-            return Some(format!("Arrived at {to}"));
+            return Some(crate::trf(
+                "Arrived at {to}",
+                &[("to", to.to_string().as_str())],
+            ));
         }
         let left = if p.left_m >= 1000.0 {
             format!("{:.1} km", p.left_m / 1000.0)
@@ -197,9 +200,22 @@ impl GisCraftApp {
         let total_min = props.get("minutes").and_then(|v| v.as_f64()).unwrap_or(0.0);
         if total_m > 0.0 && total_min > 0.0 {
             let min = (total_min * p.left_m / total_m).round().max(1.0);
-            Some(format!("{left} to {to}, about {min:.0} min"))
+            Some(crate::trf(
+                "{left} to {to}, about {min} min",
+                &[
+                    ("left", left.to_string().as_str()),
+                    ("to", to.to_string().as_str()),
+                    ("min", format!("{:.0}", min).as_str()),
+                ],
+            ))
         } else {
-            Some(format!("{left} to {to}"))
+            Some(crate::trf(
+                "{left} to {to}",
+                &[
+                    ("left", left.to_string().as_str()),
+                    ("to", to.to_string().as_str()),
+                ],
+            ))
         }
     }
 

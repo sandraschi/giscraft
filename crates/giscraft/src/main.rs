@@ -9,6 +9,23 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
+/// Interface text in the active locale (English is the key; see
+/// `giscraft_core::i18n`).
+pub(crate) fn tr(english: &str) -> String {
+    giscraft_core::i18n::tr(english)
+}
+
+/// Translate a template, then fill its `{name}` placeholders.
+pub(crate) fn trf(english: &str, args: &[(&str, &str)]) -> String {
+    giscraft_core::i18n::trf(english, args)
+}
+
+/// Marks English text that is translated later, where it is shown (tables of
+/// labels); returns it unchanged so the catalog check can find it.
+pub(crate) const fn n_(english: &'static str) -> &'static str {
+    english
+}
+
 mod attribute_table;
 mod board_ui;
 mod canvas_tiles;
@@ -795,6 +812,15 @@ impl GisCraftApp {
             "setup saved to {}",
             giscraft_core::setup::setup_path().display()
         ));
+        // The language picked on the menu bar while the tour was open wins.
+        let mut setup = setup;
+        let code = self.locale.code().to_string();
+        if setup.locale.as_deref() != Some(code.as_str()) {
+            setup.locale = Some(code);
+            if let Err(e) = setup.save(&giscraft_core::setup::setup_path()) {
+                self.push_log(format!("language not saved: {e}"));
+            }
+        }
         self.setup = setup;
     }
 
@@ -919,14 +945,17 @@ impl eframe::App for GisCraftApp {
         if self.chat_dock.busy || self.settings.scanning || self.settings.testing {
             ui.ctx().request_repaint();
         }
-        let chat_status = format!(
-            "Layers: {} | Center: ({:.4}, {:.4}) | Zoom: {:.1}",
-            self.layers.len(),
-            self.center_lat,
-            self.center_lng,
-            self.zoom
+        let chat_status = crate::trf(
+            "Layers: {n} | Center: ({center_lat}, {center_lng}) | Zoom: {zoom}",
+            &[
+                ("n", self.layers.len().to_string().as_str()),
+                ("center_lat", format!("{:.4}", self.center_lat).as_str()),
+                ("center_lng", format!("{:.4}", self.center_lng).as_str()),
+                ("zoom", format!("{:.1}", self.zoom).as_str()),
+            ],
         );
         self.chat_dock.db_path = Some(self.db_path.clone());
+        giscraft_core::i18n::set_active(self.locale);
         self.chat_dock.sync_locale(self.locale);
         self.chat_dock.poll(&chat_status);
         self.settings.poll(&mut self.chat_dock);
@@ -1103,6 +1132,7 @@ fn control_port_from_args() -> Option<u16> {
 }
 
 fn main() {
+    giscraft_core::i18n::init();
     if std::env::args().any(|arg| arg == "--smoke") {
         return smoke();
     }
@@ -1172,6 +1202,13 @@ fn main() {
             if let Some(n) = setup_note {
                 app.push_log(n);
             }
+            // Interface language: the saved choice, else the system's.
+            app.locale = saved
+                .as_ref()
+                .and_then(|s| s.locale.as_deref())
+                .map(giscraft_core::i18n::AppLocale::from_code)
+                .unwrap_or_else(giscraft_core::i18n::system_locale);
+            giscraft_core::i18n::set_active(app.locale);
             app.setup = saved.unwrap_or_default();
             Ok(Box::new(app))
         }),

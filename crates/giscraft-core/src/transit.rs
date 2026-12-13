@@ -125,7 +125,7 @@ impl Trip {
         (self.arrive_s.saturating_sub(self.depart_s) + 30) / 60
     }
 
-    /// "34 min, 09:02 to 09:36: walk 5 min, Õñºµ▒ƒµê©þÀÜ Õà¡µ£¼µ£¿ to õ©èÚçÄÕ¥íÕ¥Æþö║ (6 stops), walk 7 min"
+    /// "34 min, 09:02 to 09:36: walk 5 min, Oedo line Roppongi to Ueno-okachimachi (6 stops), walk 7 min"
     pub fn describe(&self) -> String {
         let parts: Vec<String> = self
             .legs

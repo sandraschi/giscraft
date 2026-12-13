@@ -1,0 +1,494 @@
+# giscraft interface, ja. One row per string: context, English source, translation.
+# Placeholders such as {n} must match the English. Keep shortcuts (Ctrl+...) as they are.
+	(unnamed)	(名称なし)
+	Attribute table: {name}	属性テーブル: {name}
+	Attribute table	属性テーブル
+	Close	閉じる
+	Select a layer to list its features.	地物を一覧表示するレイヤを選択してください。
+	This layer has no features.	このレイヤには地物がありません。
+	{n} features. Click a row to highlight it on the map.	{n} 件の地物。行をクリックすると地図上で強調表示します。
+	{hidden} more attribute columns not shown (the {MAX_ATTR_COLUMNS} most common are).	属性列があと {hidden} 個あります(表示は上位 {MAX_ATTR_COLUMNS} 個のみ)。
+	Weekend Trip	週末旅行
+	Pick neighborhood and must-see spots	エリアと必見スポットを決める
+	Use Find places (F3) to drop pins	場所を探す (F3) でピンを置く
+	Check transit or walking times	電車や徒歩の所要時間を調べる
+	Use View > Directions (Ctrl+D)	表示 > 経路 (Ctrl+D) を使う
+	Export map PNG for offline sharing	オフライン共有用に地図を PNG で書き出す
+	Use File > Export > Map as PNG (Ctrl+E)	ファイル > エクスポート > 地図を PNG で (Ctrl+E) を使う
+	Apartment Hunt	部屋探し
+	Import shortlist CSV or drop pins	候補の CSV を読み込むかピンを置く
+	Drag a CSV with lat/lng onto the map	lat/lng 付きの CSV を地図にドラッグ
+	Check nearby pharmacies, transit & parks	近くの薬局・駅・公園を調べる
+	Use Find places (F3) around each listing	各物件の周辺を場所を探す (F3) で調べる
+	Schedule viewings & note pros/cons	内見の予定を立て、長所と短所をメモする
+	Pin each listing to a card with notes	各物件をメモ付きでカードに留める
+	Neighborhood Audit	近所チェック
+	Download local POIs from OpenStreetMap	OpenStreetMap から周辺の POI をダウンロード
+	Use Find places (F3) or Processing > OSM	場所を探す (F3) か 処理 > OSM を使う
+	Walk route and verify opening hours	経路を歩いて営業時間を確かめる
+	Use View > Follow Me (Ctrl+Shift+L)	表示 > 追従 (Ctrl+Shift+L) を使う
+	Export verified GeoJSON for uMap / OSM	確認済みの GeoJSON を uMap / OSM 用に書き出す
+	Use File > Export > Selected Layer as GeoJSON	ファイル > エクスポート > 選択レイヤを GeoJSON で を使う
+	Hike Prep	ハイキング準備
+	Import GPX track	GPX トラックを読み込む
+	Drag a .gpx file onto the map window	.gpx ファイルを地図ウィンドウにドラッグ
+	Check shelters, water & transit stops	避難小屋・水場・停留所を調べる
+	Use Find places (F3) along the trail	登山道沿いを場所を探す (F3) で調べる
+	Save printable trail map PNG	印刷用の登山道マップを PNG で保存
+	Seeded {count} cards from '{template_name}'.	「{template_name}」から {count} 枚のカードを作成しました。
+	Project Board	プロジェクトボード
+	New card...	新しいカード...
+	Templates	テンプレート
+	Undo	元に戻す
+	Reload	再読み込み
+	New card	新しいカード
+	Column	列
+	Title	タイトル
+	Note	メモ
+	Layer	レイヤ
+	None	なし
+	Add	追加
+	Cancel	キャンセル
+	Select the layer and fit the map to it	レイヤを選択して地図をそこに合わせる
+	Note:	メモ:
+	Save note	メモを保存
+	Remove card	カードを削除
+	Hello! I am the GISCraft Advisor (maps, places, layers, routing, Overpass). Try asking:	こんにちは!GISCraft アドバイザーです(地図、場所、レイヤ、経路、Overpass)。例えばこう聞いてください:
+	What layers and features are in this project?	このプロジェクトにはどんなレイヤと地物がありますか?
+	Find pharmacies or cafes in the current map area.	表示中の範囲で薬局かカフェを探して。
+	Look up coordinates for Vienna or Tokyo.	ウィーンか東京の座標を調べて。
+	Maximum tool rounds (6) reached.	ツール呼び出しの上限 (6 回) に達しました。
+	GISCraft Advisor	GISCraft アドバイザー
+	Normal	標準
+	Max	最大化
+	Clear	クリア
+	Auto / Settings...	自動 / 設定...
+	Tools	ツール
+	View prompt	プロンプトを表示
+	Note: the chat sends GIS data to {label}.	注意: チャットは GIS データを {label} に送信します。
+	Allow once	今回だけ許可
+	Deny	拒否
+	Error: {err}	エラー: {err}
+	Retry	再試行
+	LLM & Settings	LLM と設定
+	Thinking...	考え中...
+	Send	送信
+	Ask about layers, CRS, WKT, buffers, grids...	レイヤ、CRS、WKT、バッファ、グリッドについて質問...
+	Chat preprompt (skills + live status)	チャットのプリプロンプト(スキル + ライブ状態)
+	Single symbol	単一シンボル
+	Categorized (one colour per value)	分類(値ごとに 1 色)
+	Graduated (numeric classes)	段階区分(数値クラス)
+	Colour by attribute	属性で色分け
+	No attributes to colour by. GeoJSON properties, extra CSV columns and OSM tags become attributes on import.	色分けに使える属性がありません。GeoJSON のプロパティ、CSV の追加列、OSM タグは読み込み時に属性になります。
+	Field: {field}	フィールド: {field}
+	Classes	クラス数
+	Equal interval	等間隔
+	Quantile (equal counts)	分位数(件数が均等)
+	Add XYZ Tile Layer	XYZ タイルレイヤを追加
+	Name:	名前:
+	URL template ({z}/{x}/{y}):	URL テンプレート ({z}/{x}/{y}):
+	Add Layer from File	ファイルからレイヤを追加
+	GeoJSON, CSV, GPX or KML. Attributes are kept.	GeoJSON、CSV、GPX、KML。属性は保持されます。
+	Browse...	参照...
+	Vector data	ベクタデータ
+	Coordinate system of the file (empty: WGS84, or what a GeoJSON declares):	ファイルの座標系(空欄: WGS84、または GeoJSON の宣言どおり):
+	Import	読み込み
+	Export Selected Layer	選択レイヤをエクスポート
+	Layer: {layer}	レイヤ: {layer}
+	(none selected)	(未選択)
+	Coordinate system to write (empty: WGS84):	書き出す座標系(空欄: WGS84):
+	Save as GeoJSON...	GeoJSON で保存...
+	New Scratch Layer	新しい一時レイヤ
+	Geometry:	ジオメトリ:
+	Create	作成
+	Download OSM features	OSM 地物をダウンロード
+	Tag key:	タグのキー:
+	Tag value:	タグの値:
+	Common POIs (tap to fill):	よく使う POI(タップで入力):
+	Cafes	カフェ
+	Pharmacies	薬局
+	Bike shops	自転車店
+	Restaurants	レストラン
+	Bars	バー
+	ATMs	ATM
+	Locksmiths	鍵屋
+	Bakeries	パン屋
+	Supermarkets	スーパー
+	Restrict to map canvas extent	地図の表示範囲に限定
+	Download	ダウンロード
+	Geocode places to layer	場所をジオコーディングしてレイヤへ
+	Place query:	検索する場所:
+	Limit (1-50):	件数上限 (1-50):
+	Geocode	ジオコーディング
+	Show WKT as layer	WKT をレイヤとして表示
+	WKT (POINT / LINESTRING / POLYGON + MULTI, 2D):	WKT (POINT / LINESTRING / POLYGON + MULTI、2D):
+	Layer id:	レイヤ ID:
+	Show	表示
+	Go to place	場所へ移動
+	Place name or lat, lng (e.g. Tokyo, or 35.68, 139.77):	地名または lat, lng(例: 東京、または 35.68, 139.77):
+	Go	移動
+	Create grid	グリッドを作成
+	South:	南:
+	West:	西:
+	North:	北:
+	East:	東:
+	Cell size (m):	セルサイズ (m):
+	Hex (unchecked = rectangles)	六角形(チェックなし = 長方形)
+	Build	作成
+	Nearest neighbor join	最近傍結合
+	Source layer (hubs start here):	入力レイヤ(線の始点):
+	Target layer (nearest match):	対象レイヤ(最も近い一致):
+	Output layer (empty = <source>-nearest):	出力レイヤ(空欄 = <入力>-nearest):
+	Join	結合
+	Geodesic shape	測地線図形
+	Shape: circle, ellipse or line:	図形: 円、楕円、線:
+	Center lng:	中心 lng:
+	Center lat:	中心 lat:
+	Circle radius (m):	円の半径 (m):
+	Ellipse major/minor/bearing:	楕円 長軸/短軸/方位:
+	Line end lng/lat:	線の終点 lng/lat:
+	Doppler locate	ドップラー測位
+	Capture JSON (tracks + curves):	キャプチャ JSON(トラック + 曲線):
+	Output layer (bbox = current canvas):	出力レイヤ(bbox = 現在の表示範囲):
+	Locate	測位
+	Buffer	バッファ
+	Distance in meters (selected layer; points become circles, lines and polygons are buffered, negative shrinks polygons):	距離(メートル。選択レイヤ。点は円に、線とポリゴンはバッファに。負の値はポリゴンを縮小):
+	Clip	クリップ
+	Clip the selected layer by the polygons of:	選択レイヤを次のポリゴンでクリップ:
+	Clip layer	クリップ用レイヤ
+	(choose a layer)	(レイヤを選択)
+	Keep what lies outside instead	代わりに外側を残す
+	not set	未設定
+	Directions	経路
+	My position: {here_label}	現在地: {here_label}
+	Locate me (Ctrl+L)	現在地を取得 (Ctrl+L)
+	Use map centre	地図の中心を使う
+	From (here, a place, or lat, lng):	出発地(現在地、場所、または lat, lng):
+	By:	移動手段:
+	Walk	徒歩
+	Bike	自転車
+	Car	車
+	Train / bus	電車 / バス
+	To:	目的地:
+	Timetable (GTFS zip, e.g. Toei-Train-GTFS.zip):	時刻表(GTFS zip、例: Toei-Train-GTFS.zip):
+	Leave at (HH:MM, empty: now):	出発時刻(HH:MM、空欄: 今):
+	Map data (.osm.pbf; the first route prepares it, later ones are instant):	地図データ(.osm.pbf。最初の経路検索で準備し、以降は即時):
+	Route	経路を検索
+	Import OSM Extract (.osm.pbf)	OSM 抽出データを読み込み (.osm.pbf)
+	Offline: read tagged features from a local extract (e.g. a Geofabrik download).	オフライン: ローカルの抽出データ(Geofabrik のダウンロードなど)からタグ付き地物を読み込みます。
+	Tag filter (key or key=value, comma = or):	タグフィルタ(キーまたは キー=値、カンマ = または):
+	Points only (skip ways, one pass)	点のみ(ウェイを省略、1 パス)
+	Only the current map view	現在の表示範囲のみ
+	Dissolve	ディゾルブ
+	Merge the selected layer's polygons. Group by attribute (empty = one area):	選択レイヤのポリゴンを統合します。属性でグループ化(空欄 = 1 つの領域):
+	WGS84 (EPSG:4326)	WGS84 (EPSG:4326)
+	Could not search {label}: {err}	{label} を検索できませんでした: {err}
+	Find places	場所を探す
+	Pick what you are looking for. GISCraft searches the part of the map you can see and puts the results on the map, nearest first.	探したいものを選んでください。GISCraft は表示中の地図の範囲を検索し、近い順に結果を地図に表示します。
+	The map shows too large an area. Zoom in to a town or district first (Ctrl+G jumps to a place).	表示範囲が広すぎます。まず市や区まで拡大してください(Ctrl+G で場所へ移動)。
+	Filter:	絞り込み:
+	Searching {label} in this map view...	この表示範囲で {label} を検索中...
+	Another download is running; search when it has finished.	別のダウンロードが実行中です。終わってから検索してください。
+	Help > First-run Setup can test the Overpass server and find a working mirror.	ヘルプ > 初期設定 で Overpass サーバーをテストし、使えるミラーを探せます。
+	No {what} in this map view. Zoom out a little or move the map, then try again.	この表示範囲に {what} はありません。少し縮小するか地図を動かして、もう一度お試しください。
+	 (the first 100; zoom in for the rest)	(最初の 100 件。残りは拡大してください)
+	Distances from where you searched.	検索した地点からの距離です。
+	(no name)	(名称なし)
+	Show on the map	地図に表示
+	GISCraft Help Center	GISCraft ヘルプセンター
+	Keyboard Shortcuts	キーボードショートカット
+	Project Files	プロジェクトファイル
+	Editing	編集
+	Canvas & Navigation	地図とナビゲーション
+	Layers & Attribute Table	レイヤと属性テーブル
+	AI Chat & Help	AI チャットとヘルプ
+	Licenses & Notices	ライセンスと表記
+	GISCraft Licensing & Safety Guarantees	GISCraft のライセンスと安全性の保証
+	Map Data & External Services	地図データと外部サービス
+	Key Rust Crate Attributions	主な Rust クレート
+	Command Palette	コマンドパレット
+	Type a command (e.g. buffer, geocoder, shortcuts, skills)...	コマンドを入力(例: buffer、geocoder、shortcuts、skills)...
+	No matching commands.	一致するコマンドはありません。
+	What GISCraft Is & Does	GISCraft とは
+	5-Step First-Run Tour	5 ステップの初回ツアー
+	5-Crate Workspace Architecture	5 クレート構成のワークスペース
+	Core Spatial Capabilities	主な空間機能
+	Desktop GUI Workflow	デスクトップ GUI での作業
+	CLI (--json) Workflow	CLI (--json) での作業
+	MCP stdio & Live GUI Bridge	MCP stdio と GUI ライブブリッジ
+	Practical Workflow Tips	実用的なヒント
+	Planned Extensions & Roadmap	今後の拡張とロードマップ
+	Storytold Craft Ecosystem	Storytold Craft エコシステム
+	No bundled skills found.	同梱スキルが見つかりません。
+	Off route by {off_m} m (Ctrl+D to route again)	経路から {off_m} m 外れています(Ctrl+D で再検索)
+	Arrived at {to}	{to} に到着しました
+	{left} to {to}, about {min} min	{to} まで {left}、約 {min} 分
+	{left} to {to}	{to} まで {left}
+	Layers: {n} | Center: ({center_lat}, {center_lng}) | Zoom: {zoom}	レイヤ: {n} | 中心: ({center_lat}, {center_lng}) | ズーム: {zoom}
+	File	ファイル
+	New Project... (Ctrl+N)	新規プロジェクト... (Ctrl+N)
+	Open Project... (Ctrl+O)	プロジェクトを開く... (Ctrl+O)
+	Open Recent	最近使ったプロジェクト
+	No recent projects yet	最近使ったプロジェクトはまだありません
+	File not found	ファイルが見つかりません
+	Clear Recent Projects	最近使ったプロジェクトをクリア
+	Save Project As... (Ctrl+Shift+S)	名前を付けてプロジェクトを保存... (Ctrl+Shift+S)
+	Save (changes save automatically)	保存(変更は自動保存されます)
+	Export	エクスポート
+	Map as PNG... (Ctrl+E)	地図を PNG で... (Ctrl+E)
+	Selected Layer as GeoJSON...	選択レイヤを GeoJSON で...
+	Clear Project (click again to wipe all layers)	プロジェクトをクリア(もう一度クリックで全レイヤを削除)
+	Clear Project...	プロジェクトをクリア...
+	Quit (Ctrl+Q)	終了 (Ctrl+Q)
+	Undo {l} (Ctrl+Z)	{l} を元に戻す (Ctrl+Z)
+	Undo (Ctrl+Z)	元に戻す (Ctrl+Z)
+	Redo {l} (Ctrl+Y)	{l} をやり直す (Ctrl+Y)
+	Redo (Ctrl+Y)	やり直す (Ctrl+Y)
+	Remove Selected Layer (Delete)	選択レイヤを削除 (Delete)
+	Preferences... (Ctrl+,)	環境設定... (Ctrl+,)
+	LLM & Chat Settings...	LLM とチャットの設定...
+	Locate Me (Ctrl+L)	現在地を取得 (Ctrl+L)
+	Stop Following Me (Ctrl+Shift+L)	追従をやめる (Ctrl+Shift+L)
+	Follow Me (Ctrl+Shift+L)	追従 (Ctrl+Shift+L)
+	Directions... (Ctrl+D)	経路... (Ctrl+D)
+	Go to place... (Ctrl+G)	場所へ移動... (Ctrl+G)
+	Panels	パネル
+	Layers Panel (F7)	レイヤパネル (F7)
+	Styling & Toolbox (F8)	スタイルとツールボックス (F8)
+	Attribute Table (F6)	属性テーブル (F6)
+	Find Places (F3)	場所を探す (F3)
+	Project Board (F9)	プロジェクトボード (F9)
+	AI Chat (Ctrl+J)	AI チャット (Ctrl+J)
+	Skin	スキン
+	Toggle Daylight / dark	ライト / ダーク切り替え
+	More skin settings...	スキンの詳細設定...
+	Import OSM Extract (.osm.pbf)...	OSM 抽出データを読み込み (.osm.pbf)...
+	Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)	ファイルからレイヤを追加... (GeoJSON、CSV、GPX、KML、任意の CRS)
+	New Scratch Layer...	新しい一時レイヤ...
+	Show WKT as Layer...	WKT をレイヤとして表示...
+	Add Vector Layer...	ベクタレイヤを追加...
+	Add Delimited Text Layer...	区切りテキストレイヤを追加...
+	Export Layer as GeoJSON...	レイヤを GeoJSON でエクスポート...
+	Export Layer in another CRS...	レイヤを別の CRS でエクスポート...
+	Buffer...	バッファ...
+	Clip...	クリップ...
+	Dissolve...	ディゾルブ...
+	Add XYZ Tile Layer...	XYZ タイルレイヤを追加...
+	Remove selected raster	選択したラスタを削除
+	Find places... (F3)	場所を探す... (F3)
+	Download OSM features...	OSM 地物をダウンロード...
+	Geocode places to layer...	場所をジオコーディングしてレイヤへ...
+	XYZ basemap presets (one click, replaces current):	XYZ 背景地図プリセット(ワンクリックで現在の地図と置き換え):
+	Window	ウィンドウ
+	Chat (Ctrl+J)	チャット (Ctrl+J)
+	LLM & Settings Panel	LLM と設定パネル
+	Command Palette... (Ctrl+Shift+P)	コマンドパレット... (Ctrl+Shift+P)
+	Keyboard Shortcuts... (F1)	キーボードショートカット... (F1)
+	Getting Started...	はじめに...
+	Usage (GUI, CLI & MCP)...	使い方(GUI、CLI、MCP)...
+	Tips & Tricks...	ヒントとコツ...
+	Common Pitfalls & Safety...	よくある落とし穴と安全性...
+	Planned Extensions...	今後の拡張...
+	Bundled Skills...	同梱スキル...
+	Project Files & Docs...	プロジェクトファイルとドキュメント...
+	Licenses & Notices...	ライセンスと表記...
+	First-run Setup...	初期設定...
+	About GISCraft	GISCraft について
+	Find places (F3)	場所を探す (F3)
+	Cafes, pharmacies, playgrounds... in the visible map area	表示中の範囲のカフェ、薬局、遊び場など
+	Language	言語
+	Welcome	ようこそ
+	Project file	プロジェクトファイル
+	Network	ネットワーク
+	Home view	ホーム表示
+	Look	外観
+	No home view: empty projects open on Vienna.	ホーム表示なし: 空のプロジェクトはウィーンで開きます。
+	Home: {name} ({lat}, {lng})	ホーム: {name} ({lat}, {lng})
+	'{text}' is not in the offline city table. Type it as lat, lng (for example 48.2082, 16.3738).	「{text}」はオフラインの都市一覧にありません。lat, lng で入力してください(例: 48.2082, 16.3738)。
+	Welcome to GISCraft	GISCraft へようこそ
+	Skip for now	今はスキップ
+	Shows again next launch	次回起動時にまた表示されます
+	Finish	完了
+	Next	次へ
+	Back	戻る
+	A GISCraft project is one SQLite file: layers, features, styles and the project board. Copy the file to move or back up the project.	GISCraft のプロジェクトは 1 つの SQLite ファイルです(レイヤ、地物、スタイル、プロジェクトボード)。移動やバックアップはファイルをコピーするだけです。
+	In use now: {path}	現在使用中: {path}
+	Project file:	プロジェクトファイル:
+	GISCraft project	GISCraft プロジェクト
+	Leave it empty to keep the default. A new path is used from the next launch; a GISCRAFT_DB set when starting the app always wins.	既定のままにするには空欄にしてください。新しいパスは次回起動から使われます。起動時に GISCRAFT_DB が設定されていれば常にそちらが優先されます。
+	GISCraft works offline with its own data. Three optional services add place search, OpenStreetMap downloads and the basemap. Each check below is a real request.	GISCraft は自分のデータだけでオフラインで動きます。場所検索、OpenStreetMap のダウンロード、背景地図の 3 つはオプションのサービスです。下のチェックはどれも実際のリクエストです。
+	Place search (Photon)	場所検索 (Photon)
+	URL:	URL:
+	Check Photon	Photon を確認
+	OpenStreetMap downloads (Overpass)	OpenStreetMap のダウンロード (Overpass)
+	Check Overpass	Overpass を確認
+	Find a working mirror	使えるミラーを探す
+	Tries each public mirror in turn and keeps the first that answers	公開ミラーを順に試し、最初に応答したものを使います
+	Basemap tiles	背景地図タイル
+	Check tiles	タイルを確認
+	Services that fail here only switch off their own feature; the rest of the app is unaffected. Photon and Overpass changes apply as soon as you finish.	ここで失敗したサービスは、その機能だけが無効になり、他の機能には影響しません。Photon と Overpass の変更は完了した時点で反映されます。
+	Optional. Where a project without data opens. Projects with data open fitted to their data. Type a city from the offline table or lat, lng.	任意。データのないプロジェクトを開いたときの表示位置です。データのあるプロジェクトはデータに合わせて開きます。オフライン一覧の都市名か lat, lng を入力してください。
+	City or lat, lng:	都市名または lat, lng:
+	Set	設定
+	Zoom:	ズーム:
+	No home view set: empty projects open on Vienna.	ホーム表示が未設定です: 空のプロジェクトはウィーンで開きます。
+	A desktop GIS that stays on your machine	手元のマシンだけで完結するデスクトップ GIS
+	Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	GeoJSON や CSV を読み込み、OpenStreetMap の地物を取得し、バッファ、グリッド、計測を行い、すべてを 1 つのプロジェクトファイルにまとめます。同じコマンドがメニュー、CLI (giscraft-mcp)、Claude などの MCP クライアントから使えます。
+	Plan your map work	地図作業を計画する
+	The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.	プロジェクトボード (F9) は、カードをレイヤと同じプロジェクトファイルに保存します。カードからレイヤを参照できます。
+	Honest about the network	ネットワークに正直
+	The next steps test the online services for real. If one is down you will see why, not a spinner.	次のステップではオンラインサービスを実際にテストします。落ちているサービスがあれば、くるくる回る表示ではなく理由をお見せします。
+	Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	メニュー、パネル、ウィンドウのスキンを選んでください(地図は独自の色のままです)。すぐに反映され、後から 表示 > スキン や太陽/月ボタンで変更できます。Daylight Studio は文字のコントラスト比 7:1 以上のライトスキンです。
+	Light or dark:	ライトかダーク:
+	Checking...	確認中...
+	Not checked yet.	まだ確認していません。
+	PNG image	PNG 画像
+	GISCraft opens GeoJSON, CSV, GPX, KML and .db projects	GISCraft は GeoJSON、CSV、GPX、KML と .db プロジェクトを開けます
+	Drop to import {n} file(s)	ドロップして {n} 個のファイルを読み込み
+	LLM & chat settings (discovery, BYOK, agentic)	LLM とチャットの設定(検出、BYOK、エージェント)
+	No blind 'llama3': scans the local models you really have (Ollama, LM Studio), uses environment keys or BYOK, and shows how agentic IDEs connect over MCP.	あてずっぽうの「llama3」はなし: 実際に入っているローカルモデル(Ollama、LM Studio)を検出し、環境変数のキーか BYOK を使い、エージェント型 IDE が MCP でどうつながるかを示します。
+	1. Local LLMs and environment keys	1. ローカル LLM と環境変数のキー
+	Scanning...	検索中...
+	Scan now	今すぐ検索
+	Ollama:	Ollama:
+	ONLINE ({n} models)	オンライン ({n} モデル)
+	OFFLINE	オフライン
+	Click a model to select it:	モデルをクリックして選択:
+	LM Studio:	LM Studio:
+	Environment API-Keys:	環境変数の API キー:
+	Looking for local models and environment keys...	ローカルモデルと環境変数のキーを検索中...
+	2. Active provider and BYOK	2. 使用するプロバイダと BYOK
+	Presets:	プリセット:
+	OpenAI	OpenAI
+	OpenRouter	OpenRouter
+	Groq	Groq
+	Gemini models:	Gemini モデル:
+	Base URL:	ベース URL:
+	Model:	モデル:
+	API Key (BYOK):	API キー (BYOK):
+	empty = use the environment key (if set)	空欄 = 環境変数のキーを使用(設定されていれば)
+	Local: no API key needed.	ローカル: API キーは不要です。
+	BYOK key entered.	BYOK キーが入力されています。
+	Key found in the environment (leaving this empty is fine).	環境変数にキーが見つかりました(空欄のままで大丈夫です)。
+	No API key found: enter one here or set the environment variable.	API キーが見つかりません: ここに入力するか環境変数を設定してください。
+	Enable tool calling in the chat	チャットでツール呼び出しを有効にする
+	Save chat transcripts locally (.jsonl)	チャット履歴をローカルに保存 (.jsonl)
+	Extra system hint:	追加のシステム指示:
+	Testing...	テスト中...
+	Test connection	接続をテスト
+	Save settings	設定を保存
+	Saved.	保存しました。
+	Error: {e}	エラー: {e}
+	Test failed: {err}	テストに失敗しました: {err}
+	3. Working with agentic IDEs (MCP)	3. エージェント型 IDE との連携 (MCP)
+	GISCraft ships a full stdio MCP server (tools and bundled skills). Antigravity, Claude and Cursor need no separate API key:	GISCraft には完全な stdio MCP サーバー(ツールと同梱スキル)が付属しています。Antigravity、Claude、Cursor では別途 API キーは不要です:
+	Desktop GIS workbench: clean-room pure-Rust spatial core.	デスクトップ GIS ワークベンチ: 純 Rust のクリーンルーム空間コア。
+	100% Safe Rust (#![deny(clippy::unwrap_used, expect_used, panic)]).	100% 安全な Rust (#![deny(clippy::unwrap_used, expect_used, panic)])。
+	CLI + MCP (stdio) + native egui, one command bus.	CLI + MCP (stdio) + ネイティブ egui、1 つのコマンドバス。
+	License: MIT OR Apache-2.0 | Tiles: (c) OpenStreetMap contributors (ODbL).	ライセンス: MIT OR Apache-2.0 | タイル: (c) OpenStreetMap 貢献者 (ODbL)。
+	Workflow: overpass.query --live --ingest, then Fit data.	流れ: overpass.query --live --ingest のあと データに合わせる。
+	Configuration	構成
+	Effective endpoints (read-only this session):	有効なエンドポイント(このセッションでは読み取り専用):
+	Override via environment before launch:	起動前に環境変数で上書きできます:
+	Restart the app to apply changes.	変更を反映するにはアプリを再起動してください。
+	Quick Start	クイックスタート
+	Go to... (Ctrl+G)	移動... (Ctrl+G)
+	Layers	レイヤ
+	Remove selected	選択を削除
+	Add OSM data...	OSM データを追加...
+	Fit data	データに合わせる
+	Refresh (F5)	更新 (F5)
+	Attribute table (F6)	属性テーブル (F6)
+	{kind} feature	{kind} の地物
+	Pin selected to Board...	選択をボードに留める...
+	Create a Kanban card linked to this map feature	この地物にリンクしたカンバンカードを作成
+	Layer Styling	レイヤのスタイル
+	Single symbol: {id}	単一シンボル: {id}
+	Reset to palette	パレットに戻す
+	Select a layer to style its symbol color.	シンボルの色を設定するレイヤを選択してください。
+	Processing Toolbox	プロセシングツールボックス
+	Search algorithms. Click to run (dialog opens).	アルゴリズムを検索。クリックで実行(ダイアログが開きます)。
+	Overpass tag query into a new layer	Overpass のタグ検索を新しいレイヤへ
+	Photon search into a point layer	Photon 検索を点レイヤへ
+	Buffer points, lines or polygons in meters	点、線、ポリゴンをメートル単位でバッファ
+	Cut a layer by another layer's polygons	別のレイヤのポリゴンでレイヤを切り抜く
+	Offline walk, bike or car route to a place (.osm.pbf)	場所までの徒歩・自転車・車のオフライン経路 (.osm.pbf)
+	Merge polygons, optionally by attribute	ポリゴンを統合(属性ごとも可)
+	Rect or hex grid over a bbox	bbox 上に長方形または六角形のグリッド
+	Hub lines to closest features	最も近い地物へのハブライン
+	True-distance circle, ellipse or line	実距離の円、楕円、線
+	Match curves to ADS-B tracks (colsto method)	曲線を ADS-B トラックと照合(colsto 法)
+	<- Back to map	<- 地図に戻る
+	Map canvas ({shown} points, z{zoom}, zoom: wheel)	地図キャンバス({shown} 点、z{zoom}、ズーム: ホイール)
+	show/hide {n} layers	{n} 個のレイヤの表示/非表示
+	color of {id}	{id} の色
+	style of {id}	{id} のスタイル
+	classification of {id}	{id} の分類
+	remove {name}	{name} を削除
+	add {name}	{name} を追加
+	Point size	点のサイズ
+	Line width	線の幅
+	Opacity	不透明度
+	Reset style	スタイルをリセット
+	Project	プロジェクト
+	Edit	編集
+	View	表示
+	Settings	設定
+	Plugins	プラグイン
+	Vector	ベクタ
+	Raster	ラスタ
+	Database	データベース
+	Web	Web
+	Processing	プロセシング
+	Help	ヘルプ
+	New (clears project)	新規(プロジェクトを消去)
+	Quit	終了
+	Remove selected (Del)	選択レイヤを削除 (Del)
+	Zoom to selected	選択レイヤにズーム
+	Show all	すべて表示
+	Hide all	すべて非表示
+	Zoom in (Ctrl++)	拡大 (Ctrl++)
+	Zoom out (Ctrl+-)	縮小 (Ctrl+-)
+	Fit data (Ctrl+0)	全域表示 (Ctrl+0)
+	Reset view (Wien)	表示をリセット(ウィーン)
+	Browser	ブラウザ
+	Log Messages	ログメッセージ
+	Ready	準備完了
+	Geocode Places	地名ジオコーディング
+	Download OSM Features	OSM 地物ダウンロード
+	Buffer Points	ポイントバッファ作成
+	Create Grid	グリッド作成
+	Nearest Neighbor	最近傍探索
+	Geodesic Shape	測地線図形
+	Doppler Locate	ドップラー測位
+	Ideas	アイデア
+	To do	未着手
+	Doing	進行中
+	Review	レビュー
+	Done	完了
+	Food and drink	飲食
+	Bars and pubs	バー・パブ
+	Ice cream	アイスクリーム
+	Shopping	買い物
+	Bookshops	書店
+	Hairdressers	美容院
+	Health	健康
+	Doctors	診療所
+	Dentists	歯科
+	Vets	動物病院
+	Everyday	日常
+	Cash machines	ATM
+	Post boxes	郵便ポスト
+	Public toilets	公衆トイレ
+	Drinking water	水飲み場
+	Bike parking	駐輪場
+	Outdoors	アウトドア
+	Playgrounds	遊び場
+	Parks	公園
+	Benches	ベンチ
+	Dog parks	ドッグラン
+	Culture	文化
+	Museums	博物館・美術館
+	Libraries	図書館
+	Cinemas	映画館
+	Viewpoints	展望スポット

@@ -4,8 +4,9 @@
 //! Each step stores what it needs to go both ways: a removed layer keeps its
 //! row and every feature, an added layer is snapshotted when it is undone so
 //! redo can bring it back. Switching or clearing the project empties the history.
-#[allow(unused_imports)]
 use super::*;
+#[allow(unused_imports)]
+use crate::tr;
 
 /// Steps kept; the oldest is dropped beyond this.
 pub(crate) const UNDO_DEPTH: usize = 50;
@@ -55,12 +56,26 @@ impl Edit {
                 let (id, _, after) = &v[0];
                 format!("{} {id}", if *after { "show" } else { "hide" })
             }
-            Edit::Visible(v) => format!("show/hide {} layers", v.len()),
-            Edit::Color { id, .. } => format!("color of {id}"),
-            Edit::Style { id, .. } => format!("style of {id}"),
-            Edit::Classify { id, .. } => format!("classification of {id}"),
-            Edit::Removed(s) => format!("remove {}", s.layer.name),
-            Edit::Added { name, .. } => format!("add {name}"),
+            Edit::Visible(v) => crate::trf(
+                "show/hide {n} layers",
+                &[("n", v.len().to_string().as_str())],
+            ),
+            Edit::Color { id, .. } => {
+                crate::trf("color of {id}", &[("id", id.to_string().as_str())])
+            }
+            Edit::Style { id, .. } => {
+                crate::trf("style of {id}", &[("id", id.to_string().as_str())])
+            }
+            Edit::Classify { id, .. } => {
+                crate::trf("classification of {id}", &[("id", id.to_string().as_str())])
+            }
+            Edit::Removed(s) => crate::trf(
+                "remove {name}",
+                &[("name", s.layer.name.to_string().as_str())],
+            ),
+            Edit::Added { name, .. } => {
+                crate::trf("add {name}", &[("name", name.to_string().as_str())])
+            }
         }
     }
 }
@@ -314,20 +329,23 @@ impl GisCraftApp {
         changed |= ui
             .add(
                 egui::Slider::new(&mut sym.point_radius, store::Symbology::POINT_RADIUS)
-                    .text("Point size"),
+                    .text(crate::tr("Point size")),
             )
             .changed();
         changed |= ui
             .add(
                 egui::Slider::new(&mut sym.line_width, store::Symbology::LINE_WIDTH)
-                    .text("Line width"),
+                    .text(crate::tr("Line width")),
             )
             .changed();
         changed |= ui
-            .add(egui::Slider::new(&mut sym.opacity, store::Symbology::OPACITY).text("Opacity"))
+            .add(
+                egui::Slider::new(&mut sym.opacity, store::Symbology::OPACITY)
+                    .text(crate::tr("Opacity")),
+            )
             .changed();
         let default = store::Symbology::default();
-        if before != default && ui.button("Reset style").clicked() {
+        if before != default && ui.button(tr("Reset style")).clicked() {
             sym = default;
             changed = true;
         }

@@ -2,8 +2,9 @@
 //! (`mcp-central-docs/standards/rust-artcraft/CRAFT_MENU_BAR_STANDARD.md`):
 //! File, Edit, View | Layer, Vector, Raster, Processing, Web | Window, Help,
 //! then quick toggles and the language picker on the right.
-#[allow(unused_imports)]
 use super::*;
+#[allow(unused_imports)]
+use crate::tr;
 
 /// While any top menu is open, hovering another title switches to it
 /// (desktop menu feel; standard section 3.1).
@@ -83,18 +84,18 @@ impl GisCraftApp {
                 let mut titles = Vec::new();
 
                 titles.push(
-                    ui.menu_button("File", |ui| {
-                        if ui.button("New Project... (Ctrl+N)").clicked() {
+                    ui.menu_button(tr("File"), |ui| {
+                        if ui.button(tr("New Project... (Ctrl+N)")).clicked() {
                             ui.close();
                             self.new_project_file();
                         }
-                        if ui.button("Open Project... (Ctrl+O)").clicked() {
+                        if ui.button(tr("Open Project... (Ctrl+O)")).clicked() {
                             ui.close();
                             self.open_project_dialog();
                         }
-                        ui.menu_button("Open Recent", |ui| {
+                        ui.menu_button(tr("Open Recent"), |ui| {
                             if self.recent.is_empty() {
-                                ui.label("No recent projects yet");
+                                ui.label(tr("No recent projects yet"));
                             }
                             let mut pick = None;
                             for p in &self.recent {
@@ -103,7 +104,7 @@ impl GisCraftApp {
                                 let b = if exists {
                                     b
                                 } else {
-                                    b.on_disabled_hover_text("File not found")
+                                    b.on_disabled_hover_text(tr("File not found"))
                                 };
                                 if b.clicked() {
                                     pick = Some(p.clone());
@@ -117,7 +118,7 @@ impl GisCraftApp {
                             if ui
                                 .add_enabled(
                                     !self.recent.is_empty(),
-                                    egui::Button::new("Clear Recent Projects"),
+                                    egui::Button::new(tr("Clear Recent Projects")),
                                 )
                                 .clicked()
                             {
@@ -125,30 +126,30 @@ impl GisCraftApp {
                                 self.clear_recent();
                             }
                         });
-                        if ui.button("Save Project As... (Ctrl+Shift+S)").clicked() {
+                        if ui.button(tr("Save Project As... (Ctrl+Shift+S)")).clicked() {
                             ui.close();
                             self.save_project_as();
                         }
                         ui.add_enabled(
                             false,
-                            egui::Button::new("Save (changes save automatically)"),
+                            egui::Button::new(tr("Save (changes save automatically)")),
                         );
                         ui.separator();
-                        ui.menu_button("Export", |ui| {
-                            if ui.button("Map as PNG... (Ctrl+E)").clicked() {
+                        ui.menu_button(tr("Export"), |ui| {
+                            if ui.button(tr("Map as PNG... (Ctrl+E)")).clicked() {
                                 ui.close();
                                 self.export_map_png();
                             }
-                            if ui.button("Selected Layer as GeoJSON...").clicked() {
+                            if ui.button(tr("Selected Layer as GeoJSON...")).clicked() {
                                 ui.close();
                                 self.export_selected_geojson();
                             }
                         });
                         ui.separator();
                         let label = if self.confirm_new {
-                            "Clear Project (click again to wipe all layers)"
+                            crate::tr("Clear Project (click again to wipe all layers)")
                         } else {
-                            "Clear Project..."
+                            crate::tr("Clear Project...")
                         };
                         if ui.button(label).clicked() {
                             if self.confirm_new {
@@ -166,7 +167,7 @@ impl GisCraftApp {
                             self.push_log("refreshed".to_string());
                         }
                         ui.separator();
-                        if ui.button("Quit (Ctrl+Q)").clicked() {
+                        if ui.button(tr("Quit (Ctrl+Q)")).clicked() {
                             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                         }
                     })
@@ -178,12 +179,16 @@ impl GisCraftApp {
                         let undo = self.history.undo_label();
                         let redo = self.history.redo_label();
                         let undo_text = match &undo {
-                            Some(l) => format!("Undo {l} (Ctrl+Z)"),
-                            None => "Undo (Ctrl+Z)".to_string(),
+                            Some(l) => {
+                                crate::trf("Undo {l} (Ctrl+Z)", &[("l", l.to_string().as_str())])
+                            }
+                            None => crate::tr("Undo (Ctrl+Z)").to_string(),
                         };
                         let redo_text = match &redo {
-                            Some(l) => format!("Redo {l} (Ctrl+Y)"),
-                            None => "Redo (Ctrl+Y)".to_string(),
+                            Some(l) => {
+                                crate::trf("Redo {l} (Ctrl+Y)", &[("l", l.to_string().as_str())])
+                            }
+                            None => crate::tr("Redo (Ctrl+Y)").to_string(),
                         };
                         if ui
                             .add_enabled(undo.is_some(), egui::Button::new(undo_text))
@@ -200,16 +205,16 @@ impl GisCraftApp {
                             self.redo();
                         }
                         ui.separator();
-                        if ui.button("Remove Selected Layer (Delete)").clicked() {
+                        if ui.button(tr("Remove Selected Layer (Delete)")).clicked() {
                             ui.close();
                             self.remove_selected();
                         }
                         ui.separator();
-                        if ui.button("Preferences... (Ctrl+,)").clicked() {
+                        if ui.button(tr("Preferences... (Ctrl+,)")).clicked() {
                             self.show_settings = true;
                             ui.close();
                         }
-                        if ui.button("LLM & Chat Settings...").clicked() {
+                        if ui.button(tr("LLM & Chat Settings...")).clicked() {
                             self.show_llm_settings = true;
                             ui.close();
                         }
@@ -240,24 +245,24 @@ impl GisCraftApp {
                             self.fit_only = None;
                             self.fit_requested = true;
                         }
-                        if ui.button("Locate Me (Ctrl+L)").clicked() {
+                        if ui.button(tr("Locate Me (Ctrl+L)")).clicked() {
                             self.locate_me();
                             ui.close();
                         }
                         let follow_label = if self.follow {
-                            "Stop Following Me (Ctrl+Shift+L)"
+                            crate::tr("Stop Following Me (Ctrl+Shift+L)")
                         } else {
-                            "Follow Me (Ctrl+Shift+L)"
+                            crate::tr("Follow Me (Ctrl+Shift+L)")
                         };
                         if ui.button(follow_label).clicked() {
                             self.toggle_follow();
                             ui.close();
                         }
-                        if ui.button("Directions... (Ctrl+D)").clicked() {
+                        if ui.button(tr("Directions... (Ctrl+D)")).clicked() {
                             self.open_directions();
                             ui.close();
                         }
-                        if ui.button("Go to place... (Ctrl+G)").clicked() {
+                        if ui.button(tr("Go to place... (Ctrl+G)")).clicked() {
                             self.dialog = Dialog::ZoomTo {
                                 text: String::new(),
                             };
@@ -270,51 +275,54 @@ impl GisCraftApp {
                             self.status = "reset".to_string();
                         }
                         ui.separator();
-                        ui.menu_button("Panels", |ui| {
+                        ui.menu_button(tr("Panels"), |ui| {
                             if ui
-                                .selectable_label(self.show_left_panel, "Layers Panel (F7)")
+                                .selectable_label(self.show_left_panel, tr("Layers Panel (F7)"))
                                 .clicked()
                             {
                                 self.show_left_panel = !self.show_left_panel;
                                 ui.close();
                             }
                             if ui
-                                .selectable_label(self.show_right_panel, "Styling & Toolbox (F8)")
+                                .selectable_label(
+                                    self.show_right_panel,
+                                    tr("Styling & Toolbox (F8)"),
+                                )
                                 .clicked()
                             {
                                 self.show_right_panel = !self.show_right_panel;
                                 ui.close();
                             }
                             if ui
-                                .selectable_label(self.show_attributes, "Attribute Table (F6)")
+                                .selectable_label(self.show_attributes, tr("Attribute Table (F6)"))
                                 .clicked()
                             {
                                 self.show_attributes = !self.show_attributes;
                                 ui.close();
                             }
                             if ui
-                                .selectable_label(self.find.open, "Find Places (F3)")
+                                .selectable_label(self.find.open, tr("Find Places (F3)"))
                                 .clicked()
                             {
                                 self.find.toggle();
                                 ui.close();
                             }
                             if ui
-                                .selectable_label(self.board.open, "Project Board (F9)")
+                                .selectable_label(self.board.open, tr("Project Board (F9)"))
                                 .clicked()
                             {
                                 self.board.toggle();
                                 ui.close();
                             }
                             if ui
-                                .selectable_label(self.chat_dock.open, "AI Chat (Ctrl+J)")
+                                .selectable_label(self.chat_dock.open, tr("AI Chat (Ctrl+J)"))
                                 .clicked()
                             {
                                 self.chat_dock.open = !self.chat_dock.open;
                                 ui.close();
                             }
                         });
-                        ui.menu_button("Skin", |ui| {
+                        ui.menu_button(tr("Skin"), |ui| {
                             for id in SkinId::ALL {
                                 if ui
                                     .selectable_label(self.skin.skin == id, id.label())
@@ -325,11 +333,11 @@ impl GisCraftApp {
                                 }
                             }
                             ui.separator();
-                            if ui.button("Toggle Daylight / dark").clicked() {
+                            if ui.button(tr("Toggle Daylight / dark")).clicked() {
                                 self.skin.toggle_daylight();
                                 ui.close();
                             }
-                            if ui.button("More skin settings...").clicked() {
+                            if ui.button(tr("More skin settings...")).clicked() {
                                 self.show_settings = true;
                                 ui.close();
                             }
@@ -348,7 +356,7 @@ impl GisCraftApp {
                             ui.close();
                             self.pick_and_import_csv();
                         }
-                        if ui.button("Import OSM Extract (.osm.pbf)...").clicked() {
+                        if ui.button(tr("Import OSM Extract (.osm.pbf)...")).clicked() {
                             self.dialog = Dialog::PbfImport {
                                 path: String::new(),
                                 filter: "amenity=pharmacy".to_string(),
@@ -358,7 +366,9 @@ impl GisCraftApp {
                             ui.close();
                         }
                         if ui
-                            .button("Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)")
+                            .button(crate::tr(
+                                "Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)",
+                            ))
                             .clicked()
                         {
                             self.dialog = Dialog::ImportFile {
@@ -367,14 +377,14 @@ impl GisCraftApp {
                             };
                             ui.close();
                         }
-                        if ui.button("New Scratch Layer...").clicked() {
+                        if ui.button(tr("New Scratch Layer...")).clicked() {
                             self.dialog = Dialog::Scratch {
                                 name: String::new(),
                                 geom: 0,
                             };
                             ui.close();
                         }
-                        if ui.button("Show WKT as Layer...").clicked() {
+                        if ui.button(tr("Show WKT as Layer...")).clicked() {
                             self.dialog = Dialog::Wkt {
                                 text: String::new(),
                                 layer_id: "wkt".to_string(),
@@ -400,37 +410,37 @@ impl GisCraftApp {
 
                 titles.push(
                     ui.menu_button(t(I18nKey::MenuVector, loc), |ui| {
-                        if ui.button("Add Vector Layer...").clicked() {
+                        if ui.button(tr("Add Vector Layer...")).clicked() {
                             ui.close();
                             self.pick_and_import_geojson();
                         }
-                        if ui.button("Add Delimited Text Layer...").clicked() {
+                        if ui.button(tr("Add Delimited Text Layer...")).clicked() {
                             ui.close();
                             self.pick_and_import_csv();
                         }
-                        if ui.button("Export Layer as GeoJSON...").clicked() {
+                        if ui.button(tr("Export Layer as GeoJSON...")).clicked() {
                             ui.close();
                             self.export_selected_geojson();
                         }
-                        if ui.button("Export Layer in another CRS...").clicked() {
+                        if ui.button(tr("Export Layer in another CRS...")).clicked() {
                             self.dialog = Dialog::ExportLayer { crs: String::new() };
                             ui.close();
                         }
                         ui.separator();
-                        if ui.button("Buffer...").clicked() {
+                        if ui.button(tr("Buffer...")).clicked() {
                             self.dialog = Dialog::Buffer {
                                 radius_m: "500".to_string(),
                             };
                             ui.close();
                         }
-                        if ui.button("Clip...").clicked() {
+                        if ui.button(tr("Clip...")).clicked() {
                             self.dialog = Dialog::Clip {
                                 clip_layer: String::new(),
                                 invert: false,
                             };
                             ui.close();
                         }
-                        if ui.button("Dissolve...").clicked() {
+                        if ui.button(tr("Dissolve...")).clicked() {
                             self.dialog = Dialog::Dissolve {
                                 by_field: String::new(),
                             };
@@ -442,14 +452,14 @@ impl GisCraftApp {
 
                 titles.push(
                     ui.menu_button(t(I18nKey::MenuRaster, loc), |ui| {
-                        if ui.button("Add XYZ Tile Layer...").clicked() {
+                        if ui.button(tr("Add XYZ Tile Layer...")).clicked() {
                             self.dialog = Dialog::XyzTile {
                                 name: String::new(),
                                 url: tiles::tile_url_template(),
                             };
                             ui.close();
                         }
-                        if ui.button("Remove selected raster").clicked() {
+                        if ui.button(tr("Remove selected raster")).clicked() {
                             self.remove_selected();
                         }
                     })
@@ -458,11 +468,11 @@ impl GisCraftApp {
 
                 titles.push(
                     ui.menu_button(t(I18nKey::MenuProcessing, loc), |ui| {
-                        if ui.button("Find places... (F3)").clicked() {
+                        if ui.button(tr("Find places... (F3)")).clicked() {
                             self.find.toggle();
                             ui.close();
                         }
-                        if ui.button("Download OSM features...").clicked() {
+                        if ui.button(tr("Download OSM features...")).clicked() {
                             self.dialog = Dialog::OsmDownload {
                                 key: "amenity".to_string(),
                                 value: "pharmacy".to_string(),
@@ -470,7 +480,7 @@ impl GisCraftApp {
                             };
                             ui.close();
                         }
-                        if ui.button("Geocode places to layer...").clicked() {
+                        if ui.button(tr("Geocode places to layer...")).clicked() {
                             self.dialog = Dialog::Geocode {
                                 query: String::new(),
                                 limit: "5".to_string(),
@@ -483,7 +493,7 @@ impl GisCraftApp {
 
                 titles.push(
                     ui.menu_button(t(I18nKey::MenuWeb, loc), |ui| {
-                        ui.label("XYZ basemap presets (one click, replaces current):");
+                        ui.label(tr("XYZ basemap presets (one click, replaces current):"));
                         for (id, url) in XYZ_PRESETS {
                             if ui.button(id).clicked() {
                                 self.use_xyz_preset(id, url);
@@ -494,16 +504,16 @@ impl GisCraftApp {
                 );
 
                 titles.push(
-                    ui.menu_button("Window", |ui| {
+                    ui.menu_button(tr("Window"), |ui| {
                         if ui
-                            .selectable_label(self.show_left_panel, "Layers Panel (F7)")
+                            .selectable_label(self.show_left_panel, tr("Layers Panel (F7)"))
                             .clicked()
                         {
                             self.show_left_panel = !self.show_left_panel;
                             ui.close();
                         }
                         if ui
-                            .selectable_label(self.show_right_panel, "Styling & Toolbox (F8)")
+                            .selectable_label(self.show_right_panel, tr("Styling & Toolbox (F8)"))
                             .clicked()
                         {
                             self.show_right_panel = !self.show_right_panel;
@@ -511,35 +521,35 @@ impl GisCraftApp {
                         }
                         ui.separator();
                         if ui
-                            .selectable_label(self.find.open, "Find Places (F3)")
+                            .selectable_label(self.find.open, tr("Find Places (F3)"))
                             .clicked()
                         {
                             self.find.toggle();
                             ui.close();
                         }
                         if ui
-                            .selectable_label(self.board.open, "Project Board (F9)")
+                            .selectable_label(self.board.open, tr("Project Board (F9)"))
                             .clicked()
                         {
                             self.board.toggle();
                             ui.close();
                         }
                         if ui
-                            .selectable_label(self.show_attributes, "Attribute Table (F6)")
+                            .selectable_label(self.show_attributes, tr("Attribute Table (F6)"))
                             .clicked()
                         {
                             self.show_attributes = !self.show_attributes;
                             ui.close();
                         }
                         if ui
-                            .selectable_label(self.chat_dock.open, "Chat (Ctrl+J)")
+                            .selectable_label(self.chat_dock.open, tr("Chat (Ctrl+J)"))
                             .clicked()
                         {
                             self.chat_dock.open = !self.chat_dock.open;
                             ui.close();
                         }
                         if ui
-                            .selectable_label(self.show_llm_settings, "LLM & Settings Panel")
+                            .selectable_label(self.show_llm_settings, tr("LLM & Settings Panel"))
                             .clicked()
                         {
                             self.show_llm_settings = !self.show_llm_settings;
@@ -551,29 +561,44 @@ impl GisCraftApp {
 
                 titles.push(
                     ui.menu_button(t(I18nKey::MenuHelp, loc), |ui| {
-                        if ui.button("Command Palette... (Ctrl+Shift+P)").clicked() {
+                        if ui.button(tr("Command Palette... (Ctrl+Shift+P)")).clicked() {
                             self.help.open_palette();
                             ui.close();
                         }
-                        if ui.button("Keyboard Shortcuts... (F1)").clicked() {
+                        if ui.button(tr("Keyboard Shortcuts... (F1)")).clicked() {
                             self.help.show_shortcuts = true;
                             ui.close();
                         }
                         ui.separator();
                         for (label, tab) in [
-                            ("Getting Started...", help_view::HelpTab::GetStarted),
-                            ("Usage (GUI, CLI & MCP)...", help_view::HelpTab::Usage),
-                            ("Tips & Tricks...", help_view::HelpTab::TipsTricks),
                             (
-                                "Common Pitfalls & Safety...",
+                                crate::tr("Getting Started..."),
+                                help_view::HelpTab::GetStarted,
+                            ),
+                            (
+                                crate::tr("Usage (GUI, CLI & MCP)..."),
+                                help_view::HelpTab::Usage,
+                            ),
+                            (
+                                crate::tr("Tips & Tricks..."),
+                                help_view::HelpTab::TipsTricks,
+                            ),
+                            (
+                                crate::tr("Common Pitfalls & Safety..."),
                                 help_view::HelpTab::PitfallsSafety,
                             ),
                             (
-                                "Planned Extensions...",
+                                crate::tr("Planned Extensions..."),
                                 help_view::HelpTab::PlannedExtensions,
                             ),
-                            ("Bundled Skills...", help_view::HelpTab::BundledSkills),
-                            ("Project Files & Docs...", help_view::HelpTab::ProjectDocs),
+                            (
+                                crate::tr("Bundled Skills..."),
+                                help_view::HelpTab::BundledSkills,
+                            ),
+                            (
+                                crate::tr("Project Files & Docs..."),
+                                help_view::HelpTab::ProjectDocs,
+                            ),
                         ] {
                             if ui.button(label).clicked() {
                                 self.help.open_tab(tab);
@@ -581,15 +606,15 @@ impl GisCraftApp {
                             }
                         }
                         ui.separator();
-                        if ui.button("Licenses & Notices...").clicked() {
+                        if ui.button(tr("Licenses & Notices...")).clicked() {
                             self.help.show_licenses = true;
                             ui.close();
                         }
-                        if ui.button("First-run Setup...").clicked() {
+                        if ui.button(tr("First-run Setup...")).clicked() {
                             self.onboard.reopen(&self.setup);
                             ui.close();
                         }
-                        if ui.button("About GISCraft").clicked() {
+                        if ui.button(tr("About GISCraft")).clicked() {
                             self.show_about = true;
                             ui.close();
                         }
@@ -600,14 +625,16 @@ impl GisCraftApp {
 
                 ui.separator();
                 if ui
-                    .selectable_label(self.chat_dock.open, "Chat (Ctrl+J)")
+                    .selectable_label(self.chat_dock.open, tr("Chat (Ctrl+J)"))
                     .clicked()
                 {
                     self.chat_dock.open = !self.chat_dock.open;
                 }
                 if ui
-                    .selectable_label(self.find.open, "Find places (F3)")
-                    .on_hover_text("Cafes, pharmacies, playgrounds... in the visible map area")
+                    .selectable_label(self.find.open, tr("Find places (F3)"))
+                    .on_hover_text(crate::tr(
+                        "Cafes, pharmacies, playgrounds... in the visible map area",
+                    ))
                     .clicked()
                 {
                     self.find.toggle();
@@ -619,20 +646,31 @@ impl GisCraftApp {
                 // Top-right Fleet Standard i18n Dropdown
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let cur_loc = self.locale;
-                    let label = format!("{} {}", cur_loc.flag(), cur_loc.code().to_uppercase());
+                    let before = self.locale;
+                    let label = cur_loc.code().to_uppercase();
                     egui::ComboBox::from_id_salt("topbar_locale_selector")
                         .selected_text(label)
                         .show_ui(ui, |ui| {
                             for loc_item in giscraft_core::i18n::AppLocale::all() {
-                                let text =
-                                    format!("{} {}", loc_item.flag(), loc_item.display_name());
+                                let text = loc_item.display_name();
                                 let _ = ui.selectable_value(&mut self.locale, *loc_item, text);
                             }
                         })
                         .response
                         .widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Language")
+                            egui::WidgetInfo::labeled(
+                                egui::Role::ComboBox,
+                                true,
+                                crate::tr("Language"),
+                            )
                         });
+                    if self.locale != before {
+                        giscraft_core::i18n::set_active(self.locale);
+                        self.setup.locale = Some(self.locale.code().to_string());
+                        if let Err(e) = self.setup.save(&giscraft_core::setup::setup_path()) {
+                            self.push_log(format!("language not saved: {e}"));
+                        }
+                    }
                 });
             });
         });

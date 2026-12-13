@@ -86,6 +86,7 @@ fn harness(
                     fonts = true;
                     return;
                 }
+                giscraft_core::i18n::set_active(app.locale);
                 draw(ui, app);
             },
             app,
@@ -115,6 +116,34 @@ fn snapshot_menu_bar() {
         app.menu_bar(ui)
     }) {
         check(&mut h, "menu_bar");
+    }
+}
+
+#[test]
+fn snapshot_menu_bar_japanese() {
+    let mut app = test_app(Vec::new(), true);
+    app.locale = giscraft_core::i18n::AppLocale::Ja;
+    if let Some(mut h) = harness([1200.0, 40.0], app, |ui, app| app.menu_bar(ui)) {
+        check(&mut h, "menu_bar_ja");
+    }
+}
+
+#[test]
+fn snapshot_directions_dialog_german() {
+    let mut app = test_app(Vec::new(), true);
+    app.locale = giscraft_core::i18n::AppLocale::De;
+    app.here = giscraft_core::position::Fix::manual(16.3738, 48.2082, "manual").ok();
+    app.dialog = Dialog::Directions {
+        from: "here".to_string(),
+        to: "Stephansdom".to_string(),
+        pbf: "austria-latest.osm.pbf".to_string(),
+        mode: giscraft_core::routing::Profile::Foot,
+        transit: false,
+        gtfs: String::new(),
+        depart: String::new(),
+    };
+    if let Some(mut h) = harness([560.0, 300.0], app, |ui, app| app.show_dialog(ui)) {
+        check(&mut h, "directions_dialog_de");
     }
 }
 

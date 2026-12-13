@@ -1,6 +1,7 @@
 //! "Find places": everyday categories in plain words, searched in the visible map
 //! area. The search is the same Overpass tag download as the expert dialog; this
 //! module only decides what to ask for and shows what came back, nearest first.
+use crate::tr;
 use egui::{Context, RichText};
 use giscraft_core::places::{self, PlaceCategory, MAX_RESULTS, MIN_SEARCH_ZOOM};
 use giscraft_store as store;
@@ -45,7 +46,7 @@ impl FindState {
     }
 
     pub fn started(&mut self, c: &PlaceCategory, from: (f64, f64)) {
-        self.searching = Some((c.label.to_string(), places::layer_id(c), from));
+        self.searching = Some((tr(c.label), places::layer_id(c), from));
         self.outcome = None;
     }
 
@@ -68,7 +69,13 @@ impl FindState {
     /// The download in flight failed.
     pub fn failed(&mut self, err: &str) {
         if let Some((label, _, _)) = self.searching.take() {
-            self.outcome = Some(Outcome::Failed(format!("Could not search {label}: {err}")));
+            self.outcome = Some(Outcome::Failed(crate::trf(
+                "Could not search {label}: {err}",
+                &[
+                    ("label", label.to_string().as_str()),
+                    ("err", err.to_string().as_str()),
+                ],
+            )));
         }
     }
 
@@ -86,22 +93,22 @@ impl FindState {
         }
         let mut action = None;
         let mut open = self.open;
-        egui::Window::new("Find places")
+        egui::Window::new(tr("Find places"))
             .open(&mut open)
             .default_width(460.0)
             .default_height(640.0)
             .resizable(true)
             .show(ctx, |ui| {
-                ui.label("Pick what you are looking for. GISCraft searches the part of the map you can see and puts the results on the map, nearest first.");
+                ui.label(tr("Pick what you are looking for. GISCraft searches the part of the map you can see and puts the results on the map, nearest first."));
                 let too_wide = zoom < MIN_SEARCH_ZOOM;
                 if too_wide {
                     ui.colored_label(
                         warn_color(ui),
-                        "The map shows too large an area. Zoom in to a town or district first (Ctrl+G jumps to a place).",
+                        tr("The map shows too large an area. Zoom in to a town or district first (Ctrl+G jumps to a place)."),
                     );
                 }
                 ui.horizontal(|ui| {
-                    let l = ui.label("Filter:");
+                    let l = ui.label(tr("Filter:"));
                     ui.text_edit_singleline(&mut self.filter).labelled_by(l.id);
                 });
                 let enabled = !too_wide && !self.busy() && !other_download;
@@ -117,10 +124,10 @@ impl FindState {
                         for c in places::filter(&self.filter) {
                             if c.group != group {
                                 group = c.group;
-                                ui.label(RichText::new(group).strong());
+                                ui.label(RichText::new(tr(group)).strong());
                             }
                             if ui
-                                .add_enabled(enabled, egui::Button::new(c.label))
+                                .add_enabled(enabled, egui::Button::new(tr(c.label)))
                                 .on_hover_text(format!("OpenStreetMap tag {}={}", c.key, c.value))
                                 .clicked()
                             {
@@ -132,15 +139,15 @@ impl FindState {
                 if let Some((label, _, _)) = &self.searching {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(format!("Searching {label} in this map view..."));
+                        ui.label(crate::trf("Searching {label} in this map view...", &[("label", label.to_string().as_str())]));
                     });
                 } else if other_download {
-                    ui.label("Another download is running; search when it has finished.");
+                    ui.label(tr("Another download is running; search when it has finished."));
                 }
                 match &self.outcome {
                     Some(Outcome::Failed(e)) => {
                         ui.colored_label(bad_color(ui), e);
-                        ui.label("Help > First-run Setup can test the Overpass server and find a working mirror.");
+                        ui.label(tr("Help > First-run Setup can test the Overpass server and find a working mirror."));
                     }
                     Some(Outcome::Found {
                         label,
@@ -149,21 +156,18 @@ impl FindState {
                         from,
                     }) => {
                         if *count == 0 {
-                            ui.label(format!(
-                                "No {} in this map view. Zoom out a little or move the map, then try again.",
-                                label.to_lowercase()
-                            ));
+                            ui.label(crate::trf("No {what} in this map view. Zoom out a little or move the map, then try again.", &[("what", label.to_lowercase().to_string().as_str())]));
                         } else {
                             let more = if *count >= MAX_RESULTS {
-                                " (the first 100; zoom in for the rest)"
+                                crate::tr(" (the first 100; zoom in for the rest)")
                             } else {
-                                ""
+                                String::new()
                             };
                             ui.label(
                                 RichText::new(format!("{count} {}{more}", label.to_lowercase()))
                                     .strong(),
                             );
-                            ui.label("Distances from where you searched.");
+                            ui.label(tr("Distances from where you searched."));
                             if let Some(a) = result_list(ui, layer_id, *from, features) {
                                 action = Some(a);
                             }
@@ -197,12 +201,16 @@ fn result_list(
         .show(ui, |ui| {
             for (d, f) in rows {
                 let name = if f.name.trim().is_empty() {
-                    "(no name)".to_string()
+                    crate::tr("(no name)").to_string()
                 } else {
                     f.name.clone()
                 };
                 ui.horizontal(|ui| {
-                    if ui.link(&name).on_hover_text("Show on the map").clicked() {
+                    if ui
+                        .link(&name)
+                        .on_hover_text(tr("Show on the map"))
+                        .clicked()
+                    {
                         action = Some(FindAction::FlyTo(f.lng, f.lat, name.clone()));
                     }
                     ui.label(places::human_distance(d));

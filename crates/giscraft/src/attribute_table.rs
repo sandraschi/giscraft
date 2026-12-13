@@ -1,6 +1,7 @@
 //! Attribute table rows for the selected layer.
 //! The dock draws these; the tests stay free of egui.
 
+use crate::tr;
 use eframe::egui;
 use giscraft_store::StoredFeature;
 
@@ -53,7 +54,7 @@ pub fn rows_for_layer(features: &[StoredFeature], layer_id: Option<&str>) -> Vec
                 return None;
             }
             let name = if feature.name.trim().is_empty() {
-                "(unnamed)".to_string()
+                crate::tr("(unnamed)").to_string()
             } else {
                 feature.name.clone()
             };
@@ -89,34 +90,35 @@ impl super::GisCraftApp {
                     .find(|layer| layer.id == id)
                     .map(|layer| layer.name.as_str())
                     .unwrap_or(id);
-                format!("Attribute table: {name}")
+                crate::trf(
+                    "Attribute table: {name}",
+                    &[("name", name.to_string().as_str())],
+                )
             }
-            None => "Attribute table".to_string(),
+            None => crate::tr("Attribute table").to_string(),
         };
         ui.horizontal(|ui| {
             ui.heading(title);
-            if ui.button("Close").clicked() {
+            if ui.button(tr("Close")).clicked() {
                 self.show_attributes = false;
             }
         });
         let rows = rows_for_layer(&self.features, layer_id.as_deref());
         if layer_id.is_none() {
-            ui.label("Select a layer to list its features.");
+            ui.label(tr("Select a layer to list its features."));
             return;
         }
         if rows.is_empty() {
-            ui.label("This layer has no features.");
+            ui.label(tr("This layer has no features."));
             return;
         }
-        ui.label(format!(
-            "{} features. Click a row to highlight it on the map.",
-            rows.len()
+        ui.label(crate::trf(
+            "{n} features. Click a row to highlight it on the map.",
+            &[("n", rows.len().to_string().as_str())],
         ));
         let (cols, hidden) = attr_columns(&rows);
         if hidden > 0 {
-            ui.label(format!(
-                "{hidden} more attribute columns not shown (the {MAX_ATTR_COLUMNS} most common are)."
-            ));
+            ui.label(crate::trf("{hidden} more attribute columns not shown (the {MAX_ATTR_COLUMNS} most common are).", &[("hidden", hidden.to_string().as_str()), ("MAX_ATTR_COLUMNS", MAX_ATTR_COLUMNS.to_string().as_str())]));
         }
         let mut clicked = None;
         egui::ScrollArea::both()

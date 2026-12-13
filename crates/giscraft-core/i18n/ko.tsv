@@ -1,0 +1,494 @@
+# giscraft interface, ko. One row per string: context, English source, translation.
+# Placeholders such as {n} must match the English. Keep shortcuts (Ctrl+...) as they are.
+	(unnamed)	(이름 없음)
+	Attribute table: {name}	속성 테이블: {name}
+	Attribute table	속성 테이블
+	Close	닫기
+	Select a layer to list its features.	피처 목록을 볼 레이어를 선택하세요.
+	This layer has no features.	이 레이어에는 피처가 없습니다.
+	{n} features. Click a row to highlight it on the map.	피처 {n}개. 행을 클릭하면 지도에서 강조 표시됩니다.
+	{hidden} more attribute columns not shown (the {MAX_ATTR_COLUMNS} most common are).	속성 열 {hidden}개가 더 있습니다(가장 흔한 {MAX_ATTR_COLUMNS}개만 표시).
+	Weekend Trip	주말 여행
+	Pick neighborhood and must-see spots	동네와 꼭 볼 곳 고르기
+	Use Find places (F3) to drop pins	장소 찾기 (F3)로 핀 꽂기
+	Check transit or walking times	대중교통·도보 시간 확인
+	Use View > Directions (Ctrl+D)	보기 > 길찾기 (Ctrl+D) 사용
+	Export map PNG for offline sharing	오프라인 공유용으로 지도를 PNG로 내보내기
+	Use File > Export > Map as PNG (Ctrl+E)	파일 > 내보내기 > 지도를 PNG로 (Ctrl+E) 사용
+	Apartment Hunt	집 구하기
+	Import shortlist CSV or drop pins	후보 목록 CSV를 가져오거나 핀 꽂기
+	Drag a CSV with lat/lng onto the map	lat/lng가 있는 CSV를 지도에 끌어 놓기
+	Check nearby pharmacies, transit & parks	근처 약국, 대중교통, 공원 확인
+	Use Find places (F3) around each listing	매물마다 장소 찾기 (F3)로 주변 확인
+	Schedule viewings & note pros/cons	집 보기 일정 잡고 장단점 메모
+	Pin each listing to a card with notes	매물마다 메모를 붙여 카드에 고정
+	Neighborhood Audit	동네 점검
+	Download local POIs from OpenStreetMap	OpenStreetMap에서 주변 POI 다운로드
+	Use Find places (F3) or Processing > OSM	장소 찾기 (F3) 또는 처리 > OSM 사용
+	Walk route and verify opening hours	경로를 걸으며 영업시간 확인
+	Use View > Follow Me (Ctrl+Shift+L)	보기 > 따라가기 (Ctrl+Shift+L) 사용
+	Export verified GeoJSON for uMap / OSM	검증된 GeoJSON을 uMap / OSM용으로 내보내기
+	Use File > Export > Selected Layer as GeoJSON	파일 > 내보내기 > 선택한 레이어를 GeoJSON으로 사용
+	Hike Prep	등산 준비
+	Import GPX track	GPX 트랙 가져오기
+	Drag a .gpx file onto the map window	.gpx 파일을 지도 창에 끌어 놓기
+	Check shelters, water & transit stops	대피소, 식수, 정류장 확인
+	Use Find places (F3) along the trail	탐방로를 따라 장소 찾기 (F3) 사용
+	Save printable trail map PNG	인쇄용 탐방로 지도를 PNG로 저장
+	Seeded {count} cards from '{template_name}'.	'{template_name}'에서 카드 {count}장을 만들었습니다.
+	Project Board	프로젝트 보드
+	New card...	새 카드...
+	Templates	템플릿
+	Undo	실행 취소
+	Reload	다시 불러오기
+	New card	새 카드
+	Column	열
+	Title	제목
+	Note	메모
+	Layer	레이어
+	None	없음
+	Add	추가
+	Cancel	취소
+	Select the layer and fit the map to it	레이어를 선택하고 지도를 맞추기
+	Note:	메모:
+	Save note	메모 저장
+	Remove card	카드 삭제
+	Hello! I am the GISCraft Advisor (maps, places, layers, routing, Overpass). Try asking:	안녕하세요! GISCraft 도우미입니다(지도, 장소, 레이어, 경로, Overpass). 이렇게 물어보세요:
+	What layers and features are in this project?	이 프로젝트에 어떤 레이어와 피처가 있나요?
+	Find pharmacies or cafes in the current map area.	지금 보이는 지도 영역에서 약국이나 카페를 찾아줘.
+	Look up coordinates for Vienna or Tokyo.	빈이나 도쿄의 좌표를 찾아줘.
+	Maximum tool rounds (6) reached.	도구 호출 최대 횟수(6회)에 도달했습니다.
+	GISCraft Advisor	GISCraft 도우미
+	Normal	보통
+	Max	최대
+	Clear	지우기
+	Auto / Settings...	자동 / 설정...
+	Tools	도구
+	View prompt	프롬프트 보기
+	Note: the chat sends GIS data to {label}.	참고: 채팅은 GIS 데이터를 {label}(으)로 보냅니다.
+	Allow once	이번만 허용
+	Deny	거부
+	Error: {err}	오류: {err}
+	Retry	다시 시도
+	LLM & Settings	LLM 및 설정
+	Thinking...	생각 중...
+	Send	보내기
+	Ask about layers, CRS, WKT, buffers, grids...	레이어, 좌표계, WKT, 버퍼, 격자에 대해 질문...
+	Chat preprompt (skills + live status)	채팅 사전 프롬프트(스킬 + 실시간 상태)
+	Single symbol	단일 심볼
+	Categorized (one colour per value)	분류(값마다 한 가지 색)
+	Graduated (numeric classes)	단계 구분(숫자 등급)
+	Colour by attribute	속성으로 색칠
+	No attributes to colour by. GeoJSON properties, extra CSV columns and OSM tags become attributes on import.	색칠에 쓸 속성이 없습니다. GeoJSON 속성, CSV 추가 열, OSM 태그는 가져올 때 속성이 됩니다.
+	Field: {field}	필드: {field}
+	Classes	등급 수
+	Equal interval	등간격
+	Quantile (equal counts)	분위수(개수 균등)
+	Add XYZ Tile Layer	XYZ 타일 레이어 추가
+	Name:	이름:
+	URL template ({z}/{x}/{y}):	URL 템플릿 ({z}/{x}/{y}):
+	Add Layer from File	파일에서 레이어 추가
+	GeoJSON, CSV, GPX or KML. Attributes are kept.	GeoJSON, CSV, GPX 또는 KML. 속성은 유지됩니다.
+	Browse...	찾아보기...
+	Vector data	벡터 데이터
+	Coordinate system of the file (empty: WGS84, or what a GeoJSON declares):	파일의 좌표계(비우면 WGS84, 또는 GeoJSON에 선언된 값):
+	Import	가져오기
+	Export Selected Layer	선택한 레이어 내보내기
+	Layer: {layer}	레이어: {layer}
+	(none selected)	(선택 없음)
+	Coordinate system to write (empty: WGS84):	저장할 좌표계(비우면 WGS84):
+	Save as GeoJSON...	GeoJSON으로 저장...
+	New Scratch Layer	새 임시 레이어
+	Geometry:	지오메트리:
+	Create	만들기
+	Download OSM features	OSM 피처 다운로드
+	Tag key:	태그 키:
+	Tag value:	태그 값:
+	Common POIs (tap to fill):	자주 쓰는 POI(눌러서 채우기):
+	Cafes	카페
+	Pharmacies	약국
+	Bike shops	자전거 가게
+	Restaurants	음식점
+	Bars	바
+	ATMs	ATM
+	Locksmiths	열쇠 가게
+	Bakeries	빵집
+	Supermarkets	슈퍼마켓
+	Restrict to map canvas extent	지도 화면 범위로 제한
+	Download	다운로드
+	Geocode places to layer	장소를 지오코딩하여 레이어로
+	Place query:	장소 검색어:
+	Limit (1-50):	개수 제한 (1-50):
+	Geocode	지오코딩
+	Show WKT as layer	WKT를 레이어로 표시
+	WKT (POINT / LINESTRING / POLYGON + MULTI, 2D):	WKT (POINT / LINESTRING / POLYGON + MULTI, 2D):
+	Layer id:	레이어 ID:
+	Show	표시
+	Go to place	장소로 이동
+	Place name or lat, lng (e.g. Tokyo, or 35.68, 139.77):	장소 이름 또는 lat, lng(예: 도쿄, 또는 35.68, 139.77):
+	Go	이동
+	Create grid	격자 만들기
+	South:	남:
+	West:	서:
+	North:	북:
+	East:	동:
+	Cell size (m):	셀 크기 (m):
+	Hex (unchecked = rectangles)	육각형(체크 해제 = 직사각형)
+	Build	만들기
+	Nearest neighbor join	최근접 이웃 결합
+	Source layer (hubs start here):	원본 레이어(허브 선의 시작):
+	Target layer (nearest match):	대상 레이어(가장 가까운 일치):
+	Output layer (empty = <source>-nearest):	출력 레이어(비우면 <원본>-nearest):
+	Join	결합
+	Geodesic shape	측지 도형
+	Shape: circle, ellipse or line:	도형: 원, 타원, 선:
+	Center lng:	중심 lng:
+	Center lat:	중심 lat:
+	Circle radius (m):	원 반지름 (m):
+	Ellipse major/minor/bearing:	타원 장축/단축/방위:
+	Line end lng/lat:	선 끝점 lng/lat:
+	Doppler locate	도플러 위치 추정
+	Capture JSON (tracks + curves):	캡처 JSON(트랙 + 곡선):
+	Output layer (bbox = current canvas):	출력 레이어(bbox = 현재 화면):
+	Locate	위치 추정
+	Buffer	버퍼
+	Distance in meters (selected layer; points become circles, lines and polygons are buffered, negative shrinks polygons):	거리(미터. 선택한 레이어. 점은 원이 되고 선과 폴리곤은 버퍼 처리, 음수는 폴리곤을 줄임):
+	Clip	자르기
+	Clip the selected layer by the polygons of:	선택한 레이어를 다음 폴리곤으로 자르기:
+	Clip layer	자르기 레이어
+	(choose a layer)	(레이어 선택)
+	Keep what lies outside instead	대신 바깥쪽을 남기기
+	not set	설정 안 됨
+	Directions	길찾기
+	My position: {here_label}	내 위치: {here_label}
+	Locate me (Ctrl+L)	내 위치 찾기 (Ctrl+L)
+	Use map centre	지도 중심 사용
+	From (here, a place, or lat, lng):	출발(현재 위치, 장소, 또는 lat, lng):
+	By:	이동 수단:
+	Walk	도보
+	Bike	자전거
+	Car	자동차
+	Train / bus	기차 / 버스
+	To:	도착:
+	Timetable (GTFS zip, e.g. Toei-Train-GTFS.zip):	시간표(GTFS zip, 예: Toei-Train-GTFS.zip):
+	Leave at (HH:MM, empty: now):	출발 시각(HH:MM, 비우면 지금):
+	Map data (.osm.pbf; the first route prepares it, later ones are instant):	지도 데이터(.osm.pbf. 첫 경로 탐색 때 준비하고, 이후에는 바로 계산):
+	Route	경로 찾기
+	Import OSM Extract (.osm.pbf)	OSM 추출본 가져오기 (.osm.pbf)
+	Offline: read tagged features from a local extract (e.g. a Geofabrik download).	오프라인: 로컬 추출본(예: Geofabrik 다운로드)에서 태그가 있는 피처를 읽습니다.
+	Tag filter (key or key=value, comma = or):	태그 필터(키 또는 키=값, 쉼표 = 또는):
+	Points only (skip ways, one pass)	점만(웨이 건너뛰기, 한 번 읽기)
+	Only the current map view	현재 지도 화면만
+	Dissolve	디졸브
+	Merge the selected layer's polygons. Group by attribute (empty = one area):	선택한 레이어의 폴리곤을 병합합니다. 속성으로 묶기(비우면 하나의 영역):
+	WGS84 (EPSG:4326)	WGS84 (EPSG:4326)
+	Could not search {label}: {err}	{label}을(를) 검색할 수 없습니다: {err}
+	Find places	장소 찾기
+	Pick what you are looking for. GISCraft searches the part of the map you can see and puts the results on the map, nearest first.	찾을 것을 고르세요. GISCraft가 보이는 지도 영역을 검색해 가까운 순으로 지도에 표시합니다.
+	The map shows too large an area. Zoom in to a town or district first (Ctrl+G jumps to a place).	지도에 보이는 영역이 너무 넓습니다. 먼저 도시나 구 단위로 확대하세요(Ctrl+G로 장소 이동).
+	Filter:	필터:
+	Searching {label} in this map view...	이 화면에서 {label} 검색 중...
+	Another download is running; search when it has finished.	다른 다운로드가 진행 중입니다. 끝난 뒤 검색하세요.
+	Help > First-run Setup can test the Overpass server and find a working mirror.	도움말 > 첫 실행 설정에서 Overpass 서버를 테스트하고 작동하는 미러를 찾을 수 있습니다.
+	No {what} in this map view. Zoom out a little or move the map, then try again.	이 화면에 {what}이(가) 없습니다. 조금 축소하거나 지도를 옮긴 뒤 다시 시도하세요.
+	 (the first 100; zoom in for the rest)	 (처음 100개. 나머지는 확대하세요)
+	Distances from where you searched.	검색한 지점으로부터의 거리입니다.
+	(no name)	(이름 없음)
+	Show on the map	지도에 표시
+	GISCraft Help Center	GISCraft 도움말 센터
+	Keyboard Shortcuts	단축키
+	Project Files	프로젝트 파일
+	Editing	편집
+	Canvas & Navigation	지도와 탐색
+	Layers & Attribute Table	레이어와 속성 테이블
+	AI Chat & Help	AI 채팅과 도움말
+	Licenses & Notices	라이선스와 고지
+	GISCraft Licensing & Safety Guarantees	GISCraft 라이선스와 안전 보장
+	Map Data & External Services	지도 데이터와 외부 서비스
+	Key Rust Crate Attributions	주요 Rust 크레이트
+	Command Palette	명령 팔레트
+	Type a command (e.g. buffer, geocoder, shortcuts, skills)...	명령 입력(예: buffer, geocoder, shortcuts, skills)...
+	No matching commands.	일치하는 명령이 없습니다.
+	What GISCraft Is & Does	GISCraft 소개
+	5-Step First-Run Tour	5단계 첫 실행 안내
+	5-Crate Workspace Architecture	5개 크레이트 워크스페이스 구조
+	Core Spatial Capabilities	핵심 공간 기능
+	Desktop GUI Workflow	데스크톱 GUI 작업
+	CLI (--json) Workflow	CLI (--json) 작업
+	MCP stdio & Live GUI Bridge	MCP stdio와 GUI 실시간 연결
+	Practical Workflow Tips	실전 팁
+	Planned Extensions & Roadmap	계획된 확장과 로드맵
+	Storytold Craft Ecosystem	Storytold Craft 생태계
+	No bundled skills found.	동봉된 스킬이 없습니다.
+	Off route by {off_m} m (Ctrl+D to route again)	경로에서 {off_m} m 벗어남(Ctrl+D로 다시 탐색)
+	Arrived at {to}	{to}에 도착했습니다
+	{left} to {to}, about {min} min	{to}까지 {left}, 약 {min}분
+	{left} to {to}	{to}까지 {left}
+	Layers: {n} | Center: ({center_lat}, {center_lng}) | Zoom: {zoom}	레이어: {n} | 중심: ({center_lat}, {center_lng}) | 확대: {zoom}
+	File	파일
+	New Project... (Ctrl+N)	새 프로젝트... (Ctrl+N)
+	Open Project... (Ctrl+O)	프로젝트 열기... (Ctrl+O)
+	Open Recent	최근 프로젝트
+	No recent projects yet	최근 프로젝트가 아직 없습니다
+	File not found	파일을 찾을 수 없습니다
+	Clear Recent Projects	최근 프로젝트 목록 지우기
+	Save Project As... (Ctrl+Shift+S)	다른 이름으로 프로젝트 저장... (Ctrl+Shift+S)
+	Save (changes save automatically)	저장(변경 사항은 자동 저장됩니다)
+	Export	내보내기
+	Map as PNG... (Ctrl+E)	지도를 PNG로... (Ctrl+E)
+	Selected Layer as GeoJSON...	선택한 레이어를 GeoJSON으로...
+	Clear Project (click again to wipe all layers)	프로젝트 비우기(한 번 더 누르면 모든 레이어 삭제)
+	Clear Project...	프로젝트 비우기...
+	Quit (Ctrl+Q)	종료 (Ctrl+Q)
+	Undo {l} (Ctrl+Z)	{l} 실행 취소 (Ctrl+Z)
+	Undo (Ctrl+Z)	실행 취소 (Ctrl+Z)
+	Redo {l} (Ctrl+Y)	{l} 다시 실행 (Ctrl+Y)
+	Redo (Ctrl+Y)	다시 실행 (Ctrl+Y)
+	Remove Selected Layer (Delete)	선택한 레이어 삭제 (Delete)
+	Preferences... (Ctrl+,)	환경설정... (Ctrl+,)
+	LLM & Chat Settings...	LLM 및 채팅 설정...
+	Locate Me (Ctrl+L)	내 위치 찾기 (Ctrl+L)
+	Stop Following Me (Ctrl+Shift+L)	따라가기 중지 (Ctrl+Shift+L)
+	Follow Me (Ctrl+Shift+L)	따라가기 (Ctrl+Shift+L)
+	Directions... (Ctrl+D)	길찾기... (Ctrl+D)
+	Go to place... (Ctrl+G)	장소로 이동... (Ctrl+G)
+	Panels	패널
+	Layers Panel (F7)	레이어 패널 (F7)
+	Styling & Toolbox (F8)	스타일 및 도구 상자 (F8)
+	Attribute Table (F6)	속성 테이블 (F6)
+	Find Places (F3)	장소 찾기 (F3)
+	Project Board (F9)	프로젝트 보드 (F9)
+	AI Chat (Ctrl+J)	AI 채팅 (Ctrl+J)
+	Skin	스킨
+	Toggle Daylight / dark	밝게 / 어둡게 전환
+	More skin settings...	스킨 설정 더 보기...
+	Import OSM Extract (.osm.pbf)...	OSM 추출본 가져오기 (.osm.pbf)...
+	Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)	파일에서 레이어 추가... (GeoJSON, CSV, GPX, KML, 모든 좌표계)
+	New Scratch Layer...	새 임시 레이어...
+	Show WKT as Layer...	WKT를 레이어로 표시...
+	Add Vector Layer...	벡터 레이어 추가...
+	Add Delimited Text Layer...	구분자 텍스트 레이어 추가...
+	Export Layer as GeoJSON...	레이어를 GeoJSON으로 내보내기...
+	Export Layer in another CRS...	레이어를 다른 좌표계로 내보내기...
+	Buffer...	버퍼...
+	Clip...	자르기...
+	Dissolve...	디졸브...
+	Add XYZ Tile Layer...	XYZ 타일 레이어 추가...
+	Remove selected raster	선택한 래스터 삭제
+	Find places... (F3)	장소 찾기... (F3)
+	Download OSM features...	OSM 피처 다운로드...
+	Geocode places to layer...	장소를 지오코딩하여 레이어로...
+	XYZ basemap presets (one click, replaces current):	XYZ 배경지도 프리셋(한 번 클릭, 현재 지도를 교체):
+	Window	창
+	Chat (Ctrl+J)	채팅 (Ctrl+J)
+	LLM & Settings Panel	LLM 및 설정 패널
+	Command Palette... (Ctrl+Shift+P)	명령 팔레트... (Ctrl+Shift+P)
+	Keyboard Shortcuts... (F1)	단축키... (F1)
+	Getting Started...	시작하기...
+	Usage (GUI, CLI & MCP)...	사용법(GUI, CLI, MCP)...
+	Tips & Tricks...	팁과 요령...
+	Common Pitfalls & Safety...	흔한 함정과 안전...
+	Planned Extensions...	계획된 확장...
+	Bundled Skills...	동봉된 스킬...
+	Project Files & Docs...	프로젝트 파일과 문서...
+	Licenses & Notices...	라이선스와 고지...
+	First-run Setup...	첫 실행 설정...
+	About GISCraft	GISCraft 정보
+	Find places (F3)	장소 찾기 (F3)
+	Cafes, pharmacies, playgrounds... in the visible map area	보이는 지도 영역의 카페, 약국, 놀이터 등
+	Language	언어
+	Welcome	환영합니다
+	Project file	프로젝트 파일
+	Network	네트워크
+	Home view	홈 화면
+	Look	모양
+	No home view: empty projects open on Vienna.	홈 화면 없음: 빈 프로젝트는 빈에서 열립니다.
+	Home: {name} ({lat}, {lng})	홈: {name} ({lat}, {lng})
+	'{text}' is not in the offline city table. Type it as lat, lng (for example 48.2082, 16.3738).	'{text}'은(는) 오프라인 도시 목록에 없습니다. lat, lng로 입력하세요(예: 48.2082, 16.3738).
+	Welcome to GISCraft	GISCraft에 오신 것을 환영합니다
+	Skip for now	지금은 건너뛰기
+	Shows again next launch	다음 실행 때 다시 표시됩니다
+	Finish	완료
+	Next	다음
+	Back	뒤로
+	A GISCraft project is one SQLite file: layers, features, styles and the project board. Copy the file to move or back up the project.	GISCraft 프로젝트는 하나의 SQLite 파일입니다(레이어, 피처, 스타일, 프로젝트 보드). 옮기거나 백업하려면 파일을 복사하세요.
+	In use now: {path}	현재 사용 중: {path}
+	Project file:	프로젝트 파일:
+	GISCraft project	GISCraft 프로젝트
+	Leave it empty to keep the default. A new path is used from the next launch; a GISCRAFT_DB set when starting the app always wins.	기본값을 유지하려면 비워 두세요. 새 경로는 다음 실행부터 적용되며, 앱을 시작할 때 GISCRAFT_DB가 설정되어 있으면 항상 그것이 우선합니다.
+	GISCraft works offline with its own data. Three optional services add place search, OpenStreetMap downloads and the basemap. Each check below is a real request.	GISCraft는 자체 데이터로 오프라인에서 작동합니다. 장소 검색, OpenStreetMap 다운로드, 배경지도는 선택 사항인 서비스 세 가지입니다. 아래 확인은 모두 실제 요청입니다.
+	Place search (Photon)	장소 검색 (Photon)
+	URL:	URL:
+	Check Photon	Photon 확인
+	OpenStreetMap downloads (Overpass)	OpenStreetMap 다운로드 (Overpass)
+	Check Overpass	Overpass 확인
+	Find a working mirror	작동하는 미러 찾기
+	Tries each public mirror in turn and keeps the first that answers	공개 미러를 차례로 시도해 처음 응답한 것을 사용합니다
+	Basemap tiles	배경지도 타일
+	Check tiles	타일 확인
+	Services that fail here only switch off their own feature; the rest of the app is unaffected. Photon and Overpass changes apply as soon as you finish.	여기서 실패한 서비스는 해당 기능만 꺼지고 앱의 나머지는 영향을 받지 않습니다. Photon과 Overpass 변경은 마치는 즉시 적용됩니다.
+	Optional. Where a project without data opens. Projects with data open fitted to their data. Type a city from the offline table or lat, lng.	선택 사항. 데이터가 없는 프로젝트가 열리는 위치입니다. 데이터가 있는 프로젝트는 데이터에 맞춰 열립니다. 오프라인 목록의 도시 이름이나 lat, lng를 입력하세요.
+	City or lat, lng:	도시 또는 lat, lng:
+	Set	설정
+	Zoom:	확대:
+	No home view set: empty projects open on Vienna.	홈 화면이 설정되지 않았습니다: 빈 프로젝트는 빈에서 열립니다.
+	A desktop GIS that stays on your machine	내 컴퓨터에 머무는 데스크톱 GIS
+	Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	GeoJSON과 CSV를 불러오고, OpenStreetMap 피처를 받고, 버퍼·격자·측정을 하고, 모두 하나의 프로젝트 파일에 담으세요. 같은 명령이 메뉴, CLI (giscraft-mcp), Claude 같은 MCP 클라이언트에서 작동합니다.
+	Plan your map work	지도 작업 계획하기
+	The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.	프로젝트 보드 (F9)는 카드를 레이어와 같은 프로젝트 파일에 보관합니다. 카드는 레이어를 가리킬 수 있습니다.
+	Honest about the network	네트워크에 솔직하게
+	The next steps test the online services for real. If one is down you will see why, not a spinner.	다음 단계에서 온라인 서비스를 실제로 테스트합니다. 하나가 다운되어 있으면 빙글빙글 도는 표시 대신 그 이유를 보여 줍니다.
+	Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	메뉴, 패널, 창의 스킨을 고르세요(지도는 고유한 색을 유지합니다). 바로 적용되며 나중에 보기 > 스킨이나 해/달 버튼으로 바꿀 수 있습니다. Daylight Studio는 글자 대비가 7:1 이상인 밝은 스킨입니다.
+	Light or dark:	밝게 또는 어둡게:
+	Checking...	확인 중...
+	Not checked yet.	아직 확인하지 않았습니다.
+	PNG image	PNG 이미지
+	GISCraft opens GeoJSON, CSV, GPX, KML and .db projects	GISCraft는 GeoJSON, CSV, GPX, KML과 .db 프로젝트를 엽니다
+	Drop to import {n} file(s)	놓으면 파일 {n}개를 가져옵니다
+	LLM & chat settings (discovery, BYOK, agentic)	LLM 및 채팅 설정(검색, BYOK, 에이전트)
+	No blind 'llama3': scans the local models you really have (Ollama, LM Studio), uses environment keys or BYOK, and shows how agentic IDEs connect over MCP.	막연한 'llama3'는 없습니다: 실제로 설치된 로컬 모델(Ollama, LM Studio)을 찾고, 환경 변수 키나 BYOK를 쓰며, 에이전트형 IDE가 MCP로 어떻게 연결되는지 보여 줍니다.
+	1. Local LLMs and environment keys	1. 로컬 LLM과 환경 변수 키
+	Scanning...	검색 중...
+	Scan now	지금 검색
+	Ollama:	Ollama:
+	ONLINE ({n} models)	온라인 (모델 {n}개)
+	OFFLINE	오프라인
+	Click a model to select it:	모델을 클릭해 선택하세요:
+	LM Studio:	LM Studio:
+	Environment API-Keys:	환경 변수 API 키:
+	Looking for local models and environment keys...	로컬 모델과 환경 변수 키를 찾는 중...
+	2. Active provider and BYOK	2. 사용 중인 제공자와 BYOK
+	Presets:	프리셋:
+	OpenAI	OpenAI
+	OpenRouter	OpenRouter
+	Groq	Groq
+	Gemini models:	Gemini 모델:
+	Base URL:	기본 URL:
+	Model:	모델:
+	API Key (BYOK):	API 키 (BYOK):
+	empty = use the environment key (if set)	비우면 환경 변수 키 사용(설정된 경우)
+	Local: no API key needed.	로컬: API 키가 필요 없습니다.
+	BYOK key entered.	BYOK 키가 입력되었습니다.
+	Key found in the environment (leaving this empty is fine).	환경 변수에서 키를 찾았습니다(비워 두어도 됩니다).
+	No API key found: enter one here or set the environment variable.	API 키를 찾지 못했습니다: 여기에 입력하거나 환경 변수를 설정하세요.
+	Enable tool calling in the chat	채팅에서 도구 호출 사용
+	Save chat transcripts locally (.jsonl)	채팅 기록을 로컬에 저장 (.jsonl)
+	Extra system hint:	추가 시스템 지시:
+	Testing...	테스트 중...
+	Test connection	연결 테스트
+	Save settings	설정 저장
+	Saved.	저장했습니다.
+	Error: {e}	오류: {e}
+	Test failed: {err}	테스트 실패: {err}
+	3. Working with agentic IDEs (MCP)	3. 에이전트형 IDE와 함께 쓰기 (MCP)
+	GISCraft ships a full stdio MCP server (tools and bundled skills). Antigravity, Claude and Cursor need no separate API key:	GISCraft에는 완전한 stdio MCP 서버(도구와 동봉 스킬)가 들어 있습니다. Antigravity, Claude, Cursor에서는 별도의 API 키가 필요 없습니다:
+	Desktop GIS workbench: clean-room pure-Rust spatial core.	데스크톱 GIS 워크벤치: 순수 Rust 클린룸 공간 코어.
+	100% Safe Rust (#![deny(clippy::unwrap_used, expect_used, panic)]).	100% 안전한 Rust (#![deny(clippy::unwrap_used, expect_used, panic)]).
+	CLI + MCP (stdio) + native egui, one command bus.	CLI + MCP (stdio) + 네이티브 egui, 하나의 명령 버스.
+	License: MIT OR Apache-2.0 | Tiles: (c) OpenStreetMap contributors (ODbL).	라이선스: MIT OR Apache-2.0 | 타일: (c) OpenStreetMap 기여자 (ODbL).
+	Workflow: overpass.query --live --ingest, then Fit data.	작업 흐름: overpass.query --live --ingest 후 데이터에 맞추기.
+	Configuration	구성
+	Effective endpoints (read-only this session):	적용 중인 엔드포인트(이번 세션에서는 읽기 전용):
+	Override via environment before launch:	실행 전에 환경 변수로 바꿀 수 있습니다:
+	Restart the app to apply changes.	변경을 적용하려면 앱을 다시 시작하세요.
+	Quick Start	빠른 시작
+	Go to... (Ctrl+G)	이동... (Ctrl+G)
+	Layers	레이어
+	Remove selected	선택 삭제
+	Add OSM data...	OSM 데이터 추가...
+	Fit data	데이터에 맞추기
+	Refresh (F5)	새로 고침 (F5)
+	Attribute table (F6)	속성 테이블 (F6)
+	{kind} feature	{kind} 피처
+	Pin selected to Board...	선택 항목을 보드에 고정...
+	Create a Kanban card linked to this map feature	이 지도 피처에 연결된 칸반 카드 만들기
+	Layer Styling	레이어 스타일
+	Single symbol: {id}	단일 심볼: {id}
+	Reset to palette	팔레트로 되돌리기
+	Select a layer to style its symbol color.	심볼 색을 꾸밀 레이어를 선택하세요.
+	Processing Toolbox	공간 처리 도구 상자
+	Search algorithms. Click to run (dialog opens).	알고리즘 검색. 클릭하면 실행됩니다(대화 상자가 열림).
+	Overpass tag query into a new layer	Overpass 태그 검색 결과를 새 레이어로
+	Photon search into a point layer	Photon 검색 결과를 점 레이어로
+	Buffer points, lines or polygons in meters	점, 선, 폴리곤을 미터 단위로 버퍼
+	Cut a layer by another layer's polygons	다른 레이어의 폴리곤으로 레이어 자르기
+	Offline walk, bike or car route to a place (.osm.pbf)	장소까지 오프라인 도보·자전거·자동차 경로 (.osm.pbf)
+	Merge polygons, optionally by attribute	폴리곤 병합(속성별 가능)
+	Rect or hex grid over a bbox	bbox 위에 직사각형 또는 육각형 격자
+	Hub lines to closest features	가장 가까운 피처로 잇는 허브 선
+	True-distance circle, ellipse or line	실제 거리의 원, 타원, 선
+	Match curves to ADS-B tracks (colsto method)	곡선을 ADS-B 트랙과 맞추기(colsto 방식)
+	<- Back to map	<- 지도로 돌아가기
+	Map canvas ({shown} points, z{zoom}, zoom: wheel)	지도 캔버스(점 {shown}개, z{zoom}, 확대: 휠)
+	show/hide {n} layers	레이어 {n}개 표시/숨김
+	color of {id}	{id} 색상
+	style of {id}	{id} 스타일
+	classification of {id}	{id} 분류
+	remove {name}	{name} 삭제
+	add {name}	{name} 추가
+	Point size	점 크기
+	Line width	선 굵기
+	Opacity	불투명도
+	Reset style	스타일 초기화
+	Project	프로젝트
+	Edit	편집
+	View	보기
+	Settings	설정
+	Plugins	플러그인
+	Vector	벡터
+	Raster	래스터
+	Database	데이터베이스
+	Web	웹
+	Processing	공간 처리
+	Help	도움말
+	New (clears project)	새로 만들기(프로젝트 초기화)
+	Quit	종료
+	Remove selected (Del)	선택 레이어 삭제 (Del)
+	Zoom to selected	선택 레이어로 확대
+	Show all	모두 표시
+	Hide all	모두 숨기기
+	Zoom in (Ctrl++)	확대 (Ctrl++)
+	Zoom out (Ctrl+-)	축소 (Ctrl+-)
+	Fit data (Ctrl+0)	데이터 영역 맞추기 (Ctrl+0)
+	Reset view (Wien)	보기 초기화 (빈)
+	Browser	탐색기
+	Log Messages	로그 메시지
+	Ready	준비됨
+	Geocode Places	지명 지오코딩
+	Download OSM Features	OSM 데이터 다운로드
+	Buffer Points	포인트 버퍼 생성
+	Create Grid	격자 생성
+	Nearest Neighbor	최근접 이웃
+	Geodesic Shape	측지 도형
+	Doppler Locate	도플러 위치 추정
+	Ideas	아이디어
+	To do	할 일
+	Doing	진행 중
+	Review	검토
+	Done	완료
+	Food and drink	먹고 마시기
+	Bars and pubs	바와 펍
+	Ice cream	아이스크림
+	Shopping	쇼핑
+	Bookshops	서점
+	Hairdressers	미용실
+	Health	건강
+	Doctors	의원
+	Dentists	치과
+	Vets	동물병원
+	Everyday	생활
+	Cash machines	ATM
+	Post boxes	우체통
+	Public toilets	공중화장실
+	Drinking water	식수대
+	Bike parking	자전거 주차장
+	Outdoors	야외
+	Playgrounds	놀이터
+	Parks	공원
+	Benches	벤치
+	Dog parks	반려견 놀이터
+	Culture	문화
+	Museums	박물관
+	Libraries	도서관
+	Cinemas	영화관
+	Viewpoints	전망 좋은 곳

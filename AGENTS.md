@@ -206,3 +206,9 @@ Model: gemini-3-pro
 Surface: Antigravity
 Co-Authored-By: Gemini 3 Pro <noreply@google.com>
 ```
+
+## Interface text (i18n)
+
+- Every user-visible string in the app goes through `tr("English")` (or `trf("Text {name}", &[("name", v)])` for placeholders; `n_("...")` marks labels in tables that are translated where shown). English is the key.
+- Add a row for each new string to all seven catalogs in `crates/giscraft-core/i18n/` (`<TAB>English<TAB>translation`, placeholders identical). `cargo test -p giscraft-core i18n` fails on a missing row or on a hard-coded English literal in a button, label, heading or tooltip.
+- Write catalogs and any file with non-ASCII text through an editor or a UTF-8 file tool, never through a PowerShell pipe: Windows PowerShell re-encodes piped text and turns umlauts and CJK into mojibake.

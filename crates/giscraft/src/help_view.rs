@@ -1,3 +1,4 @@
+use crate::tr;
 use eframe::egui::{self, RichText};
 use giscraft_core::skills::SKILLS;
 
@@ -403,7 +404,7 @@ impl HelpState {
             return;
         }
         let mut keep_open = self.open;
-        egui::Window::new("GISCraft Help Center")
+        egui::Window::new(tr("GISCraft Help Center"))
             .open(&mut keep_open)
             .default_width(780.0)
             .default_height(540.0)
@@ -444,12 +445,12 @@ impl HelpState {
             return;
         }
         let mut keep_open = self.show_shortcuts;
-        egui::Window::new("Keyboard Shortcuts")
+        egui::Window::new(tr("Keyboard Shortcuts"))
             .open(&mut keep_open)
             .default_width(520.0)
             .collapsible(false)
             .show(ctx, |ui| {
-                ui.heading("Project Files");
+                ui.heading(tr("Project Files"));
                 shortcut_row(
                     ui,
                     "Ctrl + N",
@@ -470,7 +471,7 @@ impl HelpState {
                 shortcut_row(ui, "Ctrl + Q", "Quit");
 
                 ui.add_space(8.0);
-                ui.heading("Editing");
+                ui.heading(tr("Editing"));
                 shortcut_row(
                     ui,
                     "Ctrl + Z",
@@ -484,7 +485,7 @@ impl HelpState {
                 );
 
                 ui.add_space(8.0);
-                ui.heading("Canvas & Navigation");
+                ui.heading(tr("Canvas & Navigation"));
                 shortcut_row(ui, "Left-drag", "Pan map canvas");
                 shortcut_row(ui, "Mouse wheel", "Zoom centered at cursor");
                 shortcut_row(ui, "Ctrl + =", "Zoom in");
@@ -494,7 +495,7 @@ impl HelpState {
                 shortcut_row(ui, "F5", "Refresh layers & features from DB");
 
                 ui.add_space(8.0);
-                ui.heading("Layers & Attribute Table");
+                ui.heading(tr("Layers & Attribute Table"));
                 shortcut_row(ui, "F6", "Toggle Attribute Table dock");
                 shortcut_row(ui, "F7", "Toggle Layers panel (left sidebar)");
                 shortcut_row(ui, "F8", "Toggle Styling & Toolbox (right sidebar)");
@@ -507,13 +508,13 @@ impl HelpState {
                 shortcut_row(ui, "Delete", "Remove selected layer");
 
                 ui.add_space(8.0);
-                ui.heading("AI Chat & Help");
+                ui.heading(tr("AI Chat & Help"));
                 shortcut_row(ui, "Ctrl + J", "Toggle AI Spatial Advisor dock");
                 shortcut_row(ui, "Ctrl + Shift + P / Ctrl + K", "Open Command Palette");
                 shortcut_row(ui, "F1 / Ctrl + /", "Open Keyboard Shortcuts");
 
                 ui.add_space(10.0);
-                if ui.button("Close").clicked() {
+                if ui.button(tr("Close")).clicked() {
                     self.show_shortcuts = false;
                 }
             });
@@ -527,24 +528,24 @@ impl HelpState {
             return;
         }
         let mut keep_open = self.show_licenses;
-        egui::Window::new("Licenses & Notices")
+        egui::Window::new(tr("Licenses & Notices"))
             .open(&mut keep_open)
             .default_width(580.0)
             .collapsible(false)
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.heading("GISCraft Licensing & Safety Guarantees");
+                    ui.heading(tr("GISCraft Licensing & Safety Guarantees"));
                     ui.label("• License: Dual-licensed under MIT OR Apache-2.0.");
                     ui.label("• Zero-Panic Core: All workspace crates enforce #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo)].");
                     ui.label("• Clean-Room Core: Zero GPL/LGPL/AGPL code is bundled or required.");
 
                     ui.add_space(8.0);
-                    ui.heading("Map Data & External Services");
+                    ui.heading(tr("Map Data & External Services"));
                     ui.label("• OpenStreetMap Tiles & Overpass Data: (c) OpenStreetMap contributors, licensed under the Open Database License (ODbL).");
                     ui.label("• Photon Geocoder: Powered by Komoot Photon / OpenStreetMap data (keyless).");
 
                     ui.add_space(8.0);
-                    ui.heading("Key Rust Crate Attributions");
+                    ui.heading(tr("Key Rust Crate Attributions"));
                     ui.label("• egui & eframe (MIT OR Apache-2.0) - Immediate-mode native GUI.");
                     ui.label("• rusqlite (MIT) - Bundled SQLite project store.");
                     ui.label("• serde / serde_json (MIT OR Apache-2.0) - Serialization.");
@@ -558,7 +559,7 @@ impl HelpState {
                     ui.label("• axum / tower-http (MIT) - Track B HTTP sidecar (giscraft-web).");
 
                     ui.add_space(10.0);
-                    if ui.button("Close").clicked() {
+                    if ui.button(tr("Close")).clicked() {
                         self.show_licenses = false;
                     }
                 });
@@ -591,14 +592,16 @@ impl HelpState {
         let mut triggered: Option<PaletteAction> = None;
         let mut keep_open = self.show_palette;
 
-        egui::Window::new("Command Palette")
+        egui::Window::new(tr("Command Palette"))
             .open(&mut keep_open)
             .default_width(520.0)
             .collapsible(false)
             .show(ctx, |ui| {
                 let resp = ui.add(
                     egui::TextEdit::singleline(&mut self.palette_query)
-                        .hint_text("Type a command (e.g. buffer, geocoder, shortcuts, skills)...")
+                        .hint_text(tr(
+                            "Type a command (e.g. buffer, geocoder, shortcuts, skills)...",
+                        ))
                         .desired_width(f32::INFINITY),
                 );
                 if self.palette_focus_requested {
@@ -615,7 +618,7 @@ impl HelpState {
                     .max_height(320.0)
                     .show(ui, |ui| {
                         if matches.is_empty() {
-                            ui.label("No matching commands.");
+                            ui.label(tr("No matching commands."));
                         } else {
                             for entry in &matches {
                                 ui.horizontal(|ui| {
@@ -651,14 +654,14 @@ fn shortcut_row(ui: &mut egui::Ui, keys: &str, desc: &str) {
 }
 
 fn render_get_started(ui: &mut egui::Ui) {
-    ui.heading("What GISCraft Is & Does");
+    ui.heading(tr("What GISCraft Is & Does"));
     ui.label("GISCraft is a local-first, clean-room desktop GIS workbench and spatial processing engine written in pure Rust.");
     ui.label("• Single-File Project DB: All layers, geometries, styles, and CRS live in one SQLite file (giscraft.db).");
     ui.label("• Keyless Open Data: Built-in Photon geocoding, Overpass OSM querying, and OpenStreetMap XYZ basemap tiles.");
     ui.label("• Unified Command Bus: Desktop GUI, --json CLI, and MCP stdio server drive the exact same spatial core.");
 
     ui.add_space(10.0);
-    ui.heading("5-Step First-Run Tour");
+    ui.heading(tr("5-Step First-Run Tour"));
     ui.label("1. Launch with Seeded Basemap: Start GISCraft; an empty giscraft.db automatically seeds osm-basemap centered on Vienna.");
     ui.label("2. Geocode & Jump (Ctrl+G): Press Ctrl+G (or View -> Go to place...) to jump to an address, city, or lat, lng coordinate.");
     ui.label("3. Ingest or Import Data: Use Processing -> Download OSM features... (e.g. amenity=pharmacy) or Layer -> Add Vector Layer... (.geojson / .csv).");
@@ -667,7 +670,7 @@ fn render_get_started(ui: &mut egui::Ui) {
 }
 
 fn render_functions(ui: &mut egui::Ui) {
-    ui.heading("5-Crate Workspace Architecture");
+    ui.heading(tr("5-Crate Workspace Architecture"));
     ui.label("• giscraft-core: Pure-Rust GIS engine (EPSG:4326/3857 math, ear-clipping triangulation, WKT 2D, GeoJSON/CSV I/O, fenced Overpass QL, Photon geocode, geodesic buffers/grids/nearest, Doppler localization, LLM/skills/i18n).");
     ui.label("• giscraft-store: SQLite project store (layers, draw order, colors, transactional feature storage).");
     ui.label("• giscraft-mcp: CLI (--json) and MCP 2026-07-28 stdio server exposing 18 spatial tools (+ --connect PORT live bridge).");
@@ -675,7 +678,7 @@ fn render_functions(ui: &mut egui::Ui) {
     ui.label("• giscraft-web: Track B axum HTTP sidecar seed sharing the same core and store.");
 
     ui.add_space(10.0);
-    ui.heading("Core Spatial Capabilities");
+    ui.heading(tr("Core Spatial Capabilities"));
     ui.label("• Geocoding (geocode.search): Instant 15-city offline index + live Photon API.");
     ui.label("• Overpass OSM (overpass.query, map.forge): Fenced tag builder, dry-run QL by default, live execution capped at 100 elements.");
     ui.label("• Geodesic Processing: Great-circle buffers (processing.buffer), rect/hex grids (processing.grid), nearest-neighbor hubs (processing.nearest), true-distance circles/ellipses/lines (processing.geodesic).");
@@ -683,7 +686,7 @@ fn render_functions(ui: &mut egui::Ui) {
 }
 
 fn render_usage(ui: &mut egui::Ui) {
-    ui.heading("Desktop GUI Workflow");
+    ui.heading(tr("Desktop GUI Workflow"));
     ui.label("• Pan with left-drag; zoom at cursor with mouse wheel; Ctrl+0 fits all visible layers; F5 refreshes DB.");
     ui.label(
         "• F6 toggles the Attribute Table; clicking any row highlights that feature on the map.",
@@ -693,21 +696,21 @@ fn render_usage(ui: &mut egui::Ui) {
     );
 
     ui.add_space(8.0);
-    ui.heading("CLI (--json) Workflow");
+    ui.heading(tr("CLI (--json) Workflow"));
     ui.monospace("giscraft-mcp project-status --json");
     ui.monospace("giscraft-mcp geocode-search --query \"Stephansplatz\" --json");
     ui.monospace("giscraft-mcp overpass-query --key amenity --value pharmacy --south 48.20 --west 16.36 --north 48.22 --east 16.39 --live --ingest --json");
     ui.monospace("giscraft-mcp processing-buffer --layer-id osm-amenity-pharmacy --distance 250 --output-layer pharmacy-250m --json");
 
     ui.add_space(8.0);
-    ui.heading("MCP stdio & Live GUI Bridge");
+    ui.heading(tr("MCP stdio & Live GUI Bridge"));
     ui.label("• Headless: giscraft-mcp mcp (reads/writes $GISCRAFT_DB or ./giscraft.db).");
     ui.label("• Live Bridge: Start GUI with `giscraft -- --control 19250`, then run `giscraft-mcp mcp --connect 19250` so all DB mutations render live on the canvas without SQLite lock contention.");
     ui.label("• 38 MCP Tools (full list: docs/TOOLS.md), among them: status, project.status, layer.add, layer.list, layer.import, layer.remove, layer.color, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, map.forge, wkt.show, doppler.locate, export.png, layer.export, crs.transform, processing.clip, processing.dissolve, osm.pbf_import, position.get, route.walk, route.plan, route.transit.");
 }
 
 fn render_tips_tricks(ui: &mut egui::Ui) {
-    ui.heading("Practical Workflow Tips");
+    ui.heading(tr("Practical Workflow Tips"));
     ui.label("• Dry-Run Overpass First: overpass.query and map.forge default to live=false, returning safe Overpass QL without hitting the network.");
     ui.label("• Live Agent Editing: Pair `giscraft -- --control 19250` with `giscraft-mcp mcp --connect 19250` to watch agent edits appear live in the desktop viewport.");
     ui.label("• Instant Offline Jumps: Ctrl+G and geocode.search resolve 15 major cities offline with zero network latency.");
@@ -743,7 +746,7 @@ fn render_pitfalls_safety(ui: &mut egui::Ui) {
 }
 
 fn render_planned_extensions(ui: &mut egui::Ui) {
-    ui.heading("Planned Extensions & Roadmap");
+    ui.heading(tr("Planned Extensions & Roadmap"));
     ui.label("• Headless Cartographic Export (export.png): landed in 0.3.0; scale bars and north arrows still planned.");
     ui.label("• GeoTIFF & DEM Hillshading: Pure-Rust raster elevation parsing, slope analysis, and contour lines.");
     ui.label(
@@ -754,7 +757,7 @@ fn render_planned_extensions(ui: &mut egui::Ui) {
 }
 
 fn render_other_crafts(ui: &mut egui::Ui) {
-    ui.heading("Storytold Craft Ecosystem");
+    ui.heading(tr("Storytold Craft Ecosystem"));
     ui.label("• travelcraft: Consumes geocoded POIs, GeoJSON routes, and historical chronomap layers from GISCraft.");
     ui.label("• cadcraft: Precision local millimeter/architectural drafting complementing GISCraft's geodetic EPSG:4326/3857 engine.");
     ui.label(
@@ -767,7 +770,7 @@ fn render_other_crafts(ui: &mut egui::Ui) {
 fn render_bundled_skills(ui: &mut egui::Ui, selected_idx: &mut usize) {
     ui.heading(format!("Bundled Skills ({})", SKILLS.len()));
     if SKILLS.is_empty() {
-        ui.label("No bundled skills found.");
+        ui.label(tr("No bundled skills found."));
         return;
     }
     if *selected_idx >= SKILLS.len() {

@@ -1,5 +1,11 @@
 # Changelog - giscraft
 
+## Unreleased
+
+- Full interface translation on `craft-i18n` (the same engine as devcraft): English, German, French, Spanish, Japanese, Korean and Chinese. Every menu, dialog, panel, tooltip, the first-run tour, the settings and chat panes, the Find places categories, the project board templates and columns, the undo labels and the navigation status ("Off route by 85 m", "Arrived") come from `crates/giscraft-core/i18n/<lang>.tsv` (492 strings each; English is the key, a missing row falls back to English). The language picked on the menu bar is saved in the setup file; without a saved choice the app follows the system language. The LLM settings pane and the chat dock were partly hard-coded German; their source text is English now, with the German as a translation.
+- Two tests keep it that way: every string the app looks up (`tr`, `trf`, `n_`) must have a row in all seven catalogs, and no button, label, heading or tooltip may carry a hard-coded English literal (help prose excepted). New snapshot images show the menu bar in Japanese and the Directions dialog in German.
+- Still English for now: the long help prose (headings are translated), log lines (the toast colouring reads their English prefixes) and MCP/CLI output.
+
 ## 0.5.1 - 2026-12-13
 
 - Public transport walks follow streets: with an OSM extract (`pbf` argument, `$GISCRAFT_ROUTING_PBF`, or the extract set in the Directions dialog) the walk to the first stop, changes between stops and the walk from the last stop are routed on the walking graph and drawn along the streets, and timed from the real distance at 4.8 km/h instead of a straight line times 1.3. The 30 nearest stops within 1.2 km of each end are timed this way; stops the street network does not reach are skipped. Without an extract the walks stay straight lines. The app shares the walking graph with Directions, so a Train / bus trip after a walking route reuses it. Kanto extract with Toei train and bus, 14 Dec 10:00: Roppongi Station to Ueno Zoo 41 min (180 m walk, Oedo line to Ueno-okachimachi, 596 m walk); Asakusa Station to Tokyo Tower 36 min (Asakusa line to Daimon, Oedo line to Akabanebashi, 555 m walk). First trip in a new area 80 s (preparing the walking graph), later ones about 12 s from a cold CLI, most of it reading the two feeds.

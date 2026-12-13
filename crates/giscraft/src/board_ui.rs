@@ -2,6 +2,7 @@
 //! project database. The widget never changes data itself; every event goes through the
 //! same giscraft-store functions the CLI (`giscraft-mcp task-*`) and the MCP tools
 //! (`task.*`) use, and the board re-reads the table afterwards, so all three agree.
+use crate::tr;
 use craft_biz_ui::kanban::{Board, Card, Column, Event};
 use craft_biz_ui::Tone;
 use egui::{Context, RichText};
@@ -19,82 +20,82 @@ pub type BoardTemplate = (&'static str, &'static [TemplateCard]);
 /// Everyday starter card packs for non-GIS users.
 pub const BOARD_TEMPLATES: &[BoardTemplate] = &[
     (
-        "Weekend Trip",
+        crate::n_("Weekend Trip"),
         &[
             (
                 "ideas",
-                "Pick neighborhood and must-see spots",
-                "Use Find places (F3) to drop pins",
+                crate::n_("Pick neighborhood and must-see spots"),
+                crate::n_("Use Find places (F3) to drop pins"),
             ),
             (
                 "todo",
-                "Check transit or walking times",
-                "Use View > Directions (Ctrl+D)",
+                crate::n_("Check transit or walking times"),
+                crate::n_("Use View > Directions (Ctrl+D)"),
             ),
             (
                 "todo",
-                "Export map PNG for offline sharing",
-                "Use File > Export > Map as PNG (Ctrl+E)",
+                crate::n_("Export map PNG for offline sharing"),
+                crate::n_("Use File > Export > Map as PNG (Ctrl+E)"),
             ),
         ],
     ),
     (
-        "Apartment Hunt",
+        crate::n_("Apartment Hunt"),
         &[
             (
                 "ideas",
-                "Import shortlist CSV or drop pins",
-                "Drag a CSV with lat/lng onto the map",
+                crate::n_("Import shortlist CSV or drop pins"),
+                crate::n_("Drag a CSV with lat/lng onto the map"),
             ),
             (
                 "todo",
-                "Check nearby pharmacies, transit & parks",
-                "Use Find places (F3) around each listing",
+                crate::n_("Check nearby pharmacies, transit & parks"),
+                crate::n_("Use Find places (F3) around each listing"),
             ),
             (
                 "doing",
-                "Schedule viewings & note pros/cons",
-                "Pin each listing to a card with notes",
+                crate::n_("Schedule viewings & note pros/cons"),
+                crate::n_("Pin each listing to a card with notes"),
             ),
         ],
     ),
     (
-        "Neighborhood Audit",
+        crate::n_("Neighborhood Audit"),
         &[
             (
                 "ideas",
-                "Download local POIs from OpenStreetMap",
-                "Use Find places (F3) or Processing > OSM",
+                crate::n_("Download local POIs from OpenStreetMap"),
+                crate::n_("Use Find places (F3) or Processing > OSM"),
             ),
             (
                 "todo",
-                "Walk route and verify opening hours",
-                "Use View > Follow Me (Ctrl+Shift+L)",
+                crate::n_("Walk route and verify opening hours"),
+                crate::n_("Use View > Follow Me (Ctrl+Shift+L)"),
             ),
             (
                 "review",
-                "Export verified GeoJSON for uMap / OSM",
-                "Use File > Export > Selected Layer as GeoJSON",
+                crate::n_("Export verified GeoJSON for uMap / OSM"),
+                crate::n_("Use File > Export > Selected Layer as GeoJSON"),
             ),
         ],
     ),
     (
-        "Hike Prep",
+        crate::n_("Hike Prep"),
         &[
             (
                 "todo",
-                "Import GPX track",
-                "Drag a .gpx file onto the map window",
+                crate::n_("Import GPX track"),
+                crate::n_("Drag a .gpx file onto the map window"),
             ),
             (
                 "todo",
-                "Check shelters, water & transit stops",
-                "Use Find places (F3) along the trail",
+                crate::n_("Check shelters, water & transit stops"),
+                crate::n_("Use Find places (F3) along the trail"),
             ),
             (
                 "todo",
-                "Save printable trail map PNG",
-                "Use File > Export > Map as PNG (Ctrl+E)",
+                crate::n_("Save printable trail map PNG"),
+                crate::n_("Use File > Export > Map as PNG (Ctrl+E)"),
             ),
         ],
     ),
@@ -161,8 +162,8 @@ fn tone(column: &str) -> Tone {
     }
 }
 
-fn title_of(column: &str) -> &str {
-    store::task_column_title(column).unwrap_or(column)
+fn title_of(column: &str) -> String {
+    crate::tr(store::task_column_title(column).unwrap_or(column))
 }
 
 fn err(e: store::StoreError) -> String {
@@ -234,12 +235,18 @@ impl ProjectBoardUi {
         };
         let mut count = 0usize;
         for (col, title, note) in *cards {
-            let msg = self.add_task(col, title, note, None);
+            let msg = self.add_task(col, &crate::tr(title), &crate::tr(note), None);
             if msg.starts_with("Added ") {
                 count += 1;
             }
         }
-        format!("Seeded {count} cards from '{template_name}'.")
+        crate::trf(
+            "Seeded {count} cards from '{template_name}'.",
+            &[
+                ("count", count.to_string().as_str()),
+                ("template_name", template_name.to_string().as_str()),
+            ],
+        )
     }
 
     #[cfg(test)]
@@ -454,7 +461,7 @@ impl ProjectBoardUi {
             return out;
         }
         let mut open = self.open;
-        egui::Window::new("Project Board")
+        egui::Window::new(tr("Project Board"))
             .open(&mut open)
             .default_size([1100.0, 600.0])
             .resizable(true)
@@ -468,13 +475,13 @@ impl ProjectBoardUi {
                     ui.colored_label(red, format!("Could not read the board: {e}"));
                 }
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("New card...").clicked() {
+                    if ui.button(tr("New card...")).clicked() {
                         self.add = Some(AddDraft {
                             column: "todo".to_string(),
                             ..AddDraft::default()
                         });
                     }
-                    ui.menu_button("Templates", |ui| {
+                    ui.menu_button(tr("Templates"), |ui| {
                         for (name, _) in BOARD_TEMPLATES {
                             if ui.button(*name).clicked() {
                                 out.push(BoardOut::Status(self.seed_template(name)));
@@ -483,12 +490,12 @@ impl ProjectBoardUi {
                         }
                     });
                     if ui
-                        .add_enabled(!self.undo.is_empty(), egui::Button::new("Undo"))
+                        .add_enabled(!self.undo.is_empty(), egui::Button::new(tr("Undo")))
                         .clicked()
                     {
                         out.push(BoardOut::Status(self.undo_last()));
                     }
-                    if ui.button("Reload").clicked() {
+                    if ui.button(tr("Reload")).clicked() {
                         self.reload();
                     }
                     for (id, title) in TASK_COLUMNS {
@@ -561,11 +568,11 @@ impl ProjectBoardUi {
         {
             let d = self.add.as_mut()?;
             ui.group(|ui| {
-                ui.label(RichText::new("New card").strong());
+                ui.label(RichText::new(tr("New card")).strong());
                 egui::Grid::new("gis_board_add")
                     .num_columns(2)
                     .show(ui, |ui| {
-                        let l = ui.label("Column");
+                        let l = ui.label(tr("Column"));
                         egui::ComboBox::from_id_salt("gis_board_add_col")
                             .selected_text(title_of(&d.column).to_string())
                             .show_ui(ui, |ui| {
@@ -576,13 +583,13 @@ impl ProjectBoardUi {
                             .response
                             .labelled_by(l.id);
                         ui.end_row();
-                        let l = ui.label("Title");
+                        let l = ui.label(tr("Title"));
                         ui.text_edit_singleline(&mut d.title).labelled_by(l.id);
                         ui.end_row();
-                        let l = ui.label("Note");
+                        let l = ui.label(tr("Note"));
                         ui.text_edit_singleline(&mut d.note).labelled_by(l.id);
                         ui.end_row();
-                        let l = ui.label("Layer");
+                        let l = ui.label(tr("Layer"));
                         let current = d
                             .layer
                             .as_deref()
@@ -592,7 +599,7 @@ impl ProjectBoardUi {
                         egui::ComboBox::from_id_salt("gis_board_add_layer")
                             .selected_text(current)
                             .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut d.layer, None, "None");
+                                ui.selectable_value(&mut d.layer, None, tr("None"));
                                 for (id, name) in layers {
                                     ui.selectable_value(&mut d.layer, Some(id.clone()), name);
                                 }
@@ -602,8 +609,8 @@ impl ProjectBoardUi {
                         ui.end_row();
                     });
                 ui.horizontal(|ui| {
-                    submit = ui.button("Add").clicked();
-                    cancel = ui.button("Cancel").clicked();
+                    submit = ui.button(tr("Add")).clicked();
+                    cancel = ui.button(tr("Cancel")).clicked();
                 });
             });
         }
@@ -643,7 +650,7 @@ impl ProjectBoardUi {
                     .unwrap_or_else(|| l.clone());
                 if ui
                     .button(format!("Show layer '{name}'"))
-                    .on_hover_text("Select the layer and fit the map to it")
+                    .on_hover_text(tr("Select the layer and fit the map to it"))
                     .clicked()
                 {
                     out.push(BoardOut::FocusLayer(l.clone()));
@@ -651,14 +658,14 @@ impl ProjectBoardUi {
             }
         });
         ui.horizontal(|ui| {
-            let l = ui.label("Note:");
+            let l = ui.label(tr("Note:"));
             ui.text_edit_singleline(&mut self.note_draft)
                 .labelled_by(l.id);
-            if ui.button("Save note").clicked() {
+            if ui.button(tr("Save note")).clicked() {
                 let note = self.note_draft.clone();
                 out.push(BoardOut::Status(self.set_note(id, &note)));
             }
-            if ui.button("Remove card").clicked() {
+            if ui.button(tr("Remove card")).clicked() {
                 out.push(BoardOut::Status(self.remove(id)));
             }
         });

@@ -207,7 +207,7 @@ impl GisCraftApp {
             return;
         };
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("PNG image", &["png"])
+            .add_filter(crate::tr("PNG image"), &["png"])
             .set_file_name("map.png")
             .save_file()
         else {
@@ -399,9 +399,12 @@ impl GisCraftApp {
             .iter()
             .all(|p| drop_action(p) == DropAction::Unsupported)
         {
-            "GISCraft opens GeoJSON, CSV, GPX, KML and .db projects".to_string()
+            crate::tr("GISCraft opens GeoJSON, CSV, GPX, KML and .db projects").to_string()
         } else {
-            format!("Drop to import {} file(s)", hovering.len())
+            crate::trf(
+                "Drop to import {n} file(s)",
+                &[("n", hovering.len().to_string().as_str())],
+            )
         };
         egui::Area::new(egui::Id::unique("giscraft_drop_hint"))
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))

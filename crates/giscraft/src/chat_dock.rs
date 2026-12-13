@@ -1,3 +1,4 @@
+use crate::tr;
 use eframe::egui::{self, Color32, CornerRadius, Frame, Margin, RichText, ScrollArea, Stroke, Ui};
 use giscraft_core::llm::{
     append_chat_transcript, build_preprompt, call_llm_turn, execute_tool_call, is_read_only_tool,
@@ -31,10 +32,14 @@ pub struct ChatDockState {
 }
 
 fn welcome_text(locale: giscraft_core::i18n::AppLocale) -> String {
-    match locale {
-        giscraft_core::i18n::AppLocale::De => "Hallo! Ich bin der GisCraft-Berater (Karten, Orte, Ebenen, Routen, Overpass). Frag mich z.B.:\n- 'Welche Layer und Features sind aktuell im Projekt?'\n- 'Finde Apotheken oder Cafes im sichtbaren Bereich.'\n- 'Suche Koordinaten fuer Wien oder Tokio.'".into(),
-        _ => "Hello! I am the GISCraft Advisor (maps, places, layers, routing, Overpass). Try asking:\n- 'What layers and features are in this project?'\n- 'Find pharmacies or cafes in the current map area.'\n- 'Look up coordinates for Vienna or Tokyo.'".into(),
-    }
+    use giscraft_core::i18n::tr_in;
+    [
+        tr_in(locale, "Hello! I am the GISCraft Advisor (maps, places, layers, routing, Overpass). Try asking:"),
+        format!("- '{}'", tr_in(locale, "What layers and features are in this project?")),
+        format!("- '{}'", tr_in(locale, "Find pharmacies or cafes in the current map area.")),
+        format!("- '{}'", tr_in(locale, "Look up coordinates for Vienna or Tokyo.")),
+    ]
+    .join("\n")
 }
 
 impl Default for ChatDockState {
@@ -110,7 +115,7 @@ impl ChatDockState {
                 Ok(LlmTurnOutput::ToolCalls(tcs)) => {
                     if let Some(tc) = tcs.into_iter().next() {
                         if self.tool_rounds >= 6 {
-                            self.last_error = Some("Maximale Tool-Runden (6) erreicht.".into());
+                            self.last_error = Some(crate::tr("Maximum tool rounds (6) reached."));
                             self.tool_rounds = 0;
                             return;
                         }
@@ -137,7 +142,7 @@ impl ChatDockState {
             };
         let msg = ChatMessage {
             role: "tool".into(),
-            content: format!("[Tool {} Ergebnis]: {}", tc.name, out),
+            content: format!("[Tool {} result]: {}", tc.name, out),
             tool_name: Some(tc.name.clone()),
             tool_args: Some(tc.arguments.clone()),
             tool_result: Some(out),
@@ -192,18 +197,22 @@ impl ChatDockState {
     pub fn ui(&mut self, ui: &mut Ui, active_status: &str) {
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
         ui.horizontal(|ui| {
-            ui.heading("GisCraft Berater");
+            ui.heading(tr("GISCraft Advisor"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.small_button("X").clicked() {
                     self.open = false;
                 }
                 if ui
-                    .small_button(if self.maximized { "Normal" } else { "Max" })
+                    .small_button(if self.maximized {
+                        crate::tr("Normal")
+                    } else {
+                        crate::tr("Max")
+                    })
                     .clicked()
                 {
                     self.maximized = !self.maximized;
                 }
-                if ui.small_button("Clear").clicked() {
+                if ui.small_button(tr("Clear")).clicked() {
                     self.messages.truncate(1);
                     self.last_error = None;
                     self.pending_confirm = None;
@@ -213,16 +222,16 @@ impl ChatDockState {
 
         ui.horizontal_wrapped(|ui| {
             let model_txt = if self.cfg.model.trim().is_empty() {
-                "Auto / Settings..."
+                crate::tr("Auto / Settings...")
             } else {
-                self.cfg.model.as_str()
+                self.cfg.model.clone()
             };
             let pill = format!("{} | {}", self.cfg.provider.label(), model_txt);
             if ui.small_button(pill).clicked() {
                 self.open_settings_requested = true;
             }
-            ui.checkbox(&mut self.cfg.tools_enabled, "Tools");
-            if ui.small_button("View prompt").clicked() {
+            ui.checkbox(&mut self.cfg.tools_enabled, tr("Tools"));
+            if ui.small_button(tr("View prompt")).clicked() {
                 let prep = build_preprompt(active_status, &self.cfg.user_extra_prompt);
                 self.last_preprompt = prep.full_text;
                 self.last_tokens = prep.estimated_tokens;
@@ -238,9 +247,9 @@ impl ChatDockState {
         if !self.cfg.provider.is_local(&self.cfg.base_url) {
             ui.colored_label(
                 Color32::from_rgb(210, 140, 40),
-                format!(
-                    "Hinweis: Chat sendet GIS-Daten an {}.",
-                    self.cfg.provider.label()
+                crate::trf(
+                    "Note: the chat sends GIS data to {label}.",
+                    &[("label", self.cfg.provider.label().to_string().as_str())],
                 ),
             );
         }
@@ -300,15 +309,15 @@ impl ChatDockState {
                         );
                         ui.label(tc.arguments.to_string());
                         ui.horizontal(|ui| {
-                            if ui.button("Allow once").clicked() {
+                            if ui.button(tr("Allow once")).clicked() {
                                 self.pending_confirm = None;
                                 self.run_tool_and_continue(active_status, &tc);
                             }
-                            if ui.button("Deny").clicked() {
+                            if ui.button(tr("Deny")).clicked() {
                                 self.pending_confirm = None;
                                 self.messages.push(ChatMessage {
                                     role: "tool".into(),
-                                    content: "Vom Benutzer abgelehnt.".into(),
+                                    content: "Declined by the user.".into(),
                                     tool_name: Some(tc.name),
                                     tool_args: None,
                                     tool_result: None,
@@ -321,13 +330,16 @@ impl ChatDockState {
 
                 if let Some(err) = self.last_error.clone() {
                     Frame::group(ui.style()).show(ui, |ui| {
-                        ui.colored_label(Color32::from_rgb(210, 60, 60), format!("Fehler: {err}"));
+                        ui.colored_label(
+                            Color32::from_rgb(210, 60, 60),
+                            crate::trf("Error: {err}", &[("err", err.to_string().as_str())]),
+                        );
                         ui.horizontal(|ui| {
-                            if ui.small_button("Retry").clicked() {
+                            if ui.small_button(tr("Retry")).clicked() {
                                 self.last_error = None;
                                 self.spawn_turn(active_status);
                             }
-                            if ui.small_button("LLM & Settings").clicked() {
+                            if ui.small_button(tr("LLM & Settings")).clicked() {
                                 self.open_settings_requested = true;
                             }
                         });
@@ -339,17 +351,17 @@ impl ChatDockState {
         if self.busy {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("Denke nach...");
+                ui.label(tr("Thinking..."));
             });
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let send_clicked = ui
-                .add_enabled(!self.busy, egui::Button::new("Senden"))
+                .add_enabled(!self.busy, egui::Button::new(tr("Send")))
                 .clicked();
             let resp = ui.add(
                 egui::TextEdit::singleline(&mut self.input)
-                    .hint_text("Frage zu Layern, CRS, WKT, Puffer/Grid...")
+                    .hint_text(tr("Ask about layers, CRS, WKT, buffers, grids..."))
                     .desired_width(ui.available_width()),
             );
             let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -359,7 +371,7 @@ impl ChatDockState {
         });
 
         if self.show_prompt_modal {
-            egui::Window::new("Chat Preprompt (Skills + Live Status)")
+            egui::Window::new(tr("Chat preprompt (skills + live status)"))
                 .open(&mut self.show_prompt_modal)
                 .default_width(600.0)
                 .show(ui.ctx(), |ui| {

@@ -1,7 +1,8 @@
 //! Styling dock: colour a layer by one of its attributes (categorized or
 //! graduated), with a legend. Changes are undo steps.
-#[allow(unused_imports)]
 use super::*;
+#[allow(unused_imports)]
+use crate::tr;
 use giscraft_core::classify::{attribute_keys, Classification, Method};
 
 /// Single symbol, categorized, graduated: the dock's style choice.
@@ -20,9 +21,9 @@ impl StyleMode {
     ];
     pub(crate) fn label(self) -> &'static str {
         match self {
-            StyleMode::Single => "Single symbol",
-            StyleMode::Categorized => "Categorized (one colour per value)",
-            StyleMode::Graduated => "Graduated (numeric classes)",
+            StyleMode::Single => crate::n_("Single symbol"),
+            StyleMode::Categorized => crate::n_("Categorized (one colour per value)"),
+            StyleMode::Graduated => crate::n_("Graduated (numeric classes)"),
         }
     }
     fn of(c: Option<&Classification>) -> Self {
@@ -74,9 +75,9 @@ impl GisCraftApp {
                 .map(|f| f.props.as_deref()),
         );
         ui.separator();
-        ui.label(egui::RichText::new("Colour by attribute").strong());
+        ui.label(egui::RichText::new(tr("Colour by attribute")).strong());
         if keys.is_empty() && current.is_none() {
-            ui.label("No attributes to colour by. GeoJSON properties, extra CSV columns and OSM tags become attributes on import.");
+            ui.label(tr("No attributes to colour by. GeoJSON properties, extra CSV columns and OSM tags become attributes on import."));
             return;
         }
         let mut mode = StyleMode::of(current.as_ref());
@@ -95,12 +96,15 @@ impl GisCraftApp {
             .selected_text(mode.label())
             .show_ui(ui, |ui| {
                 for m in StyleMode::ALL {
-                    ui.selectable_value(&mut mode, m, m.label());
+                    ui.selectable_value(&mut mode, m, tr(m.label()));
                 }
             });
         if mode != StyleMode::Single {
             egui::ComboBox::from_id_salt(("classify_field", id))
-                .selected_text(format!("Field: {field}"))
+                .selected_text(crate::trf(
+                    "Field: {field}",
+                    &[("field", field.to_string().as_str())],
+                ))
                 .show_ui(ui, |ui| {
                     for (k, n) in &keys {
                         ui.selectable_value(&mut field, k.clone(), format!("{k}  ({n})"));
@@ -108,15 +112,19 @@ impl GisCraftApp {
                 });
         }
         if mode == StyleMode::Graduated {
-            ui.add(egui::Slider::new(&mut classes, 2..=9).text("Classes"));
+            ui.add(egui::Slider::new(&mut classes, 2..=9).text(crate::tr("Classes")));
             egui::ComboBox::from_id_salt(("classify_method", id))
-                .selected_text(match method {
+                .selected_text(tr(match method {
                     Method::EqualInterval => "Equal interval",
                     Method::Quantile => "Quantile (equal counts)",
-                })
+                }))
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut method, Method::EqualInterval, "Equal interval");
-                    ui.selectable_value(&mut method, Method::Quantile, "Quantile (equal counts)");
+                    ui.selectable_value(&mut method, Method::EqualInterval, tr("Equal interval"));
+                    ui.selectable_value(
+                        &mut method,
+                        Method::Quantile,
+                        tr("Quantile (equal counts)"),
+                    );
                 });
         }
         let wanted = build(mode, &field, classes, method);

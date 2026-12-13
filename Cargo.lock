@@ -2181,6 +2181,7 @@ dependencies = [
 name = "giscraft-core"
 version = "0.5.1"
 dependencies = [
+ "craft-i18n",
  "crs-definitions",
  "fast_paths",
  "geo",

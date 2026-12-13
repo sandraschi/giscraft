@@ -1,0 +1,494 @@
+# giscraft interface, zh. One row per string: context, English source, translation.
+# Placeholders such as {n} must match the English. Keep shortcuts (Ctrl+...) as they are.
+	(unnamed)	(未命名)
+	Attribute table: {name}	属性表:{name}
+	Attribute table	属性表
+	Close	关闭
+	Select a layer to list its features.	选择一个图层以列出其要素。
+	This layer has no features.	该图层没有要素。
+	{n} features. Click a row to highlight it on the map.	{n} 个要素。点击一行可在地图上高亮显示。
+	{hidden} more attribute columns not shown (the {MAX_ATTR_COLUMNS} most common are).	还有 {hidden} 个属性列未显示(只显示最常见的 {MAX_ATTR_COLUMNS} 个)。
+	Weekend Trip	周末出游
+	Pick neighborhood and must-see spots	选好街区和必看景点
+	Use Find places (F3) to drop pins	用“查找地点 (F3)”放置标记
+	Check transit or walking times	查看公交或步行时间
+	Use View > Directions (Ctrl+D)	使用 视图 > 路线 (Ctrl+D)
+	Export map PNG for offline sharing	导出地图 PNG 以便离线分享
+	Use File > Export > Map as PNG (Ctrl+E)	使用 文件 > 导出 > 地图为 PNG (Ctrl+E)
+	Apartment Hunt	找房
+	Import shortlist CSV or drop pins	导入候选 CSV 或放置标记
+	Drag a CSV with lat/lng onto the map	把带 lat/lng 的 CSV 拖到地图上
+	Check nearby pharmacies, transit & parks	查看附近的药店、公交和公园
+	Use Find places (F3) around each listing	在每个房源周围使用“查找地点 (F3)”
+	Schedule viewings & note pros/cons	安排看房并记下优缺点
+	Pin each listing to a card with notes	把每个房源连同备注钉到卡片上
+	Neighborhood Audit	街区排查
+	Download local POIs from OpenStreetMap	从 OpenStreetMap 下载本地 POI
+	Use Find places (F3) or Processing > OSM	使用“查找地点 (F3)”或 处理 > OSM
+	Walk route and verify opening hours	走一遍路线并核对营业时间
+	Use View > Follow Me (Ctrl+Shift+L)	使用 视图 > 跟随我 (Ctrl+Shift+L)
+	Export verified GeoJSON for uMap / OSM	导出核实过的 GeoJSON 供 uMap / OSM 使用
+	Use File > Export > Selected Layer as GeoJSON	使用 文件 > 导出 > 所选图层为 GeoJSON
+	Hike Prep	徒步准备
+	Import GPX track	导入 GPX 轨迹
+	Drag a .gpx file onto the map window	把 .gpx 文件拖到地图窗口
+	Check shelters, water & transit stops	查看避难所、水源和站点
+	Use Find places (F3) along the trail	沿步道使用“查找地点 (F3)”
+	Save printable trail map PNG	保存可打印的步道地图 PNG
+	Seeded {count} cards from '{template_name}'.	已从“{template_name}”创建 {count} 张卡片。
+	Project Board	项目看板
+	New card...	新卡片...
+	Templates	模板
+	Undo	撤销
+	Reload	重新加载
+	New card	新卡片
+	Column	列
+	Title	标题
+	Note	备注
+	Layer	图层
+	None	无
+	Add	添加
+	Cancel	取消
+	Select the layer and fit the map to it	选中该图层并缩放到它
+	Note:	备注:
+	Save note	保存备注
+	Remove card	删除卡片
+	Hello! I am the GISCraft Advisor (maps, places, layers, routing, Overpass). Try asking:	你好!我是 GISCraft 顾问(地图、地点、图层、路线、Overpass)。可以这样问我:
+	What layers and features are in this project?	这个项目里有哪些图层和要素?
+	Find pharmacies or cafes in the current map area.	在当前地图范围内查找药店或咖啡馆。
+	Look up coordinates for Vienna or Tokyo.	查一下维也纳或东京的坐标。
+	Maximum tool rounds (6) reached.	已达到工具调用的最大轮数(6)。
+	GISCraft Advisor	GISCraft 顾问
+	Normal	正常
+	Max	最大化
+	Clear	清空
+	Auto / Settings...	自动 / 设置...
+	Tools	工具
+	View prompt	查看提示词
+	Note: the chat sends GIS data to {label}.	注意:聊天会把 GIS 数据发送到 {label}。
+	Allow once	仅允许一次
+	Deny	拒绝
+	Error: {err}	错误:{err}
+	Retry	重试
+	LLM & Settings	LLM 与设置
+	Thinking...	思考中...
+	Send	发送
+	Ask about layers, CRS, WKT, buffers, grids...	询问图层、坐标系、WKT、缓冲区、网格...
+	Chat preprompt (skills + live status)	聊天预设提示(技能 + 实时状态)
+	Single symbol	单一符号
+	Categorized (one colour per value)	分类(每个值一种颜色)
+	Graduated (numeric classes)	分级(数值分级)
+	Colour by attribute	按属性着色
+	No attributes to colour by. GeoJSON properties, extra CSV columns and OSM tags become attributes on import.	没有可用于着色的属性。GeoJSON 属性、CSV 额外列和 OSM 标签会在导入时成为属性。
+	Field: {field}	字段:{field}
+	Classes	分级数
+	Equal interval	等间距
+	Quantile (equal counts)	分位数(数量相等)
+	Add XYZ Tile Layer	添加 XYZ 瓦片图层
+	Name:	名称:
+	URL template ({z}/{x}/{y}):	URL 模板 ({z}/{x}/{y}):
+	Add Layer from File	从文件添加图层
+	GeoJSON, CSV, GPX or KML. Attributes are kept.	GeoJSON、CSV、GPX 或 KML。属性会保留。
+	Browse...	浏览...
+	Vector data	矢量数据
+	Coordinate system of the file (empty: WGS84, or what a GeoJSON declares):	文件的坐标系(留空:WGS84,或 GeoJSON 声明的坐标系):
+	Import	导入
+	Export Selected Layer	导出所选图层
+	Layer: {layer}	图层:{layer}
+	(none selected)	(未选择)
+	Coordinate system to write (empty: WGS84):	写出的坐标系(留空:WGS84):
+	Save as GeoJSON...	另存为 GeoJSON...
+	New Scratch Layer	新建临时图层
+	Geometry:	几何类型:
+	Create	创建
+	Download OSM features	下载 OSM 要素
+	Tag key:	标签键:
+	Tag value:	标签值:
+	Common POIs (tap to fill):	常用 POI(点按填入):
+	Cafes	咖啡馆
+	Pharmacies	药店
+	Bike shops	自行车店
+	Restaurants	餐馆
+	Bars	酒吧
+	ATMs	ATM
+	Locksmiths	锁匠
+	Bakeries	面包店
+	Supermarkets	超市
+	Restrict to map canvas extent	限制在地图当前范围内
+	Download	下载
+	Geocode places to layer	将地点地理编码为图层
+	Place query:	地点查询:
+	Limit (1-50):	数量上限 (1-50):
+	Geocode	地理编码
+	Show WKT as layer	将 WKT 显示为图层
+	WKT (POINT / LINESTRING / POLYGON + MULTI, 2D):	WKT (POINT / LINESTRING / POLYGON + MULTI,2D):
+	Layer id:	图层 ID:
+	Show	显示
+	Go to place	前往地点
+	Place name or lat, lng (e.g. Tokyo, or 35.68, 139.77):	地名或 lat, lng(例如 东京,或 35.68, 139.77):
+	Go	前往
+	Create grid	创建网格
+	South:	南:
+	West:	西:
+	North:	北:
+	East:	东:
+	Cell size (m):	单元大小 (m):
+	Hex (unchecked = rectangles)	六边形(不勾选 = 矩形)
+	Build	生成
+	Nearest neighbor join	最近邻连接
+	Source layer (hubs start here):	源图层(连线从这里出发):
+	Target layer (nearest match):	目标图层(最近的匹配):
+	Output layer (empty = <source>-nearest):	输出图层(留空 = <源>-nearest):
+	Join	连接
+	Geodesic shape	测地线图形
+	Shape: circle, ellipse or line:	图形:圆、椭圆或线:
+	Center lng:	中心 lng:
+	Center lat:	中心 lat:
+	Circle radius (m):	圆半径 (m):
+	Ellipse major/minor/bearing:	椭圆 长轴/短轴/方位:
+	Line end lng/lat:	线终点 lng/lat:
+	Doppler locate	多普勒定位
+	Capture JSON (tracks + curves):	捕获 JSON(轨迹 + 曲线):
+	Output layer (bbox = current canvas):	输出图层(bbox = 当前画布):
+	Locate	定位
+	Buffer	缓冲区
+	Distance in meters (selected layer; points become circles, lines and polygons are buffered, negative shrinks polygons):	距离(米;所选图层;点变为圆,线和面做缓冲,负值使面缩小):
+	Clip	裁剪
+	Clip the selected layer by the polygons of:	用以下图层的面裁剪所选图层:
+	Clip layer	裁剪图层
+	(choose a layer)	(选择图层)
+	Keep what lies outside instead	改为保留外部部分
+	not set	未设置
+	Directions	路线
+	My position: {here_label}	我的位置:{here_label}
+	Locate me (Ctrl+L)	定位我 (Ctrl+L)
+	Use map centre	使用地图中心
+	From (here, a place, or lat, lng):	出发地(当前位置、地点或 lat, lng):
+	By:	方式:
+	Walk	步行
+	Bike	自行车
+	Car	汽车
+	Train / bus	火车 / 公交
+	To:	目的地:
+	Timetable (GTFS zip, e.g. Toei-Train-GTFS.zip):	时刻表(GTFS zip,例如 Toei-Train-GTFS.zip):
+	Leave at (HH:MM, empty: now):	出发时间(HH:MM,留空:现在):
+	Map data (.osm.pbf; the first route prepares it, later ones are instant):	地图数据(.osm.pbf;第一次规划路线时准备,之后即时完成):
+	Route	规划路线
+	Import OSM Extract (.osm.pbf)	导入 OSM 提取文件 (.osm.pbf)
+	Offline: read tagged features from a local extract (e.g. a Geofabrik download).	离线:从本地提取文件(例如 Geofabrik 下载)读取带标签的要素。
+	Tag filter (key or key=value, comma = or):	标签过滤(键 或 键=值,逗号 = 或):
+	Points only (skip ways, one pass)	仅点(跳过路径,单次读取)
+	Only the current map view	仅当前地图视图
+	Dissolve	融合
+	Merge the selected layer's polygons. Group by attribute (empty = one area):	合并所选图层的面。按属性分组(留空 = 一个区域):
+	WGS84 (EPSG:4326)	WGS84 (EPSG:4326)
+	Could not search {label}: {err}	无法搜索{label}:{err}
+	Find places	查找地点
+	Pick what you are looking for. GISCraft searches the part of the map you can see and puts the results on the map, nearest first.	选择你要找的东西。GISCraft 会搜索你能看到的地图范围,并把结果按由近到远显示在地图上。
+	The map shows too large an area. Zoom in to a town or district first (Ctrl+G jumps to a place).	地图显示的范围太大。请先缩放到一个城镇或城区(Ctrl+G 可跳转到地点)。
+	Filter:	筛选:
+	Searching {label} in this map view...	正在此视图中搜索{label}...
+	Another download is running; search when it has finished.	另一个下载正在进行;请等它完成后再搜索。
+	Help > First-run Setup can test the Overpass server and find a working mirror.	帮助 > 首次运行设置 可以测试 Overpass 服务器并找到可用的镜像。
+	No {what} in this map view. Zoom out a little or move the map, then try again.	此视图中没有{what}。请稍微缩小或移动地图,然后重试。
+	 (the first 100; zoom in for the rest)	(前 100 个;放大查看其余)
+	Distances from where you searched.	距离从你搜索的位置算起。
+	(no name)	(未命名)
+	Show on the map	在地图上显示
+	GISCraft Help Center	GISCraft 帮助中心
+	Keyboard Shortcuts	键盘快捷键
+	Project Files	项目文件
+	Editing	编辑
+	Canvas & Navigation	画布与导航
+	Layers & Attribute Table	图层与属性表
+	AI Chat & Help	AI 聊天与帮助
+	Licenses & Notices	许可证与声明
+	GISCraft Licensing & Safety Guarantees	GISCraft 许可与安全保证
+	Map Data & External Services	地图数据与外部服务
+	Key Rust Crate Attributions	主要 Rust crate
+	Command Palette	命令面板
+	Type a command (e.g. buffer, geocoder, shortcuts, skills)...	输入命令(例如 buffer、geocoder、shortcuts、skills)...
+	No matching commands.	没有匹配的命令。
+	What GISCraft Is & Does	GISCraft 是什么、能做什么
+	5-Step First-Run Tour	5 步首次运行导览
+	5-Crate Workspace Architecture	5 个 crate 的工作区架构
+	Core Spatial Capabilities	核心空间功能
+	Desktop GUI Workflow	桌面界面工作流
+	CLI (--json) Workflow	CLI (--json) 工作流
+	MCP stdio & Live GUI Bridge	MCP stdio 与界面实时桥接
+	Practical Workflow Tips	实用技巧
+	Planned Extensions & Roadmap	计划中的扩展与路线图
+	Storytold Craft Ecosystem	Storytold Craft 生态
+	No bundled skills found.	未找到内置技能。
+	Off route by {off_m} m (Ctrl+D to route again)	偏离路线 {off_m} 米(Ctrl+D 重新规划)
+	Arrived at {to}	已到达 {to}
+	{left} to {to}, about {min} min	距 {to} 还有 {left},约 {min} 分钟
+	{left} to {to}	距 {to} 还有 {left}
+	Layers: {n} | Center: ({center_lat}, {center_lng}) | Zoom: {zoom}	图层:{n} | 中心:({center_lat}, {center_lng}) | 缩放:{zoom}
+	File	文件
+	New Project... (Ctrl+N)	新建项目... (Ctrl+N)
+	Open Project... (Ctrl+O)	打开项目... (Ctrl+O)
+	Open Recent	最近打开
+	No recent projects yet	还没有最近的项目
+	File not found	文件未找到
+	Clear Recent Projects	清除最近项目列表
+	Save Project As... (Ctrl+Shift+S)	项目另存为... (Ctrl+Shift+S)
+	Save (changes save automatically)	保存(更改会自动保存)
+	Export	导出
+	Map as PNG... (Ctrl+E)	地图为 PNG... (Ctrl+E)
+	Selected Layer as GeoJSON...	所选图层为 GeoJSON...
+	Clear Project (click again to wipe all layers)	清空项目(再点一次将删除所有图层)
+	Clear Project...	清空项目...
+	Quit (Ctrl+Q)	退出 (Ctrl+Q)
+	Undo {l} (Ctrl+Z)	撤销{l} (Ctrl+Z)
+	Undo (Ctrl+Z)	撤销 (Ctrl+Z)
+	Redo {l} (Ctrl+Y)	重做{l} (Ctrl+Y)
+	Redo (Ctrl+Y)	重做 (Ctrl+Y)
+	Remove Selected Layer (Delete)	移除所选图层 (Delete)
+	Preferences... (Ctrl+,)	首选项... (Ctrl+,)
+	LLM & Chat Settings...	LLM 与聊天设置...
+	Locate Me (Ctrl+L)	定位我 (Ctrl+L)
+	Stop Following Me (Ctrl+Shift+L)	停止跟随 (Ctrl+Shift+L)
+	Follow Me (Ctrl+Shift+L)	跟随我 (Ctrl+Shift+L)
+	Directions... (Ctrl+D)	路线... (Ctrl+D)
+	Go to place... (Ctrl+G)	前往地点... (Ctrl+G)
+	Panels	面板
+	Layers Panel (F7)	图层面板 (F7)
+	Styling & Toolbox (F8)	样式与工具箱 (F8)
+	Attribute Table (F6)	属性表 (F6)
+	Find Places (F3)	查找地点 (F3)
+	Project Board (F9)	项目看板 (F9)
+	AI Chat (Ctrl+J)	AI 聊天 (Ctrl+J)
+	Skin	皮肤
+	Toggle Daylight / dark	切换日间 / 深色
+	More skin settings...	更多皮肤设置...
+	Import OSM Extract (.osm.pbf)...	导入 OSM 提取文件 (.osm.pbf)...
+	Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)	从文件添加图层... (GeoJSON、CSV、GPX、KML,任意坐标系)
+	New Scratch Layer...	新建临时图层...
+	Show WKT as Layer...	将 WKT 显示为图层...
+	Add Vector Layer...	添加矢量图层...
+	Add Delimited Text Layer...	添加分隔文本图层...
+	Export Layer as GeoJSON...	将图层导出为 GeoJSON...
+	Export Layer in another CRS...	以其他坐标系导出图层...
+	Buffer...	缓冲区...
+	Clip...	裁剪...
+	Dissolve...	融合...
+	Add XYZ Tile Layer...	添加 XYZ 瓦片图层...
+	Remove selected raster	移除所选栅格
+	Find places... (F3)	查找地点... (F3)
+	Download OSM features...	下载 OSM 要素...
+	Geocode places to layer...	将地点地理编码为图层...
+	XYZ basemap presets (one click, replaces current):	XYZ 底图预设(一键替换当前底图):
+	Window	窗口
+	Chat (Ctrl+J)	聊天 (Ctrl+J)
+	LLM & Settings Panel	LLM 与设置面板
+	Command Palette... (Ctrl+Shift+P)	命令面板... (Ctrl+Shift+P)
+	Keyboard Shortcuts... (F1)	键盘快捷键... (F1)
+	Getting Started...	入门...
+	Usage (GUI, CLI & MCP)...	用法(界面、CLI 与 MCP)...
+	Tips & Tricks...	技巧与窍门...
+	Common Pitfalls & Safety...	常见陷阱与安全...
+	Planned Extensions...	计划中的扩展...
+	Bundled Skills...	内置技能...
+	Project Files & Docs...	项目文件与文档...
+	Licenses & Notices...	许可证与声明...
+	First-run Setup...	首次运行设置...
+	About GISCraft	关于 GISCraft
+	Find places (F3)	查找地点 (F3)
+	Cafes, pharmacies, playgrounds... in the visible map area	可见地图范围内的咖啡馆、药店、游乐场等
+	Language	语言
+	Welcome	欢迎
+	Project file	项目文件
+	Network	网络
+	Home view	主页视图
+	Look	外观
+	No home view: empty projects open on Vienna.	没有主页视图:空项目在维也纳打开。
+	Home: {name} ({lat}, {lng})	主页:{name} ({lat}, {lng})
+	'{text}' is not in the offline city table. Type it as lat, lng (for example 48.2082, 16.3738).	“{text}”不在离线城市表中。请输入 lat, lng(例如 48.2082, 16.3738)。
+	Welcome to GISCraft	欢迎使用 GISCraft
+	Skip for now	暂时跳过
+	Shows again next launch	下次启动时还会显示
+	Finish	完成
+	Next	下一步
+	Back	返回
+	A GISCraft project is one SQLite file: layers, features, styles and the project board. Copy the file to move or back up the project.	一个 GISCraft 项目就是一个 SQLite 文件:图层、要素、样式和项目看板。复制该文件即可移动或备份项目。
+	In use now: {path}	当前使用:{path}
+	Project file:	项目文件:
+	GISCraft project	GISCraft 项目
+	Leave it empty to keep the default. A new path is used from the next launch; a GISCRAFT_DB set when starting the app always wins.	留空以保持默认。新路径从下次启动起生效;启动应用时设置的 GISCRAFT_DB 始终优先。
+	GISCraft works offline with its own data. Three optional services add place search, OpenStreetMap downloads and the basemap. Each check below is a real request.	GISCraft 可以只用自己的数据离线工作。三个可选服务提供地点搜索、OpenStreetMap 下载和底图。下面每项检查都是真实请求。
+	Place search (Photon)	地点搜索 (Photon)
+	URL:	URL:
+	Check Photon	检查 Photon
+	OpenStreetMap downloads (Overpass)	OpenStreetMap 下载 (Overpass)
+	Check Overpass	检查 Overpass
+	Find a working mirror	查找可用镜像
+	Tries each public mirror in turn and keeps the first that answers	依次尝试每个公共镜像,并保留第一个响应的
+	Basemap tiles	底图瓦片
+	Check tiles	检查瓦片
+	Services that fail here only switch off their own feature; the rest of the app is unaffected. Photon and Overpass changes apply as soon as you finish.	在这里失败的服务只会关闭它自己的功能,应用的其余部分不受影响。Photon 和 Overpass 的更改在你完成后立即生效。
+	Optional. Where a project without data opens. Projects with data open fitted to their data. Type a city from the offline table or lat, lng.	可选。没有数据的项目在哪里打开。有数据的项目会缩放到其数据。请输入离线表中的城市或 lat, lng。
+	City or lat, lng:	城市或 lat, lng:
+	Set	设置
+	Zoom:	缩放:
+	No home view set: empty projects open on Vienna.	未设置主页视图:空项目在维也纳打开。
+	A desktop GIS that stays on your machine	留在你自己电脑上的桌面 GIS
+	Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	加载 GeoJSON 和 CSV,获取 OpenStreetMap 要素,做缓冲区、网格和测量,全部保存在一个项目文件里。同样的命令可以通过菜单、CLI (giscraft-mcp) 以及 Claude 等 MCP 客户端使用。
+	Plan your map work	规划你的地图工作
+	The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.	项目看板 (F9) 把卡片和图层一起保存在项目文件中。卡片可以指向某个图层。
+	Honest about the network	对网络状况坦诚
+	The next steps test the online services for real. If one is down you will see why, not a spinner.	接下来的步骤会真实测试在线服务。如果某个服务宕机,你会看到原因,而不是一个转圈的图标。
+	Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	为菜单、面板和窗口选择一个皮肤(地图保留自己的颜色)。立即生效,之后可在 视图 > 皮肤 或通过太阳/月亮按钮更改。Daylight Studio 是文字对比度至少 7:1 的浅色皮肤。
+	Light or dark:	浅色或深色:
+	Checking...	检查中...
+	Not checked yet.	尚未检查。
+	PNG image	PNG 图像
+	GISCraft opens GeoJSON, CSV, GPX, KML and .db projects	GISCraft 可打开 GeoJSON、CSV、GPX、KML 和 .db 项目
+	Drop to import {n} file(s)	松开以导入 {n} 个文件
+	LLM & chat settings (discovery, BYOK, agentic)	LLM 与聊天设置(发现、BYOK、智能体)
+	No blind 'llama3': scans the local models you really have (Ollama, LM Studio), uses environment keys or BYOK, and shows how agentic IDEs connect over MCP.	不再盲目使用“llama3”:扫描你真正拥有的本地模型(Ollama、LM Studio),使用环境变量密钥或 BYOK,并展示智能体 IDE 如何通过 MCP 连接。
+	1. Local LLMs and environment keys	1. 本地 LLM 与环境变量密钥
+	Scanning...	扫描中...
+	Scan now	立即扫描
+	Ollama:	Ollama:
+	ONLINE ({n} models)	在线({n} 个模型)
+	OFFLINE	离线
+	Click a model to select it:	点击一个模型以选择:
+	LM Studio:	LM Studio:
+	Environment API-Keys:	环境变量中的 API 密钥:
+	Looking for local models and environment keys...	正在查找本地模型和环境变量密钥...
+	2. Active provider and BYOK	2. 当前提供方与 BYOK
+	Presets:	预设:
+	OpenAI	OpenAI
+	OpenRouter	OpenRouter
+	Groq	Groq
+	Gemini models:	Gemini 模型:
+	Base URL:	基础 URL:
+	Model:	模型:
+	API Key (BYOK):	API 密钥 (BYOK):
+	empty = use the environment key (if set)	留空 = 使用环境变量密钥(如已设置)
+	Local: no API key needed.	本地:无需 API 密钥。
+	BYOK key entered.	已填写 BYOK 密钥。
+	Key found in the environment (leaving this empty is fine).	已在环境变量中找到密钥(此处留空即可)。
+	No API key found: enter one here or set the environment variable.	未找到 API 密钥:请在此输入,或设置环境变量。
+	Enable tool calling in the chat	在聊天中启用工具调用
+	Save chat transcripts locally (.jsonl)	在本地保存聊天记录 (.jsonl)
+	Extra system hint:	额外的系统提示:
+	Testing...	测试中...
+	Test connection	测试连接
+	Save settings	保存设置
+	Saved.	已保存。
+	Error: {e}	错误:{e}
+	Test failed: {err}	测试失败:{err}
+	3. Working with agentic IDEs (MCP)	3. 与智能体 IDE 协作 (MCP)
+	GISCraft ships a full stdio MCP server (tools and bundled skills). Antigravity, Claude and Cursor need no separate API key:	GISCraft 自带完整的 stdio MCP 服务器(工具和内置技能)。在 Antigravity、Claude 和 Cursor 中无需单独的 API 密钥:
+	Desktop GIS workbench: clean-room pure-Rust spatial core.	桌面 GIS 工作台:纯 Rust 净室空间内核。
+	100% Safe Rust (#![deny(clippy::unwrap_used, expect_used, panic)]).	100% 安全 Rust (#![deny(clippy::unwrap_used, expect_used, panic)])。
+	CLI + MCP (stdio) + native egui, one command bus.	CLI + MCP (stdio) + 原生 egui,共用一条命令总线。
+	License: MIT OR Apache-2.0 | Tiles: (c) OpenStreetMap contributors (ODbL).	许可证:MIT OR Apache-2.0 | 瓦片:(c) OpenStreetMap 贡献者 (ODbL)。
+	Workflow: overpass.query --live --ingest, then Fit data.	流程:overpass.query --live --ingest,然后 缩放到数据。
+	Configuration	配置
+	Effective endpoints (read-only this session):	当前生效的端点(本次会话只读):
+	Override via environment before launch:	启动前可通过环境变量覆盖:
+	Restart the app to apply changes.	重启应用以应用更改。
+	Quick Start	快速开始
+	Go to... (Ctrl+G)	前往... (Ctrl+G)
+	Layers	图层
+	Remove selected	移除所选
+	Add OSM data...	添加 OSM 数据...
+	Fit data	缩放到数据
+	Refresh (F5)	刷新 (F5)
+	Attribute table (F6)	属性表 (F6)
+	{kind} feature	{kind} 要素
+	Pin selected to Board...	将所选钉到看板...
+	Create a Kanban card linked to this map feature	创建一张与此地图要素关联的看板卡片
+	Layer Styling	图层样式
+	Single symbol: {id}	单一符号:{id}
+	Reset to palette	重置为调色板
+	Select a layer to style its symbol color.	选择一个图层以设置其符号颜色。
+	Processing Toolbox	处理工具箱
+	Search algorithms. Click to run (dialog opens).	搜索算法。点击运行(会打开对话框)。
+	Overpass tag query into a new layer	Overpass 标签查询到新图层
+	Photon search into a point layer	Photon 搜索到点图层
+	Buffer points, lines or polygons in meters	以米为单位为点、线或面做缓冲区
+	Cut a layer by another layer's polygons	用另一图层的面裁剪图层
+	Offline walk, bike or car route to a place (.osm.pbf)	到某地的离线步行、骑行或驾车路线 (.osm.pbf)
+	Merge polygons, optionally by attribute	合并面,可按属性
+	Rect or hex grid over a bbox	在 bbox 上生成矩形或六边形网格
+	Hub lines to closest features	连向最近要素的中心线
+	True-distance circle, ellipse or line	真实距离的圆、椭圆或线
+	Match curves to ADS-B tracks (colsto method)	将曲线与 ADS-B 轨迹匹配(colsto 方法)
+	<- Back to map	<- 返回地图
+	Map canvas ({shown} points, z{zoom}, zoom: wheel)	地图画布({shown} 个点,z{zoom},缩放:滚轮)
+	show/hide {n} layers	显示/隐藏 {n} 个图层
+	color of {id}	{id} 的颜色
+	style of {id}	{id} 的样式
+	classification of {id}	{id} 的分类
+	remove {name}	移除 {name}
+	add {name}	添加 {name}
+	Point size	点大小
+	Line width	线宽
+	Opacity	不透明度
+	Reset style	重置样式
+	Project	项目
+	Edit	编辑
+	View	视图
+	Settings	设置
+	Plugins	插件
+	Vector	矢量
+	Raster	栅格
+	Database	数据库
+	Web	网页
+	Processing	处理
+	Help	帮助
+	New (clears project)	新建(清空项目)
+	Quit	退出
+	Remove selected (Del)	移除所选图层 (Del)
+	Zoom to selected	缩放到所选图层
+	Show all	显示全部
+	Hide all	隐藏全部
+	Zoom in (Ctrl++)	放大 (Ctrl++)
+	Zoom out (Ctrl+-)	缩小 (Ctrl+-)
+	Fit data (Ctrl+0)	缩放到图层范围 (Ctrl+0)
+	Reset view (Wien)	重置视图(维也纳)
+	Browser	资源浏览
+	Log Messages	日志消息
+	Ready	就绪
+	Geocode Places	地名地理编码
+	Download OSM Features	下载 OSM 地理要素
+	Buffer Points	创建点缓冲区
+	Create Grid	创建网格
+	Nearest Neighbor	最近邻分析
+	Geodesic Shape	测地线几何体
+	Doppler Locate	多普勒无线电定位
+	Ideas	想法
+	To do	待办
+	Doing	进行中
+	Review	审核
+	Done	已完成
+	Food and drink	餐饮
+	Bars and pubs	酒吧
+	Ice cream	冰淇淋
+	Shopping	购物
+	Bookshops	书店
+	Hairdressers	理发店
+	Health	健康
+	Doctors	诊所
+	Dentists	牙科
+	Vets	宠物医院
+	Everyday	日常
+	Cash machines	ATM
+	Post boxes	邮筒
+	Public toilets	公共厕所
+	Drinking water	饮用水
+	Bike parking	自行车停放处
+	Outdoors	户外
+	Playgrounds	游乐场
+	Parks	公园
+	Benches	长椅
+	Dog parks	狗公园
+	Culture	文化
+	Museums	博物馆
+	Libraries	图书馆
+	Cinemas	电影院
+	Viewpoints	观景点

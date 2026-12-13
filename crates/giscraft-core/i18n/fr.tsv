@@ -1,0 +1,494 @@
+# giscraft interface, fr. One row per string: context, English source, translation.
+# Placeholders such as {n} must match the English. Keep shortcuts (Ctrl+...) as they are.
+	(unnamed)	(sans nom)
+	Attribute table: {name}	Table attributaire : {name}
+	Attribute table	Table attributaire
+	Close	Fermer
+	Select a layer to list its features.	Choisissez une couche pour lister ses entités.
+	This layer has no features.	Cette couche n'a aucune entité.
+	{n} features. Click a row to highlight it on the map.	{n} entités. Cliquez sur une ligne pour la mettre en évidence sur la carte.
+	{hidden} more attribute columns not shown (the {MAX_ATTR_COLUMNS} most common are).	{hidden} colonnes d'attributs de plus non affichées (les {MAX_ATTR_COLUMNS} plus fréquentes le sont).
+	Weekend Trip	Week-end
+	Pick neighborhood and must-see spots	Choisir le quartier et les incontournables
+	Use Find places (F3) to drop pins	Utiliser Trouver des lieux (F3) pour poser des repères
+	Check transit or walking times	Vérifier les temps en transports ou à pied
+	Use View > Directions (Ctrl+D)	Utiliser Affichage > Itinéraire (Ctrl+D)
+	Export map PNG for offline sharing	Exporter la carte en PNG pour la partager hors ligne
+	Use File > Export > Map as PNG (Ctrl+E)	Utiliser Fichier > Exporter > Carte en PNG (Ctrl+E)
+	Apartment Hunt	Recherche d'appartement
+	Import shortlist CSV or drop pins	Importer un CSV de sélection ou poser des repères
+	Drag a CSV with lat/lng onto the map	Glisser un CSV avec lat/lng sur la carte
+	Check nearby pharmacies, transit & parks	Vérifier pharmacies, transports et parcs à proximité
+	Use Find places (F3) around each listing	Utiliser Trouver des lieux (F3) autour de chaque annonce
+	Schedule viewings & note pros/cons	Planifier les visites et noter les pour et contre
+	Pin each listing to a card with notes	Épingler chaque annonce sur une carte avec des notes
+	Neighborhood Audit	Audit de quartier
+	Download local POIs from OpenStreetMap	Télécharger les POI locaux depuis OpenStreetMap
+	Use Find places (F3) or Processing > OSM	Utiliser Trouver des lieux (F3) ou Traitement > OSM
+	Walk route and verify opening hours	Parcourir l'itinéraire et vérifier les horaires
+	Use View > Follow Me (Ctrl+Shift+L)	Utiliser Affichage > Me suivre (Ctrl+Maj+L)
+	Export verified GeoJSON for uMap / OSM	Exporter un GeoJSON vérifié pour uMap / OSM
+	Use File > Export > Selected Layer as GeoJSON	Utiliser Fichier > Exporter > Couche sélectionnée en GeoJSON
+	Hike Prep	Préparer une randonnée
+	Import GPX track	Importer une trace GPX
+	Drag a .gpx file onto the map window	Glisser un fichier .gpx sur la fenêtre de la carte
+	Check shelters, water & transit stops	Vérifier refuges, points d'eau et arrêts
+	Use Find places (F3) along the trail	Utiliser Trouver des lieux (F3) le long du sentier
+	Save printable trail map PNG	Enregistrer une carte du sentier imprimable en PNG
+	Seeded {count} cards from '{template_name}'.	{count} cartes créées à partir de « {template_name} ».
+	Project Board	Tableau du projet
+	New card...	Nouvelle carte...
+	Templates	Modèles
+	Undo	Annuler
+	Reload	Recharger
+	New card	Nouvelle carte
+	Column	Colonne
+	Title	Titre
+	Note	Note
+	Layer	Couche
+	None	Aucune
+	Add	Ajouter
+	Cancel	Annuler
+	Select the layer and fit the map to it	Sélectionner la couche et y ajuster la carte
+	Note:	Note :
+	Save note	Enregistrer la note
+	Remove card	Supprimer la carte
+	Hello! I am the GISCraft Advisor (maps, places, layers, routing, Overpass). Try asking:	Bonjour ! Je suis le conseiller GISCraft (cartes, lieux, couches, itinéraires, Overpass). Demandez par exemple :
+	What layers and features are in this project?	Quelles couches et entités contient ce projet ?
+	Find pharmacies or cafes in the current map area.	Trouve les pharmacies ou cafés dans la zone visible.
+	Look up coordinates for Vienna or Tokyo.	Cherche les coordonnées de Vienne ou Tokyo.
+	Maximum tool rounds (6) reached.	Nombre maximal de tours d'outils (6) atteint.
+	GISCraft Advisor	Conseiller GISCraft
+	Normal	Normal
+	Max	Max
+	Clear	Effacer
+	Auto / Settings...	Auto / Paramètres...
+	Tools	Outils
+	View prompt	Voir le prompt
+	Note: the chat sends GIS data to {label}.	Remarque : le chat envoie des données SIG à {label}.
+	Allow once	Autoriser une fois
+	Deny	Refuser
+	Error: {err}	Erreur : {err}
+	Retry	Réessayer
+	LLM & Settings	LLM et paramètres
+	Thinking...	Réflexion...
+	Send	Envoyer
+	Ask about layers, CRS, WKT, buffers, grids...	Questions sur couches, SCR, WKT, tampons, grilles...
+	Chat preprompt (skills + live status)	Préprompt du chat (skills + état en direct)
+	Single symbol	Symbole unique
+	Categorized (one colour per value)	Catégorisé (une couleur par valeur)
+	Graduated (numeric classes)	Gradué (classes numériques)
+	Colour by attribute	Colorer par attribut
+	No attributes to colour by. GeoJSON properties, extra CSV columns and OSM tags become attributes on import.	Aucun attribut pour colorer. Les propriétés GeoJSON, les colonnes CSV supplémentaires et les tags OSM deviennent des attributs à l'import.
+	Field: {field}	Champ : {field}
+	Classes	Classes
+	Equal interval	Intervalles égaux
+	Quantile (equal counts)	Quantiles (effectifs égaux)
+	Add XYZ Tile Layer	Ajouter une couche de tuiles XYZ
+	Name:	Nom :
+	URL template ({z}/{x}/{y}):	Modèle d'URL ({z}/{x}/{y}) :
+	Add Layer from File	Ajouter une couche depuis un fichier
+	GeoJSON, CSV, GPX or KML. Attributes are kept.	GeoJSON, CSV, GPX ou KML. Les attributs sont conservés.
+	Browse...	Parcourir...
+	Vector data	Données vecteur
+	Coordinate system of the file (empty: WGS84, or what a GeoJSON declares):	Système de coordonnées du fichier (vide : WGS84, ou celui déclaré par le GeoJSON) :
+	Import	Importer
+	Export Selected Layer	Exporter la couche sélectionnée
+	Layer: {layer}	Couche : {layer}
+	(none selected)	(aucune sélection)
+	Coordinate system to write (empty: WGS84):	Système de coordonnées à écrire (vide : WGS84) :
+	Save as GeoJSON...	Enregistrer en GeoJSON...
+	New Scratch Layer	Nouvelle couche temporaire
+	Geometry:	Géométrie :
+	Create	Créer
+	Download OSM features	Télécharger des entités OSM
+	Tag key:	Clé du tag :
+	Tag value:	Valeur du tag :
+	Common POIs (tap to fill):	POI courants (toucher pour remplir) :
+	Cafes	Cafés
+	Pharmacies	Pharmacies
+	Bike shops	Magasins de vélos
+	Restaurants	Restaurants
+	Bars	Bars
+	ATMs	Distributeurs
+	Locksmiths	Serruriers
+	Bakeries	Boulangeries
+	Supermarkets	Supermarchés
+	Restrict to map canvas extent	Limiter à l'emprise de la carte
+	Download	Télécharger
+	Geocode places to layer	Géocoder des lieux vers une couche
+	Place query:	Recherche de lieu :
+	Limit (1-50):	Limite (1-50) :
+	Geocode	Géocoder
+	Show WKT as layer	Afficher du WKT comme couche
+	WKT (POINT / LINESTRING / POLYGON + MULTI, 2D):	WKT (POINT / LINESTRING / POLYGON + MULTI, 2D) :
+	Layer id:	Id de couche :
+	Show	Afficher
+	Go to place	Aller à un lieu
+	Place name or lat, lng (e.g. Tokyo, or 35.68, 139.77):	Nom de lieu ou lat, lng (ex. Tokyo, ou 35.68, 139.77) :
+	Go	Aller
+	Create grid	Créer une grille
+	South:	Sud :
+	West:	Ouest :
+	North:	Nord :
+	East:	Est :
+	Cell size (m):	Taille de cellule (m) :
+	Hex (unchecked = rectangles)	Hexagones (décoché = rectangles)
+	Build	Construire
+	Nearest neighbor join	Jointure au plus proche voisin
+	Source layer (hubs start here):	Couche source (les lignes partent d'ici) :
+	Target layer (nearest match):	Couche cible (correspondance la plus proche) :
+	Output layer (empty = <source>-nearest):	Couche de sortie (vide = <source>-nearest) :
+	Join	Joindre
+	Geodesic shape	Forme géodésique
+	Shape: circle, ellipse or line:	Forme : cercle, ellipse ou ligne :
+	Center lng:	Centre lng :
+	Center lat:	Centre lat :
+	Circle radius (m):	Rayon du cercle (m) :
+	Ellipse major/minor/bearing:	Ellipse grand axe/petit axe/azimut :
+	Line end lng/lat:	Fin de ligne lng/lat :
+	Doppler locate	Localisation Doppler
+	Capture JSON (tracks + curves):	Capture JSON (traces + courbes) :
+	Output layer (bbox = current canvas):	Couche de sortie (bbox = vue actuelle) :
+	Locate	Localiser
+	Buffer	Tampon
+	Distance in meters (selected layer; points become circles, lines and polygons are buffered, negative shrinks polygons):	Distance en mètres (couche sélectionnée ; les points deviennent des cercles, lignes et polygones sont tamponnés, une valeur négative réduit les polygones) :
+	Clip	Découper
+	Clip the selected layer by the polygons of:	Découper la couche sélectionnée par les polygones de :
+	Clip layer	Couche de découpe
+	(choose a layer)	(choisir une couche)
+	Keep what lies outside instead	Garder plutôt ce qui est à l'extérieur
+	not set	non défini
+	Directions	Itinéraire
+	My position: {here_label}	Ma position : {here_label}
+	Locate me (Ctrl+L)	Me localiser (Ctrl+L)
+	Use map centre	Utiliser le centre de la carte
+	From (here, a place, or lat, lng):	Départ (ici, un lieu, ou lat, lng) :
+	By:	Par :
+	Walk	À pied
+	Bike	Vélo
+	Car	Voiture
+	Train / bus	Train / bus
+	To:	Arrivée :
+	Timetable (GTFS zip, e.g. Toei-Train-GTFS.zip):	Horaires (zip GTFS, ex. Toei-Train-GTFS.zip) :
+	Leave at (HH:MM, empty: now):	Départ à (HH:MM, vide : maintenant) :
+	Map data (.osm.pbf; the first route prepares it, later ones are instant):	Données cartographiques (.osm.pbf ; le premier itinéraire les prépare, les suivants sont instantanés) :
+	Route	Calculer
+	Import OSM Extract (.osm.pbf)	Importer un extrait OSM (.osm.pbf)
+	Offline: read tagged features from a local extract (e.g. a Geofabrik download).	Hors ligne : lire les entités taguées d'un extrait local (ex. un téléchargement Geofabrik).
+	Tag filter (key or key=value, comma = or):	Filtre de tags (clé ou clé=valeur, virgule = ou) :
+	Points only (skip ways, one pass)	Points seulement (ignorer les ways, une passe)
+	Only the current map view	Seulement la vue actuelle
+	Dissolve	Fusionner
+	Merge the selected layer's polygons. Group by attribute (empty = one area):	Fusionner les polygones de la couche sélectionnée. Regrouper par attribut (vide = une seule zone) :
+	WGS84 (EPSG:4326)	WGS84 (EPSG:4326)
+	Could not search {label}: {err}	Recherche de {label} impossible : {err}
+	Find places	Trouver des lieux
+	Pick what you are looking for. GISCraft searches the part of the map you can see and puts the results on the map, nearest first.	Choisissez ce que vous cherchez. GISCraft parcourt la partie visible de la carte et y place les résultats, les plus proches d'abord.
+	The map shows too large an area. Zoom in to a town or district first (Ctrl+G jumps to a place).	La carte montre une zone trop grande. Zoomez d'abord sur une ville ou un quartier (Ctrl+G va à un lieu).
+	Filter:	Filtre :
+	Searching {label} in this map view...	Recherche de {label} dans cette vue...
+	Another download is running; search when it has finished.	Un autre téléchargement est en cours ; cherchez quand il sera terminé.
+	Help > First-run Setup can test the Overpass server and find a working mirror.	Aide > Configuration initiale peut tester le serveur Overpass et trouver un miroir qui fonctionne.
+	No {what} in this map view. Zoom out a little or move the map, then try again.	Aucun résultat ({what}) dans cette vue. Dézoomez un peu ou déplacez la carte, puis réessayez.
+	 (the first 100; zoom in for the rest)	 (les 100 premiers ; zoomez pour le reste)
+	Distances from where you searched.	Distances depuis l'endroit de la recherche.
+	(no name)	(sans nom)
+	Show on the map	Afficher sur la carte
+	GISCraft Help Center	Centre d'aide GISCraft
+	Keyboard Shortcuts	Raccourcis clavier
+	Project Files	Fichiers de projet
+	Editing	Édition
+	Canvas & Navigation	Carte et navigation
+	Layers & Attribute Table	Couches et table attributaire
+	AI Chat & Help	Chat IA et aide
+	Licenses & Notices	Licences et mentions
+	GISCraft Licensing & Safety Guarantees	GISCraft : licence et garanties de sûreté
+	Map Data & External Services	Données cartographiques et services externes
+	Key Rust Crate Attributions	Crates Rust principales
+	Command Palette	Palette de commandes
+	Type a command (e.g. buffer, geocoder, shortcuts, skills)...	Tapez une commande (ex. buffer, geocoder, shortcuts, skills)...
+	No matching commands.	Aucune commande correspondante.
+	What GISCraft Is & Does	Ce qu'est et fait GISCraft
+	5-Step First-Run Tour	Visite de démarrage en 5 étapes
+	5-Crate Workspace Architecture	Architecture en 5 crates
+	Core Spatial Capabilities	Fonctions spatiales principales
+	Desktop GUI Workflow	Travailler dans l'interface
+	CLI (--json) Workflow	Travailler avec la CLI (--json)
+	MCP stdio & Live GUI Bridge	MCP stdio et pont vers l'interface
+	Practical Workflow Tips	Conseils pratiques
+	Planned Extensions & Roadmap	Extensions prévues et feuille de route
+	Storytold Craft Ecosystem	Écosystème Storytold Craft
+	No bundled skills found.	Aucun skill fourni trouvé.
+	Off route by {off_m} m (Ctrl+D to route again)	À {off_m} m de l'itinéraire (Ctrl+D pour recalculer)
+	Arrived at {to}	Arrivé : {to}
+	{left} to {to}, about {min} min	{left} jusqu'à {to}, environ {min} min
+	{left} to {to}	{left} jusqu'à {to}
+	Layers: {n} | Center: ({center_lat}, {center_lng}) | Zoom: {zoom}	Couches : {n} | Centre : ({center_lat}, {center_lng}) | Zoom : {zoom}
+	File	Fichier
+	New Project... (Ctrl+N)	Nouveau projet... (Ctrl+N)
+	Open Project... (Ctrl+O)	Ouvrir un projet... (Ctrl+O)
+	Open Recent	Récents
+	No recent projects yet	Aucun projet récent
+	File not found	Fichier introuvable
+	Clear Recent Projects	Vider la liste des projets récents
+	Save Project As... (Ctrl+Shift+S)	Enregistrer le projet sous... (Ctrl+Maj+S)
+	Save (changes save automatically)	Enregistrer (les modifications sont enregistrées automatiquement)
+	Export	Exporter
+	Map as PNG... (Ctrl+E)	Carte en PNG... (Ctrl+E)
+	Selected Layer as GeoJSON...	Couche sélectionnée en GeoJSON...
+	Clear Project (click again to wipe all layers)	Vider le projet (cliquer encore efface toutes les couches)
+	Clear Project...	Vider le projet...
+	Quit (Ctrl+Q)	Quitter (Ctrl+Q)
+	Undo {l} (Ctrl+Z)	Annuler {l} (Ctrl+Z)
+	Undo (Ctrl+Z)	Annuler (Ctrl+Z)
+	Redo {l} (Ctrl+Y)	Rétablir {l} (Ctrl+Y)
+	Redo (Ctrl+Y)	Rétablir (Ctrl+Y)
+	Remove Selected Layer (Delete)	Supprimer la couche sélectionnée (Suppr)
+	Preferences... (Ctrl+,)	Préférences... (Ctrl+,)
+	LLM & Chat Settings...	Paramètres LLM et chat...
+	Locate Me (Ctrl+L)	Me localiser (Ctrl+L)
+	Stop Following Me (Ctrl+Shift+L)	Arrêter de me suivre (Ctrl+Maj+L)
+	Follow Me (Ctrl+Shift+L)	Me suivre (Ctrl+Maj+L)
+	Directions... (Ctrl+D)	Itinéraire... (Ctrl+D)
+	Go to place... (Ctrl+G)	Aller à un lieu... (Ctrl+G)
+	Panels	Panneaux
+	Layers Panel (F7)	Panneau des couches (F7)
+	Styling & Toolbox (F8)	Style et boîte à outils (F8)
+	Attribute Table (F6)	Table attributaire (F6)
+	Find Places (F3)	Trouver des lieux (F3)
+	Project Board (F9)	Tableau du projet (F9)
+	AI Chat (Ctrl+J)	Chat IA (Ctrl+J)
+	Skin	Habillage
+	Toggle Daylight / dark	Basculer jour / sombre
+	More skin settings...	Plus de réglages d'habillage...
+	Import OSM Extract (.osm.pbf)...	Importer un extrait OSM (.osm.pbf)...
+	Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)	Ajouter une couche depuis un fichier... (GeoJSON, CSV, GPX, KML, tout SCR)
+	New Scratch Layer...	Nouvelle couche temporaire...
+	Show WKT as Layer...	Afficher du WKT comme couche...
+	Add Vector Layer...	Ajouter une couche vecteur...
+	Add Delimited Text Layer...	Ajouter une couche de texte délimité...
+	Export Layer as GeoJSON...	Exporter la couche en GeoJSON...
+	Export Layer in another CRS...	Exporter la couche dans un autre SCR...
+	Buffer...	Tampon...
+	Clip...	Découper...
+	Dissolve...	Fusionner...
+	Add XYZ Tile Layer...	Ajouter une couche de tuiles XYZ...
+	Remove selected raster	Supprimer le raster sélectionné
+	Find places... (F3)	Trouver des lieux... (F3)
+	Download OSM features...	Télécharger des entités OSM...
+	Geocode places to layer...	Géocoder des lieux vers une couche...
+	XYZ basemap presets (one click, replaces current):	Fonds de carte XYZ (un clic, remplace l'actuel) :
+	Window	Fenêtre
+	Chat (Ctrl+J)	Chat (Ctrl+J)
+	LLM & Settings Panel	Panneau LLM et paramètres
+	Command Palette... (Ctrl+Shift+P)	Palette de commandes... (Ctrl+Maj+P)
+	Keyboard Shortcuts... (F1)	Raccourcis clavier... (F1)
+	Getting Started...	Premiers pas...
+	Usage (GUI, CLI & MCP)...	Utilisation (interface, CLI et MCP)...
+	Tips & Tricks...	Trucs et astuces...
+	Common Pitfalls & Safety...	Pièges courants et sécurité...
+	Planned Extensions...	Extensions prévues...
+	Bundled Skills...	Skills fournis...
+	Project Files & Docs...	Fichiers et documents du projet...
+	Licenses & Notices...	Licences et mentions...
+	First-run Setup...	Configuration initiale...
+	About GISCraft	À propos de GISCraft
+	Find places (F3)	Trouver des lieux (F3)
+	Cafes, pharmacies, playgrounds... in the visible map area	Cafés, pharmacies, aires de jeux... dans la zone visible
+	Language	Langue
+	Welcome	Bienvenue
+	Project file	Fichier de projet
+	Network	Réseau
+	Home view	Vue de départ
+	Look	Apparence
+	No home view: empty projects open on Vienna.	Pas de vue de départ : les projets vides s'ouvrent sur Vienne.
+	Home: {name} ({lat}, {lng})	Départ : {name} ({lat}, {lng})
+	'{text}' is not in the offline city table. Type it as lat, lng (for example 48.2082, 16.3738).	« {text} » n'est pas dans la table de villes hors ligne. Saisissez-le en lat, lng (par exemple 48.2082, 16.3738).
+	Welcome to GISCraft	Bienvenue dans GISCraft
+	Skip for now	Passer pour l'instant
+	Shows again next launch	Réapparaît au prochain lancement
+	Finish	Terminer
+	Next	Suivant
+	Back	Retour
+	A GISCraft project is one SQLite file: layers, features, styles and the project board. Copy the file to move or back up the project.	Un projet GISCraft est un seul fichier SQLite : couches, entités, styles et tableau du projet. Copiez le fichier pour déplacer ou sauvegarder le projet.
+	In use now: {path}	Utilisé actuellement : {path}
+	Project file:	Fichier de projet :
+	GISCraft project	Projet GISCraft
+	Leave it empty to keep the default. A new path is used from the next launch; a GISCRAFT_DB set when starting the app always wins.	Laissez vide pour garder la valeur par défaut. Un nouveau chemin s'applique au prochain lancement ; un GISCRAFT_DB défini au démarrage l'emporte toujours.
+	GISCraft works offline with its own data. Three optional services add place search, OpenStreetMap downloads and the basemap. Each check below is a real request.	GISCraft fonctionne hors ligne avec ses propres données. Trois services optionnels ajoutent la recherche de lieux, les téléchargements OpenStreetMap et le fond de carte. Chaque vérification ci-dessous est une vraie requête.
+	Place search (Photon)	Recherche de lieux (Photon)
+	URL:	URL :
+	Check Photon	Vérifier Photon
+	OpenStreetMap downloads (Overpass)	Téléchargements OpenStreetMap (Overpass)
+	Check Overpass	Vérifier Overpass
+	Find a working mirror	Trouver un miroir qui fonctionne
+	Tries each public mirror in turn and keeps the first that answers	Essaie chaque miroir public tour à tour et garde le premier qui répond
+	Basemap tiles	Tuiles du fond de carte
+	Check tiles	Vérifier les tuiles
+	Services that fail here only switch off their own feature; the rest of the app is unaffected. Photon and Overpass changes apply as soon as you finish.	Un service en échec ici ne désactive que sa propre fonction ; le reste de l'application n'est pas affecté. Les changements de Photon et Overpass s'appliquent dès que vous terminez.
+	Optional. Where a project without data opens. Projects with data open fitted to their data. Type a city from the offline table or lat, lng.	Facultatif. Où s'ouvre un projet sans données. Les projets avec données s'ouvrent ajustés à leurs données. Saisissez une ville de la table hors ligne ou lat, lng.
+	City or lat, lng:	Ville ou lat, lng :
+	Set	Définir
+	Zoom:	Zoom :
+	No home view set: empty projects open on Vienna.	Aucune vue de départ : les projets vides s'ouvrent sur Vienne.
+	A desktop GIS that stays on your machine	Un SIG de bureau qui reste sur votre machine
+	Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	Chargez du GeoJSON et du CSV, récupérez des entités OpenStreetMap, faites des tampons, des grilles et des mesures, le tout dans un seul fichier de projet. Les mêmes commandes fonctionnent depuis les menus, la CLI (giscraft-mcp) et les clients MCP comme Claude.
+	Plan your map work	Planifier votre travail cartographique
+	The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.	Le tableau du projet (F9) garde des cartes dans le fichier de projet, à côté des couches. Une carte peut pointer vers une couche.
+	Honest about the network	Honnête sur le réseau
+	The next steps test the online services for real. If one is down you will see why, not a spinner.	Les étapes suivantes testent vraiment les services en ligne. Si l'un est en panne, vous verrez pourquoi, pas un sablier.
+	Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	Choisissez un habillage pour les menus, panneaux et fenêtres (la carte garde ses propres couleurs). Il s'applique tout de suite et se change plus tard via Affichage > Habillage ou le bouton Soleil/Lune. Daylight Studio est l'habillage clair avec un contraste de texte d'au moins 7:1.
+	Light or dark:	Clair ou sombre :
+	Checking...	Vérification...
+	Not checked yet.	Pas encore vérifié.
+	PNG image	Image PNG
+	GISCraft opens GeoJSON, CSV, GPX, KML and .db projects	GISCraft ouvre les projets GeoJSON, CSV, GPX, KML et .db
+	Drop to import {n} file(s)	Déposer pour importer {n} fichier(s)
+	LLM & chat settings (discovery, BYOK, agentic)	Paramètres LLM et chat (détection, BYOK, agentique)
+	No blind 'llama3': scans the local models you really have (Ollama, LM Studio), uses environment keys or BYOK, and shows how agentic IDEs connect over MCP.	Pas de « llama3 » à l'aveugle : détecte les modèles locaux que vous avez vraiment (Ollama, LM Studio), utilise les clés d'environnement ou BYOK, et montre comment les IDE agentiques se connectent via MCP.
+	1. Local LLMs and environment keys	1. LLM locaux et clés d'environnement
+	Scanning...	Analyse...
+	Scan now	Analyser
+	Ollama:	Ollama :
+	ONLINE ({n} models)	EN LIGNE ({n} modèles)
+	OFFLINE	HORS LIGNE
+	Click a model to select it:	Cliquez sur un modèle pour le choisir :
+	LM Studio:	LM Studio :
+	Environment API-Keys:	Clés API de l'environnement :
+	Looking for local models and environment keys...	Recherche de modèles locaux et de clés d'environnement...
+	2. Active provider and BYOK	2. Fournisseur actif et BYOK
+	Presets:	Préréglages :
+	OpenAI	OpenAI
+	OpenRouter	OpenRouter
+	Groq	Groq
+	Gemini models:	Modèles Gemini :
+	Base URL:	URL de base :
+	Model:	Modèle :
+	API Key (BYOK):	Clé API (BYOK) :
+	empty = use the environment key (if set)	vide = utiliser la clé d'environnement (si définie)
+	Local: no API key needed.	Local : aucune clé API nécessaire.
+	BYOK key entered.	Clé BYOK saisie.
+	Key found in the environment (leaving this empty is fine).	Clé trouvée dans l'environnement (laisser vide convient).
+	No API key found: enter one here or set the environment variable.	Aucune clé API trouvée : saisissez-en une ici ou définissez la variable d'environnement.
+	Enable tool calling in the chat	Activer les appels d'outils dans le chat
+	Save chat transcripts locally (.jsonl)	Enregistrer les conversations localement (.jsonl)
+	Extra system hint:	Consigne système supplémentaire :
+	Testing...	Test...
+	Test connection	Tester la connexion
+	Save settings	Enregistrer les paramètres
+	Saved.	Enregistré.
+	Error: {e}	Erreur : {e}
+	Test failed: {err}	Échec du test : {err}
+	3. Working with agentic IDEs (MCP)	3. Travailler avec les IDE agentiques (MCP)
+	GISCraft ships a full stdio MCP server (tools and bundled skills). Antigravity, Claude and Cursor need no separate API key:	GISCraft fournit un serveur MCP stdio complet (outils et skills fournis). Antigravity, Claude et Cursor n'ont besoin d'aucune clé API séparée :
+	Desktop GIS workbench: clean-room pure-Rust spatial core.	Atelier SIG de bureau : noyau spatial clean-room en pur Rust.
+	100% Safe Rust (#![deny(clippy::unwrap_used, expect_used, panic)]).	Rust 100 % sûr (#![deny(clippy::unwrap_used, expect_used, panic)]).
+	CLI + MCP (stdio) + native egui, one command bus.	CLI + MCP (stdio) + egui natif, un seul bus de commandes.
+	License: MIT OR Apache-2.0 | Tiles: (c) OpenStreetMap contributors (ODbL).	Licence : MIT OR Apache-2.0 | Tuiles : (c) contributeurs OpenStreetMap (ODbL).
+	Workflow: overpass.query --live --ingest, then Fit data.	Flux : overpass.query --live --ingest, puis Ajuster aux données.
+	Configuration	Configuration
+	Effective endpoints (read-only this session):	Points d'accès effectifs (lecture seule pour cette session) :
+	Override via environment before launch:	Remplacer via l'environnement avant le lancement :
+	Restart the app to apply changes.	Redémarrez l'application pour appliquer.
+	Quick Start	Démarrage rapide
+	Go to... (Ctrl+G)	Aller à... (Ctrl+G)
+	Layers	Couches
+	Remove selected	Supprimer la sélection
+	Add OSM data...	Ajouter des données OSM...
+	Fit data	Ajuster aux données
+	Refresh (F5)	Rafraîchir (F5)
+	Attribute table (F6)	Table attributaire (F6)
+	{kind} feature	Entité {kind}
+	Pin selected to Board...	Épingler la sélection au tableau...
+	Create a Kanban card linked to this map feature	Créer une carte Kanban liée à cette entité
+	Layer Styling	Style de couche
+	Single symbol: {id}	Symbole unique : {id}
+	Reset to palette	Revenir à la palette
+	Select a layer to style its symbol color.	Choisissez une couche pour styler la couleur de son symbole.
+	Processing Toolbox	Boîte à outils de traitement
+	Search algorithms. Click to run (dialog opens).	Rechercher des algorithmes. Cliquez pour lancer (une boîte de dialogue s'ouvre).
+	Overpass tag query into a new layer	Requête de tags Overpass vers une nouvelle couche
+	Photon search into a point layer	Recherche Photon vers une couche de points
+	Buffer points, lines or polygons in meters	Tampon autour de points, lignes ou polygones en mètres
+	Cut a layer by another layer's polygons	Découper une couche par les polygones d'une autre
+	Offline walk, bike or car route to a place (.osm.pbf)	Itinéraire hors ligne à pied, à vélo ou en voiture vers un lieu (.osm.pbf)
+	Merge polygons, optionally by attribute	Fusionner des polygones, éventuellement par attribut
+	Rect or hex grid over a bbox	Grille rectangulaire ou hexagonale sur une bbox
+	Hub lines to closest features	Lignes vers les entités les plus proches
+	True-distance circle, ellipse or line	Cercle, ellipse ou ligne en distance réelle
+	Match curves to ADS-B tracks (colsto method)	Faire correspondre des courbes à des traces ADS-B (méthode colsto)
+	<- Back to map	<- Retour à la carte
+	Map canvas ({shown} points, z{zoom}, zoom: wheel)	Carte ({shown} points, z{zoom}, zoom : molette)
+	show/hide {n} layers	afficher/masquer {n} couches
+	color of {id}	couleur de {id}
+	style of {id}	style de {id}
+	classification of {id}	classification de {id}
+	remove {name}	supprimer {name}
+	add {name}	ajouter {name}
+	Point size	Taille des points
+	Line width	Épaisseur des lignes
+	Opacity	Opacité
+	Reset style	Réinitialiser le style
+	Project	Projet
+	Edit	Édition
+	View	Affichage
+	Settings	Paramètres
+	Plugins	Extensions
+	Vector	Vecteur
+	Raster	Raster
+	Database	Base de données
+	Web	Web
+	Processing	Traitement
+	Help	Aide
+	New (clears project)	Nouveau (vide le projet)
+	Quit	Quitter
+	Remove selected (Del)	Supprimer la sélection (Suppr)
+	Zoom to selected	Zoomer sur la sélection
+	Show all	Tout afficher
+	Hide all	Tout masquer
+	Zoom in (Ctrl++)	Zoom avant (Ctrl++)
+	Zoom out (Ctrl+-)	Zoom arrière (Ctrl+-)
+	Fit data (Ctrl+0)	Ajuster aux données (Ctrl+0)
+	Reset view (Wien)	Réinitialiser la vue (Vienne)
+	Browser	Explorateur
+	Log Messages	Messages du journal
+	Ready	Prêt
+	Geocode Places	Géocoder des lieux
+	Download OSM Features	Télécharger des entités OSM
+	Buffer Points	Tampon autour de points
+	Create Grid	Créer une grille
+	Nearest Neighbor	Plus proche voisin
+	Geodesic Shape	Forme géodésique
+	Doppler Locate	Localisation Doppler
+	Ideas	Idées
+	To do	À faire
+	Doing	En cours
+	Review	Relecture
+	Done	Terminé
+	Food and drink	Boire et manger
+	Bars and pubs	Bars et pubs
+	Ice cream	Glaces
+	Shopping	Shopping
+	Bookshops	Librairies
+	Hairdressers	Coiffeurs
+	Health	Santé
+	Doctors	Médecins
+	Dentists	Dentistes
+	Vets	Vétérinaires
+	Everyday	Quotidien
+	Cash machines	Distributeurs
+	Post boxes	Boîtes aux lettres
+	Public toilets	Toilettes publiques
+	Drinking water	Eau potable
+	Bike parking	Parkings vélo
+	Outdoors	Plein air
+	Playgrounds	Aires de jeux
+	Parks	Parcs
+	Benches	Bancs
+	Dog parks	Parcs à chiens
+	Culture	Culture
+	Museums	Musées
+	Libraries	Bibliothèques
+	Cinemas	Cinémas
+	Viewpoints	Points de vue

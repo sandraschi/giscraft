@@ -3,6 +3,7 @@
 //! Shown while `setup.json` is missing; "Skip for now" hides it for this session only and
 //! it returns next launch (as in devcraft). Every check is a real request; nothing is
 //! reported as working that was not tried.
+use crate::tr;
 use craft_biz_ui::skins::{self, SkinId, SkinState};
 use egui::{Color32, Context, RichText};
 use giscraft_core::setup::{self, GisSetup, HomeView, OVERPASS_MIRRORS};
@@ -28,11 +29,11 @@ const STEPS: [Step; 5] = [
 impl Step {
     fn title(self) -> &'static str {
         match self {
-            Step::Welcome => "Welcome",
-            Step::Project => "Project file",
-            Step::Network => "Network",
-            Step::Home => "Home view",
-            Step::Look => "Look",
+            Step::Welcome => crate::n_("Welcome"),
+            Step::Project => crate::n_("Project file"),
+            Step::Network => crate::n_("Network"),
+            Step::Home => crate::n_("Home view"),
+            Step::Look => crate::n_("Look"),
         }
     }
     fn index(self) -> usize {
@@ -175,9 +176,10 @@ impl Onboarding {
         let text = self.home_text.trim().to_string();
         if text.is_empty() {
             self.draft.home = None;
-            self.home_msg = Some(Ok(
-                "No home view: empty projects open on Vienna.".to_string()
-            ));
+            self.home_msg = Some(Ok(crate::tr(
+                "No home view: empty projects open on Vienna.",
+            )
+            .to_string()));
             return;
         }
         let found = if let Ok(p) = giscraft_core::geo::parse_latlng(&text) {
@@ -194,12 +196,17 @@ impl Onboarding {
                     lng,
                     zoom: self.home_zoom,
                 });
-                self.home_msg = Some(Ok(format!("Home: {name} ({lat:.4}, {lng:.4})")));
+                self.home_msg = Some(Ok(crate::trf(
+                    "Home: {name} ({lat}, {lng})",
+                    &[
+                        ("name", name.to_string().as_str()),
+                        ("lat", format!("{:.4}", lat).as_str()),
+                        ("lng", format!("{:.4}", lng).as_str()),
+                    ],
+                )));
             }
             None => {
-                self.home_msg = Some(Err(format!(
-                    "'{text}' is not in the offline city table. Type it as lat, lng (for example 48.2082, 16.3738)."
-                )));
+                self.home_msg = Some(Err(crate::trf("'{text}' is not in the offline city table. Type it as lat, lng (for example 48.2082, 16.3738).", &[("text", text.to_string().as_str())])));
             }
         }
     }
@@ -246,7 +253,7 @@ impl Onboarding {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
         let mut outcome = Outcome::None;
-        egui::Window::new("Welcome to GISCraft")
+        egui::Window::new(tr("Welcome to GISCraft"))
             .collapsible(false)
             .resizable(false)
             .default_width(640.0)
@@ -254,7 +261,7 @@ impl Onboarding {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     for s in STEPS {
-                        let label = format!("{}. {}", s.index() + 1, s.title());
+                        let label = format!("{}. {}", s.index() + 1, tr(s.title()));
                         if s == self.step {
                             ui.label(RichText::new(label).strong().underline());
                         } else {
@@ -276,8 +283,8 @@ impl Onboarding {
                 ui.separator();
                 ui.horizontal(|ui| {
                     if ui
-                        .button("Skip for now")
-                        .on_hover_text("Shows again next launch")
+                        .button(tr("Skip for now"))
+                        .on_hover_text(tr("Shows again next launch"))
                         .clicked()
                     {
                         self.open = false;
@@ -286,7 +293,7 @@ impl Onboarding {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let i = self.step.index();
                         if i + 1 == STEPS.len() {
-                            if ui.button(RichText::new("Finish").strong()).clicked() {
+                            if ui.button(RichText::new(tr("Finish")).strong()).clicked() {
                                 let mut done = self.collect();
                                 match done.save(&setup::setup_path()) {
                                     Ok(()) => {
@@ -296,11 +303,11 @@ impl Onboarding {
                                     Err(e) => self.error = Some(e.to_string()),
                                 }
                             }
-                        } else if ui.button("Next").clicked() {
+                        } else if ui.button(tr("Next")).clicked() {
                             self.error = None;
                             self.step = STEPS[i + 1];
                         }
-                        if i > 0 && ui.button("Back").clicked() {
+                        if i > 0 && ui.button(tr("Back")).clicked() {
                             self.error = None;
                             self.step = STEPS[i - 1];
                         }
@@ -311,15 +318,18 @@ impl Onboarding {
     }
 
     fn project_step(&mut self, ui: &mut egui::Ui) {
-        ui.label("A GISCraft project is one SQLite file: layers, features, styles and the project board. Copy the file to move or back up the project.");
-        ui.label(format!("In use now: {}", current_db_path()));
+        ui.label(tr("A GISCraft project is one SQLite file: layers, features, styles and the project board. Copy the file to move or back up the project."));
+        ui.label(crate::trf(
+            "In use now: {path}",
+            &[("path", current_db_path().to_string().as_str())],
+        ));
         ui.horizontal(|ui| {
-            let l = ui.label("Project file:");
+            let l = ui.label(tr("Project file:"));
             ui.add(egui::TextEdit::singleline(&mut self.db_text).desired_width(360.0))
                 .labelled_by(l.id);
-            if ui.button("Browse...").clicked() {
+            if ui.button(tr("Browse...")).clicked() {
                 if let Some(p) = rfd::FileDialog::new()
-                    .add_filter("GISCraft project", &["db"])
+                    .add_filter(crate::tr("GISCraft project"), &["db"])
                     .set_file_name("giscraft.db")
                     .save_file()
                 {
@@ -327,19 +337,22 @@ impl Onboarding {
                 }
             }
         });
-        ui.label("Leave it empty to keep the default. A new path is used from the next launch; a GISCRAFT_DB set when starting the app always wins.");
+        ui.label(tr("Leave it empty to keep the default. A new path is used from the next launch; a GISCRAFT_DB set when starting the app always wins."));
     }
 
     fn network_step(&mut self, ui: &mut egui::Ui) {
-        ui.label("GISCraft works offline with its own data. Three optional services add place search, OpenStreetMap downloads and the basemap. Each check below is a real request.");
+        ui.label(tr("GISCraft works offline with its own data. Three optional services add place search, OpenStreetMap downloads and the basemap. Each check below is a real request."));
         ui.add_space(4.0);
-        ui.label(RichText::new("Place search (Photon)").strong());
+        ui.label(RichText::new(tr("Place search (Photon)")).strong());
         ui.horizontal(|ui| {
-            let l = ui.label("URL:");
+            let l = ui.label(tr("URL:"));
             ui.add(egui::TextEdit::singleline(&mut self.photon_text).desired_width(360.0))
                 .labelled_by(l.id);
             if ui
-                .add_enabled(self.photon_rx.is_none(), egui::Button::new("Check Photon"))
+                .add_enabled(
+                    self.photon_rx.is_none(),
+                    egui::Button::new(tr("Check Photon")),
+                )
                 .clicked()
             {
                 let url = self.photon_text.trim().to_string();
@@ -351,15 +364,15 @@ impl Onboarding {
         });
         show_check(ui, &self.photon, self.photon_rx.is_some());
         ui.add_space(4.0);
-        ui.label(RichText::new("OpenStreetMap downloads (Overpass)").strong());
+        ui.label(RichText::new(tr("OpenStreetMap downloads (Overpass)")).strong());
         ui.horizontal(|ui| {
-            let l = ui.label("URL:");
+            let l = ui.label(tr("URL:"));
             ui.add(egui::TextEdit::singleline(&mut self.overpass_text).desired_width(360.0))
                 .labelled_by(l.id);
             if ui
                 .add_enabled(
                     self.overpass_rx.is_none(),
-                    egui::Button::new("Check Overpass"),
+                    egui::Button::new(tr("Check Overpass")),
                 )
                 .clicked()
             {
@@ -380,9 +393,11 @@ impl Onboarding {
             if ui
                 .add_enabled(
                     self.overpass_rx.is_none(),
-                    egui::Button::new("Find a working mirror"),
+                    egui::Button::new(tr("Find a working mirror")),
                 )
-                .on_hover_text("Tries each public mirror in turn and keeps the first that answers")
+                .on_hover_text(crate::tr(
+                    "Tries each public mirror in turn and keeps the first that answers",
+                ))
                 .clicked()
             {
                 self.overpass = None;
@@ -391,11 +406,14 @@ impl Onboarding {
         });
         show_check(ui, &self.overpass, self.overpass_rx.is_some());
         ui.add_space(4.0);
-        ui.label(RichText::new("Basemap tiles").strong());
+        ui.label(RichText::new(tr("Basemap tiles")).strong());
         ui.horizontal(|ui| {
             ui.monospace(&self.tiles_template);
             if ui
-                .add_enabled(self.tiles_rx.is_none(), egui::Button::new("Check tiles"))
+                .add_enabled(
+                    self.tiles_rx.is_none(),
+                    egui::Button::new(tr("Check tiles")),
+                )
                 .clicked()
             {
                 let t = self.tiles_template.clone();
@@ -406,23 +424,23 @@ impl Onboarding {
             }
         });
         show_check(ui, &self.tiles, self.tiles_rx.is_some());
-        ui.label("Services that fail here only switch off their own feature; the rest of the app is unaffected. Photon and Overpass changes apply as soon as you finish.");
+        ui.label(tr("Services that fail here only switch off their own feature; the rest of the app is unaffected. Photon and Overpass changes apply as soon as you finish."));
     }
 
     fn home_step(&mut self, ui: &mut egui::Ui) {
-        ui.label("Optional. Where a project without data opens. Projects with data open fitted to their data. Type a city from the offline table or lat, lng.");
+        ui.label(tr("Optional. Where a project without data opens. Projects with data open fitted to their data. Type a city from the offline table or lat, lng."));
         ui.horizontal(|ui| {
-            let l = ui.label("City or lat, lng:");
+            let l = ui.label(tr("City or lat, lng:"));
             let r = ui
                 .add(egui::TextEdit::singleline(&mut self.home_text).desired_width(240.0))
                 .labelled_by(l.id);
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button("Set").clicked() || enter {
+            if ui.button(tr("Set")).clicked() || enter {
                 self.set_home();
             }
         });
         ui.horizontal(|ui| {
-            let l = ui.label("Zoom:");
+            let l = ui.label(tr("Zoom:"));
             // trailing_fill: the bare rail is invisible on some dark skins.
             ui.add(
                 egui::Slider::new(&mut self.home_zoom, 2.0..=19.0)
@@ -433,8 +451,15 @@ impl Onboarding {
         });
         if self.home_msg.is_none() {
             match &self.draft.home {
-                Some(h) => ui.label(format!("Home: {} ({:.4}, {:.4})", h.name, h.lat, h.lng)),
-                None => ui.label("No home view set: empty projects open on Vienna."),
+                Some(h) => ui.label(crate::trf(
+                    "Home: {name} ({lat}, {lng})",
+                    &[
+                        ("name", h.name.to_string().as_str()),
+                        ("lat", format!("{:.4}", h.lat).as_str()),
+                        ("lng", format!("{:.4}", h.lng).as_str()),
+                    ],
+                )),
+                None => ui.label(tr("No home view set: empty projects open on Vienna.")),
             };
         } else {
             show_check(ui, &self.home_msg, false);
@@ -449,21 +474,21 @@ fn current_db_path() -> String {
 
 fn welcome(ui: &mut egui::Ui) {
     ui.label(
-        RichText::new("A desktop GIS that stays on your machine")
+        RichText::new(tr("A desktop GIS that stays on your machine"))
             .size(18.0)
             .strong(),
     );
-    ui.label("Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.");
+    ui.label(tr("Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude."));
     ui.add_space(6.0);
-    ui.label(RichText::new("Plan your map work").strong());
-    ui.label("The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.");
+    ui.label(RichText::new(tr("Plan your map work")).strong());
+    ui.label(tr("The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer."));
     ui.add_space(6.0);
-    ui.label(RichText::new("Honest about the network").strong());
-    ui.label("The next steps test the online services for real. If one is down you will see why, not a spinner.");
+    ui.label(RichText::new(tr("Honest about the network")).strong());
+    ui.label(tr("The next steps test the online services for real. If one is down you will see why, not a spinner."));
 }
 
 fn look_step(ui: &mut egui::Ui, skin: &mut SkinState) {
-    ui.label("Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.");
+    ui.label(tr("Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast."));
     ui.horizontal_wrapped(|ui| {
         for id in SkinId::ALL {
             if ui.selectable_label(skin.skin == id, id.label()).clicked() {
@@ -472,7 +497,7 @@ fn look_step(ui: &mut egui::Ui, skin: &mut SkinState) {
         }
     });
     ui.horizontal(|ui| {
-        ui.label("Light or dark:");
+        ui.label(tr("Light or dark:"));
         if skins::theme_toggle_button(ui, skin.skin.is_light()) {
             skin.toggle_daylight();
         }
@@ -483,13 +508,13 @@ fn show_check(ui: &mut egui::Ui, result: &Check, busy: bool) {
     if busy {
         ui.horizontal(|ui| {
             ui.spinner();
-            ui.label("Checking...");
+            ui.label(tr("Checking..."));
         });
         return;
     }
     match result {
         None => {
-            ui.label("Not checked yet.");
+            ui.label(tr("Not checked yet."));
         }
         Some(Ok(msg)) => {
             ui.colored_label(ok_color(ui), msg);

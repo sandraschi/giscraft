@@ -35,6 +35,9 @@ pub struct GisSetup {
     pub photon_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<HomeView>,
+    /// Interface language code (`en`, `de`, `ja` ...). None follows the system.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
     #[serde(default)]
     pub completed_epoch: i64,
 }
@@ -51,6 +54,7 @@ impl Default for GisSetup {
             overpass_url: None,
             photon_url: None,
             home: None,
+            locale: None,
             completed_epoch: 0,
         }
     }
