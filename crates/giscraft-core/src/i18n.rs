@@ -193,6 +193,12 @@ pub fn set_active(locale: AppLocale) {
     LOCAL.with(|l| l.set(locale as u8));
 }
 
+/// Stamp a locale for this thread only, leaving the app-wide one alone
+/// (test harnesses drawing in several languages at once).
+pub fn set_thread_locale(locale: AppLocale) {
+    LOCAL.with(|l| l.set(locale as u8));
+}
+
 /// The active locale: this thread's stamp, else the app's, else English.
 pub fn active() -> AppLocale {
     let local = LOCAL.with(std::cell::Cell::get);

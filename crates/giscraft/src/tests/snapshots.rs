@@ -86,7 +86,7 @@ fn harness(
                     fonts = true;
                     return;
                 }
-                giscraft_core::i18n::set_active(app.locale);
+                giscraft_core::i18n::set_thread_locale(app.locale);
                 draw(ui, app);
             },
             app,
@@ -121,6 +121,12 @@ fn snapshot_menu_bar() {
 
 #[test]
 fn snapshot_menu_bar_japanese() {
+    // Japanese needs a CJK system font (Windows always has one; CI Linux
+    // runners do not).
+    if craft_biz_ui::theme::cjk_fonts_found().is_empty() {
+        eprintln!("no CJK font: Japanese snapshot skipped");
+        return;
+    }
     let mut app = test_app(Vec::new(), true);
     app.locale = giscraft_core::i18n::AppLocale::Ja;
     if let Some(mut h) = harness([1200.0, 40.0], app, |ui, app| app.menu_bar(ui)) {
