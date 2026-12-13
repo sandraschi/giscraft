@@ -83,10 +83,15 @@ fn harness(
             move |ui, app: &mut GisCraftApp| {
                 if !fonts {
                     craft_biz_ui::theme::install_fonts(ui.ctx());
+                    // Reference images use the dark look the app ships with.
+                    ui.ctx().set_visuals(egui::Visuals::dark());
                     fonts = true;
                     return;
                 }
                 giscraft_core::i18n::set_thread_locale(app.locale);
+                // Dark backdrop behind floating windows (dialogs), as in the app.
+                let fill = ui.visuals().panel_fill;
+                ui.painter().rect_filled(ui.ctx().content_rect(), 0.0, fill);
                 draw(ui, app);
             },
             app,
