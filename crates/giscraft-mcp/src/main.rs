@@ -339,6 +339,12 @@ enum Commands {
         /// Frame and draw only this layer
         #[arg(long)]
         layer: Option<String>,
+        /// Wrap the map in a print layout (scale bar, north arrow, legend, attribution)
+        #[arg(long)]
+        layout: bool,
+        /// Optional title banner above the map (implies --layout)
+        #[arg(long)]
+        title: Option<String>,
         #[arg(long)]
         db: Option<String>,
         #[arg(long)]
@@ -1092,7 +1098,7 @@ fn tools_list() -> Value {
             {"name": "map.forge", "description": "Forge a map from a MapSpec JSON file: path required; live=false dry-runs QL per layer else executes; ingest=true writes live hits to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "live": {"type": "boolean"}, "ingest": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "wkt.show", "description": "Show WKT geometry as a layer: wkt required (POINT/LINESTRING/POLYGON + MULTI, 2D only); layer_id, db optional; persists to db", "inputSchema": {"type": "object", "properties": {"wkt": {"type": "string"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["wkt"]}},
             {"name": "doppler.locate", "description": "Doppler geolocation: rank grid candidates by matching curves to ADS-B tracks; path to capture JSON required; bbox, step_deg, top_n, terrain_m, output_layer, db optional; persists top candidates to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "step_deg": {"type": "number"}, "top_n": {"type": "integer"}, "terrain_m": {"type": "number"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
-            {"name": "export.png", "description": "Render the visible layers (polygons, lines, points over the basemap) to a PNG file; returns path, view and what was drawn", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "output .png; default: temp folder"}, "width": {"type": "integer", "minimum": 64, "maximum": 4096}, "height": {"type": "integer", "minimum": 64, "maximum": 4096}, "tiles": {"type": "boolean", "description": "draw the basemap (default true)"}, "layer": {"type": "string", "description": "frame and draw only this layer"}, "db": {"type": "string"}}}},
+            {"name": "export.png", "description": "Render the visible layers (polygons, lines, points over the basemap) to a PNG file; optional print layout with title, legend, scale bar and north arrow", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "output .png; default: temp folder"}, "width": {"type": "integer", "minimum": 64, "maximum": 4096}, "height": {"type": "integer", "minimum": 64, "maximum": 4096}, "tiles": {"type": "boolean", "description": "draw the basemap (default true)"}, "layer": {"type": "string", "description": "frame and draw only this layer"}, "layout": {"type": "boolean", "description": "add print layout chrome: scale bar, north arrow, legend, attribution (default false)"}, "title": {"type": "string", "description": "optional title banner above the map (implies layout=true)"}, "db": {"type": "string"}}}},
             {"name": "places.categories", "description": "Plain-language place categories for places.find (Pharmacies, Supermarkets, Playgrounds...) with their OSM tags", "inputSchema": {"type": "object", "properties": {}}},
             {"name": "places.find", "description": "Find places of one category near a point (lat, lng, radius_m) or in a bbox (south, west, north, east); nearest first; ingest=true (default) stores them as a plainly named layer", "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "lat": {"type": "number"}, "lng": {"type": "number"}, "radius_m": {"type": "number", "minimum": 50, "maximum": 5000}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "ingest": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["category"]}},
             {"name": "layer.visible", "description": "Show or hide a layer (id, or \"all\")", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "visible"]}},
@@ -1569,13 +1575,17 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
             if !(64..=4096).contains(&w) || !(64..=4096).contains(&h) {
                 json!({"error": "invalid input: width and height must be 64..4096", "op": "export.png"})
             } else {
-                extras::export_png(
+                extras::export_png_with_layout(
                     str_arg(args, "db").as_deref(),
                     str_arg(args, "path").as_deref(),
                     w,
                     h,
                     args.get("tiles").and_then(Value::as_bool).unwrap_or(true),
                     str_arg(args, "layer").as_deref().filter(|l| !l.is_empty()),
+                    args.get("layout").and_then(Value::as_bool).unwrap_or(false),
+                    str_arg(args, "title")
+                        .as_deref()
+                        .filter(|t| !t.trim().is_empty()),
                 )
             }
         }
@@ -2484,17 +2494,21 @@ fn real_main() {
             height,
             no_tiles,
             layer,
+            layout,
+            title,
             db,
             json,
         } => {
             let out = if (64..=4096).contains(&width) && (64..=4096).contains(&height) {
-                extras::export_png(
+                extras::export_png_with_layout(
                     db.as_deref(),
                     path.as_deref(),
                     width,
                     height,
                     !no_tiles,
                     layer.as_deref(),
+                    layout,
+                    title.as_deref(),
                 )
             } else {
                 json!({"error": "invalid input: width and height must be 64..4096", "op": "export.png"})

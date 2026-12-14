@@ -44,7 +44,7 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] GeoJSON and CSV import, GeoJSON export.
 - [x] `export.png` / `export-png`: real PNG through the shared `giscraft_core::render` (2026-12-03); the app's File > Export > Map as PNG uses the same renderer (2026-12-04).
 - [x] `places.categories`, `places.find`, `layer.visible`, `setup.show/check/set` with CLI twins (2026-12-03; 28 tools).
-- [ ] Print layout with legend, scale bar, title (1 day).
+- [x] Print layout with legend, scale bar, north arrow, title (`giscraft_core::layout::compose`, `export.png` `layout`/`title`, CLI `--layout`/`--title`, and GUI `File > Export > Map as PNG`; 2026-12-15).
 - [ ] MCP twins for every processing dialog; xtask parity already guards the list.
 - [ ] `--version` flag on the binary.
 
@@ -124,5 +124,5 @@ Original order (2026-11-14):
 - [x] Tokyo transit, first step: Toei GTFS (public) with RAPTOR (vulture), walking access and transfers, `route.transit`, Train / bus in Directions (2026-12-07).
 - [x] Transit walks along streets (walking graph) and several GTFS feeds at once, Toei train + Toei bus (2026-12-13, 0.5.1).
 - [ ] Tokyo Metro (ODPT developer key needed) and several feeds at once; JR is not open data.
-- [ ] Walking legs of transit trips on streets (the foot graph) instead of straight lines.
+- [x] Walking legs of transit trips on streets (the foot graph) instead of straight lines (2026-12-13, 0.5.1).
 - [x] Follow-me mode: position every 10 s, map follows, distance and time left, off route, arrived (Ctrl+Shift+L; 2026-12-06).

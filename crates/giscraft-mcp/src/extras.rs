@@ -13,8 +13,8 @@ fn fail(op: &str, e: impl std::fmt::Display) -> Value {
 
 // ---------------------------------------------------------------- export.png
 
-/// Render the visible layers of the project to a PNG file. `path` None writes a
-/// timestamped file to the temp folder. `only` frames and draws one layer.
+/// Render the visible layers of the project to a PNG file (test shorthand).
+#[cfg(test)]
 pub fn export_png(
     db: Option<&str>,
     path: Option<&str>,
@@ -22,6 +22,22 @@ pub fn export_png(
     height: u32,
     with_tiles: bool,
     only: Option<&str>,
+) -> Value {
+    export_png_with_layout(db, path, width, height, with_tiles, only, false, None)
+}
+
+/// Same as [`export_png`], with optional cartographic print layout chrome
+/// (title banner, scale bar, north arrow, layer legend, OSM attribution).
+#[allow(clippy::too_many_arguments)]
+pub fn export_png_with_layout(
+    db: Option<&str>,
+    path: Option<&str>,
+    width: u32,
+    height: u32,
+    with_tiles: bool,
+    only: Option<&str>,
+    with_layout: bool,
+    title: Option<&str>,
 ) -> Value {
     let op = "export.png";
     let conn = match store::open_at(db) {
@@ -102,10 +118,37 @@ pub fn export_png(
         only,
         with_tiles.then_some(template.as_str()),
     );
-    let (img, view, stats) = match rendered {
+    let (mut img, view, stats) = match rendered {
         Ok(r) => r,
         Err(e) => return fail(op, e),
     };
+    let use_layout = with_layout || title.is_some_and(|t| !t.trim().is_empty());
+    if use_layout {
+        let legend: Vec<giscraft_core::layout::LegendItem> = layers
+            .iter()
+            .filter(|l| {
+                l.visible && l.geom_type != "raster" && only.is_none_or(|o| o == l.id.as_str())
+            })
+            .map(|l| {
+                let color = tiles::parse_layer_color(&l.color)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| tiles::layer_color(&l.id));
+                let count = feats.iter().filter(|f| f.layer_id == l.id).count();
+                giscraft_core::layout::LegendItem {
+                    label: l.name.clone(),
+                    color,
+                    count,
+                }
+            })
+            .filter(|item| item.count > 0)
+            .collect();
+        let cfg = giscraft_core::layout::PrintLayout::standard(title.map(str::to_string));
+        img = match giscraft_core::layout::compose(&img, view, &cfg, &legend) {
+            Ok(composed) => composed,
+            Err(e) => return fail(op, e),
+        };
+    }
     let png = match img.to_png() {
         Ok(p) => p,
         Err(e) => return fail(op, e),
@@ -134,8 +177,9 @@ pub fn export_png(
     let mut res = json!({
         "path": std::path::absolute(&out).unwrap_or(out).display().to_string(),
         "bytes": png.len(),
-        "width": width,
-        "height": height,
+        "width": img.width,
+        "height": img.height,
+        "layout": use_layout,
         "view": {"lng": view.lng, "lat": view.lat, "zoom": view.zoom},
         "features_drawn": stats.features_drawn,
         "tiles_drawn": stats.tiles_drawn,
@@ -757,6 +801,32 @@ mod tests {
                 .get("error")
                 .is_some()
         );
+        let _ = std::fs::remove_file(&out);
+        let _ = std::fs::remove_file(&db);
+        Ok(())
+    }
+
+    #[test]
+    fn export_writes_a_real_png_with_print_layout() -> Result<(), String> {
+        let db = temp_db("export-layout");
+        seed(&db)?;
+        let out = std::env::temp_dir().join(format!("gis-layout-{}.png", std::process::id()));
+        let r = export_png_with_layout(
+            Some(&db),
+            out.to_str(),
+            360,
+            240,
+            false,
+            None,
+            true,
+            Some("Vienna Park"),
+        );
+        assert!(r.get("error").is_none(), "{r}");
+        assert_eq!(r.get("layout").and_then(Value::as_bool), Some(true));
+        assert_eq!(r.get("width").and_then(Value::as_u64), Some(360));
+        assert_eq!(r.get("height").and_then(Value::as_u64), Some(288));
+        let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;
+        assert_eq!(&bytes[1..4], b"PNG");
         let _ = std::fs::remove_file(&out);
         let _ = std::fs::remove_file(&db);
         Ok(())

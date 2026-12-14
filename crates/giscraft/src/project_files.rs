@@ -249,6 +249,22 @@ impl GisCraftApp {
             lat: self.center_lat,
             zoom: self.zoom,
         };
+        let legend: Vec<giscraft_core::layout::LegendItem> = self
+            .layers
+            .iter()
+            .filter(|l| l.visible && l.geom_type != "raster" && l.features > 0)
+            .map(|l| {
+                let color = tiles::parse_layer_color(&l.color)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| tiles::layer_color(&l.id));
+                giscraft_core::layout::LegendItem {
+                    label: l.name.clone(),
+                    color,
+                    count: l.features as usize,
+                }
+            })
+            .collect();
         let (w, h) = (rect.width().round() as u32, rect.height().round() as u32);
         let template = self.tile_template.clone();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -275,8 +291,12 @@ impl GisCraftApp {
                 Some(template.as_str()),
             )
             .map_err(|e| e.to_string())
-            .and_then(|(img, _, stats)| {
-                let png = img.to_png().map_err(|e| e.to_string())?;
+            .and_then(|(img, rendered_view, stats)| {
+                let layout = giscraft_core::layout::PrintLayout::standard(None);
+                let composed =
+                    giscraft_core::layout::compose(&img, rendered_view, &layout, &legend)
+                        .map_err(|e| e.to_string())?;
+                let png = composed.to_png().map_err(|e| e.to_string())?;
                 std::fs::write(&path, &png).map_err(|e| format!("{}: {e}", path.display()))?;
                 let failed = if stats.tiles_failed > 0 {
                     format!(", {} tiles failed (offline?)", stats.tiles_failed)

@@ -22,6 +22,7 @@ pub mod geo;
 pub mod geocode;
 pub mod i18n;
 pub mod import;
+pub mod layout;
 pub mod llm;
 pub mod mapforge;
 pub mod navigate;

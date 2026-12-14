@@ -1,5 +1,9 @@
 # Changelog - giscraft
 
+## Unreleased
+
+- Print layout export (`giscraft_core::layout::compose`): pure-Rust cartographic layout compositor with optional title banner, north arrow, dynamic scale bar, visible-layer legend with counts, and OSM attribution using a built-in 5x7 bitmap font. Exposed via `export.png` (`layout`, `title`), CLI `export-png --layout --title`, and automatically applied to GUI `File > Export > Map as PNG... (Ctrl+E)`.
+
 ## 0.5.2 - 2026-12-15
 
 - Night map: with a dark skin the OpenStreetMap tiles are shown in a night version (brightness inverted and compressed, hue kept at reduced saturation, so water stays blue and parks green and labels turn light). View > Map colours picks Follow the skin (default), Light map or Dark map; the choice is saved in the setup file. Tile styles that are already dark and aerial imagery are left alone. Exports and the preview keep the light map.
