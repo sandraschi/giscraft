@@ -1,3 +1,25 @@
+# GisCraft v0.5.2
+
+Look, navigation, full 7-language interface, and standalone builds:
+
+- Night map: dark skins invert and compress OpenStreetMap tile brightness while keeping water blue and parks green (View > Map colours: Follow the skin, Light map, or Dark map; saved in setup.json).
+- Follow-me navigation card: shows distance/time remaining, estimated arrival clock time, and warning/arrival accent states, with thicker cased route lines colored by skin accent or transit line.
+- Skinned docks and toolbox cards: section headers use the skin accent and each processing tool shows its description directly.
+- Full 7-language UI on `craft-i18n` (English, German, French, Spanish, Japanese, Korean, Chinese; 492 strings each, saved in setup.json) with automated catalog completeness and literal checks.
+- Standalone build fix: `craft-biz` pinned to tag `v0.3.0` instead of a sibling checkout path, with `deny.toml` updated accordingly.
+
+Details in CHANGELOG.md.
+
+## Install
+
+Download the per-user `giscraft-0.5.2-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The owner's manual is attached as PDF
+(print, A5) and EPUB (phone, tablet, e-reader). The exes are unsigned:
+Windows SmartScreen may ask, choose "More info" then "Run anyway".
+
+---
+
 # GisCraft v0.5.1
 
 Tokyo transit, second step:
