@@ -144,6 +144,10 @@ impl GisCraftApp {
                                 ui.close();
                                 self.export_selected_geojson();
                             }
+                            if ui.button(tr("Selected Layer as GPX...")).clicked() {
+                                ui.close();
+                                self.export_selected_gpx();
+                            }
                         });
                         ui.separator();
                         let label = if self.confirm_new {
@@ -384,6 +388,10 @@ impl GisCraftApp {
                             };
                             ui.close();
                         }
+                        if ui.button(tr("Import Geotagged Photos (EXIF)...")).clicked() {
+                            ui.close();
+                            self.pick_and_import_photos();
+                        }
                         if ui
                             .button(crate::tr(
                                 "Add Layer from File... (GeoJSON, CSV, GPX, KML, any CRS)",
@@ -441,6 +449,10 @@ impl GisCraftApp {
                             ui.close();
                             self.export_selected_geojson();
                         }
+                        if ui.button(tr("Export Layer as GPX...")).clicked() {
+                            ui.close();
+                            self.export_selected_gpx();
+                        }
                         if ui.button(tr("Export Layer in another CRS...")).clicked() {
                             self.dialog = Dialog::ExportLayer { crs: String::new() };
                             ui.close();
@@ -477,6 +489,10 @@ impl GisCraftApp {
                                 url: tiles::tile_url_template(),
                             };
                             ui.close();
+                        }
+                        if ui.button(tr("Add Offline MBTiles...")).clicked() {
+                            ui.close();
+                            self.pick_and_add_mbtiles();
                         }
                         if ui.button(tr("Remove selected raster")).clicked() {
                             self.remove_selected();
@@ -729,6 +745,40 @@ impl GisCraftApp {
             self.export_geojson_file(&path);
         } else {
             self.push_log("export cancelled".to_string());
+        }
+    }
+
+    /// Save the selected layer as GPX 1.1.
+    pub(crate) fn export_selected_gpx(&mut self) {
+        if self.selected.is_none() {
+            self.push_log("nothing selected".to_string());
+        } else if let Some(path) = rfd::FileDialog::new()
+            .add_filter("GPX", &["gpx"])
+            .set_file_name("layer.gpx")
+            .save_file()
+        {
+            self.export_gpx_file(&path);
+        } else {
+            self.push_log("export cancelled".to_string());
+        }
+    }
+
+    /// Pick a folder of JPEG photos and import geotagged ones as a point layer.
+    pub(crate) fn pick_and_import_photos(&mut self) {
+        match rfd::FileDialog::new().pick_folder() {
+            Some(path) => self.import_photos_path(&path),
+            None => self.push_log("photo import cancelled".to_string()),
+        }
+    }
+
+    /// Pick an offline `.mbtiles` archive and activate it as the raster basemap.
+    pub(crate) fn pick_and_add_mbtiles(&mut self) {
+        match rfd::FileDialog::new()
+            .add_filter("MBTiles", &["mbtiles"])
+            .pick_file()
+        {
+            Some(path) => self.add_mbtiles_file(&path),
+            None => self.push_log("mbtiles cancelled".to_string()),
         }
     }
 }

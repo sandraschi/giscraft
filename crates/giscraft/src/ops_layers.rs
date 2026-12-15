@@ -201,6 +201,136 @@ impl GisCraftApp {
         self.push_log(outcome);
     }
 
+    /// File/Vector > Export Layer as GPX (selected layer, WGS84).
+    pub(crate) fn export_gpx_file(&mut self, path: &std::path::Path) {
+        let Some(id) = self.selected.clone() else {
+            self.push_log("nothing selected".to_string());
+            return;
+        };
+        let outcome = match self.open_db() {
+            Ok(conn) => match store::list_features_all(&conn, Some(id.as_str())) {
+                Ok(feats) => {
+                    let pairs: Vec<_> = feats
+                        .iter()
+                        .map(|f| {
+                            (
+                                f.name.clone(),
+                                f.kind.clone(),
+                                f.lng,
+                                f.lat,
+                                f.geom_json.clone(),
+                                f.props.clone(),
+                            )
+                        })
+                        .collect();
+                    let refs: Vec<import::ExportRow<'_>> = pairs
+                        .iter()
+                        .map(|(n, k, lng, lat, g, p)| {
+                            (
+                                n.as_str(),
+                                k.as_str(),
+                                *lng,
+                                *lat,
+                                g.as_deref(),
+                                p.as_deref(),
+                            )
+                        })
+                        .collect();
+                    match giscraft_core::formats::export_gpx(&refs, "giscraft") {
+                        Ok(text) => match std::fs::write(path, text) {
+                            Ok(()) => format!("exported {} features to GPX", pairs.len()),
+                            Err(e) => format!("write failed: {e}"),
+                        },
+                        Err(e) => format!("GPX export failed: {e}"),
+                    }
+                }
+                Err(e) => format!("list failed: {e}"),
+            },
+            Err(e) => format!("db open failed: {e}"),
+        };
+        self.push_log(outcome);
+    }
+
+    /// Layer > Import Geotagged Photos (EXIF): scan a folder or JPEG and persist points.
+    pub(crate) fn import_photos_path(&mut self, path: &std::path::Path) {
+        let report = match giscraft_core::photos::scan_path(path, giscraft_core::photos::MAX_PHOTOS)
+        {
+            Ok(r) => r,
+            Err(e) => return self.push_log(format!("photos import failed: {e}")),
+        };
+        if report.photos.is_empty() {
+            self.push_log(format!(
+                "no geotagged JPEG photos found (scanned {} files)",
+                report.scanned
+            ));
+            return;
+        }
+        let stem = path
+            .file_stem()
+            .or_else(|| path.file_name())
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "photos".to_string());
+        let layer_id = slug(&stem);
+        let feats: Vec<import::RawFeature> = report
+            .photos
+            .iter()
+            .map(|p| {
+                let mut props = serde_json::Map::new();
+                props.insert("path".to_string(), serde_json::json!(p.path));
+                if let Some(alt) = p.altitude_m {
+                    props.insert("altitude_m".to_string(), serde_json::json!(alt));
+                }
+                if let Some(hdg) = p.heading_deg {
+                    props.insert("heading_deg".to_string(), serde_json::json!(hdg));
+                }
+                if let Some(ref ts) = p.taken_at {
+                    props.insert("taken_at".to_string(), serde_json::json!(ts));
+                }
+                if let Some(ref cam) = p.camera {
+                    props.insert("camera".to_string(), serde_json::json!(cam));
+                }
+                import::RawFeature {
+                    name: p.filename.clone(),
+                    kind: "photo".to_string(),
+                    lng: p.lng,
+                    lat: p.lat,
+                    geom_json: None,
+                    props: Some(serde_json::Value::Object(props).to_string()),
+                }
+            })
+            .collect();
+        self.persist_batch(&layer_id, &stem, "photos", "point", &feats);
+        self.push_log(format!(
+            "imported {} geotagged photos ({} skipped without GPS)",
+            report.photos.len(),
+            report.skipped_no_gps
+        ));
+    }
+
+    /// Raster > Add Offline MBTiles: inspect archive and register as an `mbtiles://` basemap.
+    pub(crate) fn add_mbtiles_file(&mut self, path: &std::path::Path) {
+        let meta = match giscraft_core::mbtiles::inspect(path) {
+            Ok(m) => m,
+            Err(e) => return self.push_log(format!("mbtiles failed: {e}")),
+        };
+        let label = meta
+            .name
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| {
+                path.file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "mbtiles".to_string())
+            });
+        let id = slug(&label);
+        let url = format!("mbtiles://{}", path.display());
+        self.use_xyz_preset(&id, &url);
+        self.push_log(format!(
+            "mbtiles '{label}' active ({} tiles)",
+            meta.tile_count
+        ));
+    }
+
     /// Raster > Add XYZ Tile Layer (validated template).
     pub(crate) fn add_xyz_layer(&mut self, name: &str, url: &str) {
         if name.trim().is_empty() {
