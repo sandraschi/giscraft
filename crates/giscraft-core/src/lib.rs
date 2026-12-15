@@ -29,6 +29,7 @@ pub mod navigate;
 pub mod overlay;
 pub mod overpass;
 pub mod pbf;
+pub mod photos;
 pub mod places;
 pub mod position;
 pub mod processing;

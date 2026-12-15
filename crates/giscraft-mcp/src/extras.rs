@@ -11,6 +11,114 @@ fn fail(op: &str, e: impl std::fmt::Display) -> Value {
     json!({"error": e.to_string(), "op": op})
 }
 
+// ---------------------------------------------------------------- photos.import
+
+/// Scan a JPEG file or folder of JPEGs for EXIF GPS metadata and persist
+/// geotagged photos as a point layer in the SQLite project DB.
+pub fn photos_import(db: Option<&str>, path: &str, layer_id: Option<&str>) -> Value {
+    let op = "photos.import";
+    if path.trim().is_empty() {
+        return fail(op, "invalid input: path must not be empty");
+    }
+    let target = std::path::Path::new(path.trim());
+    let report = match giscraft_core::photos::scan_path(target, giscraft_core::photos::MAX_PHOTOS) {
+        Ok(r) => r,
+        Err(e) => return fail(op, e),
+    };
+    if report.photos.is_empty() {
+        return fail(
+            op,
+            format!(
+                "no geotagged JPEG photos found in {} (scanned {}, skipped_no_gps {}, skipped_other {})",
+                target.display(),
+                report.scanned,
+                report.skipped_no_gps,
+                report.skipped_other
+            ),
+        );
+    }
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    let stem = target
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("photos");
+    let lid = layer_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            let s: String = stem
+                .chars()
+                .map(|c| {
+                    if c.is_alphanumeric() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '-'
+                    }
+                })
+                .collect::<String>()
+                .trim_matches('-')
+                .to_string();
+            if s.is_empty() {
+                "photos".to_string()
+            } else {
+                s
+            }
+        });
+    let layer = store::StoredLayer::new(
+        lid.clone(),
+        format!("Photos: {stem}"),
+        Some("photos:exif".to_string()),
+        Some("point".to_string()),
+        None,
+    );
+    if let Err(e) = store::add_layer(&conn, &layer) {
+        return fail(op, e);
+    }
+    let feats: Vec<store::StoredFeature> = report
+        .photos
+        .iter()
+        .map(|p| {
+            let mut props = serde_json::Map::new();
+            props.insert("path".to_string(), json!(p.path));
+            if let Some(a) = p.altitude_m {
+                props.insert("altitude_m".to_string(), json!(a));
+            }
+            if let Some(h) = p.heading_deg {
+                props.insert("heading_deg".to_string(), json!(h));
+            }
+            if let Some(t) = &p.taken_at {
+                props.insert("taken_at".to_string(), json!(t));
+            }
+            if let Some(c) = &p.camera {
+                props.insert("camera".to_string(), json!(c));
+            }
+            store::StoredFeature {
+                layer_id: lid.clone(),
+                name: p.filename.clone(),
+                kind: "photo".to_string(),
+                lng: p.lng,
+                lat: p.lat,
+                geom_json: None,
+                props: Some(Value::Object(props).to_string()),
+            }
+        })
+        .collect();
+    match store::replace_features(&conn, &lid, &feats) {
+        Ok(n) => json!({
+            "layer": lid,
+            "ingested": n,
+            "scanned": report.scanned,
+            "skipped_no_gps": report.skipped_no_gps,
+            "skipped_other": report.skipped_other,
+        }),
+        Err(e) => fail(op, e),
+    }
+}
+
 // ---------------------------------------------------------------- project.context
 
 /// Read, update, or clear the project's saved spatial context (CRS + active bbox).
@@ -943,6 +1051,12 @@ mod tests {
         );
         let _ = std::fs::remove_file(&db);
         Ok(())
+    }
+
+    #[test]
+    fn photos_import_missing_path_is_typed_error() {
+        let r = photos_import(None, "definitely-missing-photos-dir-xyz", None);
+        assert!(r.get("error").is_some(), "{r}");
     }
 
     #[test]

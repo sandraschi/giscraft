@@ -92,6 +92,17 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Import geotagged JPEG photo(s) from a file or folder into a point layer (EXIF GPS)
+    PhotosImport {
+        #[arg(long)]
+        path: String,
+        #[arg(long)]
+        layer_id: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a layer by id (SQLite project DB)
     LayerRemove {
         #[arg(long)]
@@ -1096,6 +1107,7 @@ fn tools_list() -> Value {
             {"name": "status", "description": "Show app status (mode, commands, contract)", "inputSchema": {"type": "object", "properties": {}}},
             {"name": "project.status", "description": "Project DB status: db path, layer count, visible layers, feature count, CRS values in use, and saved spatial context (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"db": {"type": "string"}}}},
             {"name": "project.context", "description": "Read, set, or clear the project's saved spatial context (default CRS and active bbox inherited by overpass.query when bbox is omitted)", "inputSchema": {"type": "object", "properties": {"crs": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "clear": {"type": "boolean"}, "db": {"type": "string"}}}},
+            {"name": "photos.import", "description": "Scan a JPEG file or folder for EXIF GPS coordinates (plus altitude, compass heading, timestamp, camera) and persist geotagged photos as a point layer", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "JPEG file or directory of JPEGs"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "layer.add", "description": "Add a layer: id, name required; source, geom_type, crs, visible, db optional", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}, "geom_type": {"type": "string"}, "crs": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "name"]}},
             {"name": "layer.list", "description": "List layers in draw order (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"db": {"type": "string"}}}},
             {"name": "layer.remove", "description": "Remove a layer by id (db optional)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "db": {"type": "string"}}, "required": ["id"]}},
@@ -1195,6 +1207,11 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 args.get("clear").and_then(|v| v.as_bool()).unwrap_or(false),
             )
         }
+        "photos.import" => extras::photos_import(
+            str_arg(args, "db").as_deref(),
+            str_arg(args, "path").unwrap_or_default().as_str(),
+            str_arg(args, "layer_id").as_deref(),
+        ),
         "layer.add" => {
             let db = str_arg(args, "db");
             layer_add(
@@ -2044,6 +2061,18 @@ fn real_main() {
                 "project.context",
             );
         }
+        Commands::PhotosImport {
+            path,
+            layer_id,
+            db,
+            json,
+        } => {
+            show(
+                extras::photos_import(db.as_deref(), &path, layer_id.as_deref()),
+                json,
+                "photos.import",
+            );
+        }
         Commands::LayerRemove { id, db, json } => {
             show(layer_remove(db.as_deref(), &id), json, "layer.remove");
         }
@@ -2842,7 +2871,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 40);
+        assert_eq!(tools.len(), 41);
     }
 
     #[test]
