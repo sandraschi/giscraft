@@ -32,7 +32,7 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] `#![forbid(unsafe_code)]` in every crate (2026-12-04; there was no unsafe code).
 - [x] Spatial index (R-tree, rstar): canvas draws and picks what is in view; nearest join on a unit-sphere tree (2026-12-05).
 - [x] Layer reprojection (CRS to CRS) with proj4rs: import in any EPSG, export in another, `crs.transform` (2026-12-05).
-- [x] GPX and KML import (2026-12-05); EXIF GPS photo import (`photos.import`, pure Rust, 2026-12-15). Still open: xlsx, MBTiles.
+- [x] GPX and KML import (2026-12-05); EXIF GPS photo import (`photos.import`, 2026-12-15); offline MBTiles tile source (`mbtiles.add`, `mbtiles://`, 2026-12-15). Still open: xlsx.
 - [x] Clip, dissolve, buffer for lines and polygons (geo 0.34; 2026-12-05).
 - [x] OSM PBF bulk loader for offline country extracts (osmpbf; 2026-12-05). Relations (multipolygons) not assembled yet.
 

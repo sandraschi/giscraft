@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Offline MBTiles raster tile source (`giscraft_core::mbtiles`, `mbtiles://` support in `tiles::fetch_tile_png_as`, MCP `mbtiles.add`, CLI `mbtiles-add`): read offline `.mbtiles` archives via bundled SQLite with TMS Y-flip across the GUI canvas, headless `export.png`, and web preview.
+- 2D DEM hillshade and exponential valley-haze RGBA renderer (`giscraft_core::hillshade`, MCP `processing.hillshade`, CLI `processing-hillshade`): pure-Rust Esri ASCII Grid (`.asc`) parser, Horn's 3x3 gradient hillshade, atmospheric valley haze, and RGBA map compositor (43 MCP tools total).
 - EXIF GPS photo import (`giscraft_core::photos`, MCP `photos.import`, CLI `photos-import`): pure-Rust, zero-dependency JPEG APP1 EXIF/GPS parser extracting WGS84 coordinates, altitude, compass heading (`GPSImgDirection`), timestamp, and camera model from a single JPEG or folder into a point layer (41 MCP tools total).
 - Project-level spatial context (`project_meta` table in `giscraft-store`): new `project.context` MCP tool and `project-context` CLI subcommand to read, set, or clear a project's default CRS and active bounding box (40 MCP tools total). Surfaced in `project.status`, cleared on `clear_all`, and auto-inherited by `overpass.query` when bbox arguments are omitted.
 - Print layout export (`giscraft_core::layout::compose`): pure-Rust cartographic layout compositor with optional title banner, north arrow, dynamic scale bar, visible-layer legend with counts, and OSM attribution using a built-in 5x7 bitmap font. Exposed via `export.png` (`layout`, `title`), CLI `export-png --layout --title`, and automatically applied to GUI `File > Export > Map as PNG... (Ctrl+E)`.
