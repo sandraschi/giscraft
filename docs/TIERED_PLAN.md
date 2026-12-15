@@ -59,7 +59,7 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] Categorized and graduated symbology (2026-12-04), on top of kept feature attributes (GeoJSON properties, CSV columns, OSM tags).
 - [x] Undo/redo for layer edits: show/hide, color, style, remove, added layers (2026-12-04, unit tests plus an app-level flow test). Feature-level edits do not exist yet, so there is nothing to undo there.
 - [x] Project files instead of one implicit DB: File > New, Open, Open Recent, Save As; every operation uses the open project (2026-12-04, tests for the recent list and the project-file check).
-- [x] Drag and drop files: GeoJSON, CSV, .db projects (2026-12-04).
+- [x] Drag and drop files: GeoJSON, CSV, GPX, KML, `.osm.pbf`, `.mbtiles`, geotagged `.jpg`/`.jpeg`, and `.db` projects (2026-12-04; extended 2026-12-15).
 - [x] Errors surfaced as toasts, not only the log panel (2026-12-04).
 - [x] Split `main.rs` (4,371 lines by then) into modules; about 1,400 lines left (2026-12-04).
 

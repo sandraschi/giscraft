@@ -706,7 +706,7 @@ fn render_usage(ui: &mut egui::Ui) {
     ui.heading(tr("MCP stdio & Live GUI Bridge"));
     ui.label("• Headless: giscraft-mcp mcp (reads/writes $GISCRAFT_DB or ./giscraft.db).");
     ui.label("• Live Bridge: Start GUI with `giscraft -- --control 19250`, then run `giscraft-mcp mcp --connect 19250` so all DB mutations render live on the canvas without SQLite lock contention.");
-    ui.label("• 38 MCP Tools (full list: docs/TOOLS.md), among them: status, project.status, layer.add, layer.list, layer.import, layer.remove, layer.color, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, map.forge, wkt.show, doppler.locate, export.png, layer.export, crs.transform, processing.clip, processing.dissolve, osm.pbf_import, position.get, route.walk, route.plan, route.transit.");
+    ui.label("• 45 MCP Tools (full list: docs/TOOLS.md), among them: status, project.status, project.context, layer.add, layer.list, layer.import, layer.remove, layer.color, layer.style, features.list, geocode.search, overpass.query, processing.buffer, processing.grid, processing.nearest, processing.geodesic, processing.clip, processing.dissolve, processing.hillshade, processing.profile, map.forge, wkt.show, doppler.locate, export.png, export.gpx, layer.export, crs.transform, osm.pbf_import, photos.import, mbtiles.add, position.get, route.walk, route.plan, route.transit.");
 }
 
 fn render_tips_tricks(ui: &mut egui::Ui) {
@@ -747,10 +747,10 @@ fn render_pitfalls_safety(ui: &mut egui::Ui) {
 
 fn render_planned_extensions(ui: &mut egui::Ui) {
     ui.heading(tr("Planned Extensions & Roadmap"));
-    ui.label("• Headless Cartographic Export (export.png): landed in 0.3.0; scale bars and north arrows still planned.");
-    ui.label("• GeoTIFF & DEM Hillshading: Pure-Rust raster elevation parsing, slope analysis, and contour lines.");
+    ui.label("• Headless Cartographic Export (export.png): landed with print layout chrome (title banner, north arrow, scale bar, legend, OSM attribution).");
+    ui.label("• DEM Hillshading & Elevation Profiles: pure-Rust Esri ASCII (.asc) Horn 3x3 hillshade + exponential valley haze (processing.hillshade) and alpine elevation profile charts (processing.profile).");
     ui.label(
-        "• GPX & KML Track Ingestion: landed (Layer > Add Layer from File, or drop the file).",
+        "• GPX & KML Track Ingestion + GPX 1.1 Export, EXIF GPS Photo Import (photos.import), and Offline MBTiles Basemaps (mbtiles.add): landed in CLI/MCP and GUI menus/drag-and-drop.",
     );
     ui.label("• GeoPackage (.gpkg): still planned. OSM PBF Bulk Loader: landed (Layer > Import OSM Extract), pure Rust, no GDAL.");
     ui.label("• TravelCraft Chrono-GIS Bridge & Track B Web Console (giscraft-web on ports 11253/11254).");

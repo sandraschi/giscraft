@@ -153,6 +153,71 @@ pub fn processing_hillshade(
     })
 }
 
+/// Sample a DEM elevation profile across an Esri ASCII (`.asc`) grid and
+/// optionally render a dark-slate alpine profile chart PNG.
+#[allow(clippy::too_many_arguments)]
+pub fn processing_profile(
+    dem_path: &str,
+    out_path: Option<&str>,
+    start: (f64, f64),
+    end: (f64, f64),
+    samples: usize,
+    title: Option<&str>,
+) -> Value {
+    let op = "processing.profile";
+    if dem_path.trim().is_empty() {
+        return fail(op, "invalid input: dem path must not be empty");
+    }
+    let text = match std::fs::read_to_string(dem_path.trim()) {
+        Ok(t) => t,
+        Err(e) => return fail(op, format!("read DEM {}: {e}", dem_path.trim())),
+    };
+    let grid = match giscraft_core::hillshade::DemGrid::parse_esri_ascii(&text) {
+        Ok(g) => g,
+        Err(e) => return fail(op, e),
+    };
+    let profile = match giscraft_core::hillshade::sample_profile(&grid, start, end, samples) {
+        Ok(p) => p,
+        Err(e) => return fail(op, e),
+    };
+    let chart_path = if let Some(p) = out_path.map(str::trim).filter(|s| !s.is_empty()) {
+        let out = std::path::PathBuf::from(p);
+        if out
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_lowercase)
+            != Some("png".to_string())
+        {
+            return fail(op, "invalid input: output path must end in .png");
+        }
+        let png = match giscraft_core::hillshade::render_profile_png(&profile, 720, 320, title) {
+            Ok(bytes) => bytes,
+            Err(e) => return fail(op, e),
+        };
+        if let Err(e) = std::fs::write(&out, &png) {
+            return fail(op, format!("writing {}: {e}", out.display()));
+        }
+        Some(
+            std::path::absolute(&out)
+                .unwrap_or(out)
+                .display()
+                .to_string(),
+        )
+    } else {
+        None
+    };
+    json!({
+        "samples": profile.points.len(),
+        "total_distance_m": profile.total_distance_m,
+        "min_elev_m": profile.min_elev_m,
+        "max_elev_m": profile.max_elev_m,
+        "gain_m": profile.gain_m,
+        "loss_m": profile.loss_m,
+        "chart_path": chart_path,
+        "points": profile.points,
+    })
+}
+
 // ---------------------------------------------------------------- photos.import
 
 /// Scan a JPEG file or folder of JPEGs for EXIF GPS metadata and persist
@@ -1278,6 +1343,30 @@ mod tests {
             Some(0.3),
         );
         assert!(r.get("error").is_none(), "{r}");
+        let bytes = std::fs::read(&png).map_err(|e| e.to_string())?;
+        assert_eq!(&bytes[1..4], b"PNG");
+        let _ = std::fs::remove_file(&asc);
+        let _ = std::fs::remove_file(&png);
+        Ok(())
+    }
+
+    #[test]
+    fn processing_profile_samples_asc_and_writes_chart_png() -> Result<(), String> {
+        let asc = std::env::temp_dir().join(format!("gis-prof-{}.asc", std::process::id()));
+        let png = std::env::temp_dir().join(format!("gis-prof-{}.png", std::process::id()));
+        let content =
+            "ncols 4\nnrows 3\ncellsize 50\n100 130 190 150\n110 160 220 170\n105 140 180 145\n";
+        std::fs::write(&asc, content).map_err(|e| e.to_string())?;
+        let r = processing_profile(
+            asc.to_string_lossy().as_ref(),
+            png.to_str(),
+            (0.0, 0.5),
+            (1.0, 0.5),
+            12,
+            Some("Ridge Walk"),
+        );
+        assert!(r.get("error").is_none(), "{r}");
+        assert_eq!(r.get("samples").and_then(Value::as_u64), Some(12));
         let bytes = std::fs::read(&png).map_err(|e| e.to_string())?;
         assert_eq!(&bytes[1..4], b"PNG");
         let _ = std::fs::remove_file(&asc);

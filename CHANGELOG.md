@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DEM elevation profile sampler and dark-slate alpine PNG chart renderer (`giscraft_core::hillshade::sample_profile`, `render_profile_png`, MCP `processing.profile`, CLI `processing-profile`, 45 MCP tools total).
+- Desktop GUI polish: drag-and-drop support for `.mbtiles` archives and geotagged `.jpg`/`.jpeg` photos, accented drop-zone overlay frame, and refreshed Help Center capabilities list (45 MCP tools).
 - GPX 1.1 export (`giscraft_core::formats::export_gpx`, MCP `export.gpx`, CLI `export-gpx`, 44 MCP tools total) and `--version` / `-V` flag on `giscraft-mcp`.
 - Desktop GUI menu wiring (with 7-locale i18n translations): `File > Export > Selected Layer as GPX...`, `Vector > Export Layer as GPX...`, `Layer > Import Geotagged Photos (EXIF)...`, and `Raster > Add Offline MBTiles...`.
 - Offline MBTiles raster tile source (`giscraft_core::mbtiles`, `mbtiles://` support in `tiles::fetch_tile_png_as`, MCP `mbtiles.add`, CLI `mbtiles-add`): read offline `.mbtiles` archives via bundled SQLite with TMS Y-flip across the GUI canvas, headless `export.png`, and web preview.

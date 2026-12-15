@@ -269,6 +269,24 @@ impl PaintBuf {
     }
 }
 
+/// Draw crisp 5x7 ASCII bitmap text directly onto a [`Raster`].
+pub(crate) fn draw_text_on_raster(
+    raster: &mut Raster,
+    x: i32,
+    y: i32,
+    text: &str,
+    scale: i32,
+    col: (u8, u8, u8),
+) {
+    let mut buf = PaintBuf {
+        w: raster.width as i32,
+        h: raster.height as i32,
+        px: std::mem::take(&mut raster.rgba),
+    };
+    buf.draw_text(x, y, text, scale, col);
+    raster.rgba = buf.px;
+}
+
 /// Minimal 5x7 ASCII bitmap font (uppercase + digits + common punctuation).
 /// Lowercase maps to uppercase; unknown characters render as a space.
 fn glyph_5x7(ch: char) -> [u8; 7] {

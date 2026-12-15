@@ -342,6 +342,10 @@ pub(crate) enum DropAction {
     ImportOther,
     /// OSM extract: opens the import dialog (it needs a tag filter).
     OsmPbf,
+    /// Offline MBTiles raster tile archive.
+    MbTiles,
+    /// Geotagged JPEG photo (EXIF GPS).
+    Photo,
     OpenProject,
     Unsupported,
 }
@@ -358,6 +362,8 @@ pub(crate) fn drop_action(path: &Path) -> DropAction {
         "gpx" | "kml" => DropAction::ImportOther,
         "db" | "giscraft" => DropAction::OpenProject,
         "pbf" => DropAction::OsmPbf,
+        "mbtiles" => DropAction::MbTiles,
+        "jpg" | "jpeg" => DropAction::Photo,
         _ => DropAction::Unsupported,
     }
 }
@@ -387,13 +393,15 @@ impl GisCraftApp {
                         view_only: true,
                     };
                 }
+                DropAction::MbTiles => self.add_mbtiles_file(&path),
+                DropAction::Photo => self.import_photos_path(&path),
                 DropAction::OpenProject => {
                     if let Some(prev) = project.replace(path) {
                         self.push_log(format!("{} skipped: one project at a time", prev.display()));
                     }
                 }
                 DropAction::Unsupported => self.push_log(format!(
-                    "not opened: {} (drop GeoJSON, CSV, GPX, KML, .osm.pbf or a .db project)",
+                    "not opened: {} (drop GeoJSON, CSV, GPX, KML, .mbtiles, .jpg, .osm.pbf or a .db project)",
                     path.display()
                 )),
             }
@@ -431,7 +439,9 @@ impl GisCraftApp {
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
-                    .inner_margin(egui::Margin::same(18))
+                    .inner_margin(egui::Margin::symmetric(24, 18))
+                    .corner_radius(egui::CornerRadius::same(10))
+                    .stroke(egui::Stroke::new(2.0, ui.visuals().selection.bg_fill))
                     .show(ui, |ui| {
                         ui.heading(text);
                     });
@@ -465,6 +475,11 @@ mod tests {
             drop_action(Path::new("austria-latest.osm.pbf")),
             DropAction::OsmPbf
         );
+        assert_eq!(
+            drop_action(Path::new("vienna.mbtiles")),
+            DropAction::MbTiles
+        );
+        assert_eq!(drop_action(Path::new("IMG_001.JPG")), DropAction::Photo);
         assert_eq!(drop_action(Path::new("photo.png")), DropAction::Unsupported);
         assert_eq!(drop_action(Path::new("noext")), DropAction::Unsupported);
     }

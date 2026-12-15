@@ -143,6 +143,27 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Sample an elevation profile across an Esri ASCII (.asc) DEM and optionally write a PNG chart
+    ProcessingProfile {
+        #[arg(long)]
+        dem: String,
+        #[arg(long)]
+        output: Option<String>,
+        #[arg(long, default_value_t = 0.0)]
+        x0: f64,
+        #[arg(long, default_value_t = 0.5)]
+        y0: f64,
+        #[arg(long, default_value_t = 1.0)]
+        x1: f64,
+        #[arg(long, default_value_t = 0.5)]
+        y1: f64,
+        #[arg(long, default_value_t = 64)]
+        samples: usize,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a layer by id (SQLite project DB)
     LayerRemove {
         #[arg(long)]
@@ -1151,6 +1172,7 @@ fn tools_list() -> Value {
             {"name": "mbtiles.add", "description": "Inspect an offline MBTiles (.mbtiles) raster archive and add it as a visible basemap layer (source xyz:mbtiles://...)", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to .mbtiles SQLite file"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "processing.hillshade", "description": "Render an Esri ASCII Grid (.asc) DEM to a 2D Horn hillshade + exponential valley-haze RGBA PNG", "inputSchema": {"type": "object", "properties": {"dem": {"type": "string", "description": "Path to .asc DEM file"}, "output": {"type": "string", "description": "Output .png path (default temp folder)"}, "azimuth": {"type": "number", "description": "Sun azimuth deg clockwise from N (default 315)"}, "altitude": {"type": "number", "description": "Sun altitude deg 0..90 (default 45)"}, "z_factor": {"type": "number", "description": "Vertical exaggeration (default 1.0)"}, "haze": {"type": "number", "description": "Valley haze strength 0..1 (default 0.35)"}}, "required": ["dem"]}},
             {"name": "export.gpx", "description": "Export a stored layer to GPX 1.1 XML (.gpx waypoints and tracks, WGS84)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "description": "Layer id"}, "path": {"type": "string", "description": "Output .gpx file path"}, "db": {"type": "string"}}, "required": ["id", "path"]}},
+            {"name": "processing.profile", "description": "Sample an elevation profile across an Esri ASCII (.asc) DEM transect (gain/loss/min/max) and optionally render a dark-slate alpine PNG chart", "inputSchema": {"type": "object", "properties": {"dem": {"type": "string", "description": "Path to .asc DEM file"}, "output": {"type": "string", "description": "Optional .png chart output path"}, "x0": {"type": "number", "description": "Start X normalized 0..1 (default 0.0)"}, "y0": {"type": "number", "description": "Start Y normalized 0..1 (default 0.5)"}, "x1": {"type": "number", "description": "End X normalized 0..1 (default 1.0)"}, "y1": {"type": "number", "description": "End Y normalized 0..1 (default 0.5)"}, "samples": {"type": "integer", "description": "Sample count 2..2000 (default 64)"}, "title": {"type": "string", "description": "Optional chart title"}}, "required": ["dem"]}},
             {"name": "layer.add", "description": "Add a layer: id, name required; source, geom_type, crs, visible, db optional", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}, "geom_type": {"type": "string"}, "crs": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "name"]}},
             {"name": "layer.list", "description": "List layers in draw order (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"db": {"type": "string"}}}},
             {"name": "layer.remove", "description": "Remove a layer by id (db optional)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "db": {"type": "string"}}, "required": ["id"]}},
@@ -1276,6 +1298,22 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
             str_arg(args, "id").unwrap_or_default().as_str(),
             str_arg(args, "path").unwrap_or_default().as_str(),
         ),
+        "processing.profile" => {
+            let f = |k: &str, d: f64| args.get(k).and_then(|v| v.as_f64()).unwrap_or(d);
+            let samples = args
+                .get("samples")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize)
+                .unwrap_or(64);
+            extras::processing_profile(
+                str_arg(args, "dem").unwrap_or_default().as_str(),
+                str_arg(args, "output").as_deref(),
+                (f("x0", 0.0), f("y0", 0.5)),
+                (f("x1", 1.0), f("y1", 0.5)),
+                samples,
+                str_arg(args, "title").as_deref(),
+            )
+        }
         "layer.add" => {
             let db = str_arg(args, "db");
             layer_add(
@@ -2178,6 +2216,30 @@ fn real_main() {
                 "export.gpx",
             );
         }
+        Commands::ProcessingProfile {
+            dem,
+            output,
+            x0,
+            y0,
+            x1,
+            y1,
+            samples,
+            title,
+            json,
+        } => {
+            show(
+                extras::processing_profile(
+                    &dem,
+                    output.as_deref(),
+                    (x0, y0),
+                    (x1, y1),
+                    samples,
+                    title.as_deref(),
+                ),
+                json,
+                "processing.profile",
+            );
+        }
         Commands::LayerRemove { id, db, json } => {
             show(layer_remove(db.as_deref(), &id), json, "layer.remove");
         }
@@ -2976,7 +3038,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 44);
+        assert_eq!(tools.len(), 45);
     }
 
     #[test]
