@@ -357,6 +357,9 @@ pub fn tile_url(tile: Tile) -> String {
 /// shadowing the default basemap with a broken URL.
 pub fn is_usable_template(template: &str) -> bool {
     let t = template.trim();
+    if let Some(p) = t.strip_prefix("mbtiles://") {
+        return !p.trim().is_empty();
+    }
     (t.starts_with("https://") || t.starts_with("http://"))
         && t.contains("{z}")
         && t.contains("{x}")
@@ -377,6 +380,9 @@ pub fn template_key(template: &str) -> String {
 /// Fetch one tile PNG with an explicit template (cache-first, namespaced).
 /// `fetch_tile_png` is this with the configured default template.
 pub fn fetch_tile_png_as(tile: Tile, template: &str) -> Result<Vec<u8>, GisError> {
+    if let Some(mb_path) = template.trim().strip_prefix("mbtiles://") {
+        return crate::mbtiles::read_tile(std::path::Path::new(mb_path.trim()), tile);
+    }
     let mut path = std::env::temp_dir();
     path.push("giscraft-tiles");
     path.push(template_key(template));

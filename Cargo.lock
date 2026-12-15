@@ -2198,6 +2198,7 @@ dependencies = [
  "proj4rs",
  "reqwest",
  "rstar 0.14.0",
+ "rusqlite",
  "serde",
  "serde_json",
  "tokio",

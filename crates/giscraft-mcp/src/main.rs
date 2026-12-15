@@ -103,6 +103,34 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Add an offline MBTiles archive as a raster basemap layer
+    MbtilesAdd {
+        #[arg(long)]
+        path: String,
+        #[arg(long)]
+        layer_id: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Render an Esri ASCII (.asc) DEM to a 2D hillshade + valley-haze RGBA PNG
+    ProcessingHillshade {
+        #[arg(long)]
+        dem: String,
+        #[arg(long)]
+        output: Option<String>,
+        #[arg(long)]
+        azimuth: Option<f64>,
+        #[arg(long)]
+        altitude: Option<f64>,
+        #[arg(long)]
+        z_factor: Option<f64>,
+        #[arg(long)]
+        haze: Option<f32>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a layer by id (SQLite project DB)
     LayerRemove {
         #[arg(long)]
@@ -1108,6 +1136,8 @@ fn tools_list() -> Value {
             {"name": "project.status", "description": "Project DB status: db path, layer count, visible layers, feature count, CRS values in use, and saved spatial context (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"db": {"type": "string"}}}},
             {"name": "project.context", "description": "Read, set, or clear the project's saved spatial context (default CRS and active bbox inherited by overpass.query when bbox is omitted)", "inputSchema": {"type": "object", "properties": {"crs": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "clear": {"type": "boolean"}, "db": {"type": "string"}}}},
             {"name": "photos.import", "description": "Scan a JPEG file or folder for EXIF GPS coordinates (plus altitude, compass heading, timestamp, camera) and persist geotagged photos as a point layer", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "JPEG file or directory of JPEGs"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
+            {"name": "mbtiles.add", "description": "Inspect an offline MBTiles (.mbtiles) raster archive and add it as a visible basemap layer (source xyz:mbtiles://...)", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to .mbtiles SQLite file"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
+            {"name": "processing.hillshade", "description": "Render an Esri ASCII Grid (.asc) DEM to a 2D Horn hillshade + exponential valley-haze RGBA PNG", "inputSchema": {"type": "object", "properties": {"dem": {"type": "string", "description": "Path to .asc DEM file"}, "output": {"type": "string", "description": "Output .png path (default temp folder)"}, "azimuth": {"type": "number", "description": "Sun azimuth deg clockwise from N (default 315)"}, "altitude": {"type": "number", "description": "Sun altitude deg 0..90 (default 45)"}, "z_factor": {"type": "number", "description": "Vertical exaggeration (default 1.0)"}, "haze": {"type": "number", "description": "Valley haze strength 0..1 (default 0.35)"}}, "required": ["dem"]}},
             {"name": "layer.add", "description": "Add a layer: id, name required; source, geom_type, crs, visible, db optional", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}, "geom_type": {"type": "string"}, "crs": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "name"]}},
             {"name": "layer.list", "description": "List layers in draw order (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"db": {"type": "string"}}}},
             {"name": "layer.remove", "description": "Remove a layer by id (db optional)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "db": {"type": "string"}}, "required": ["id"]}},
@@ -1212,6 +1242,22 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
             str_arg(args, "path").unwrap_or_default().as_str(),
             str_arg(args, "layer_id").as_deref(),
         ),
+        "mbtiles.add" => extras::mbtiles_add(
+            str_arg(args, "db").as_deref(),
+            str_arg(args, "path").unwrap_or_default().as_str(),
+            str_arg(args, "layer_id").as_deref(),
+        ),
+        "processing.hillshade" => {
+            let f = |k: &str| args.get(k).and_then(|v| v.as_f64());
+            extras::processing_hillshade(
+                str_arg(args, "dem").unwrap_or_default().as_str(),
+                str_arg(args, "output").as_deref(),
+                f("azimuth"),
+                f("altitude"),
+                f("z_factor"),
+                f("haze").map(|v| v as f32),
+            )
+        }
         "layer.add" => {
             let db = str_arg(args, "db");
             layer_add(
@@ -2073,6 +2119,40 @@ fn real_main() {
                 "photos.import",
             );
         }
+        Commands::MbtilesAdd {
+            path,
+            layer_id,
+            db,
+            json,
+        } => {
+            show(
+                extras::mbtiles_add(db.as_deref(), &path, layer_id.as_deref()),
+                json,
+                "mbtiles.add",
+            );
+        }
+        Commands::ProcessingHillshade {
+            dem,
+            output,
+            azimuth,
+            altitude,
+            z_factor,
+            haze,
+            json,
+        } => {
+            show(
+                extras::processing_hillshade(
+                    &dem,
+                    output.as_deref(),
+                    azimuth,
+                    altitude,
+                    z_factor,
+                    haze,
+                ),
+                json,
+                "processing.hillshade",
+            );
+        }
         Commands::LayerRemove { id, db, json } => {
             show(layer_remove(db.as_deref(), &id), json, "layer.remove");
         }
@@ -2871,7 +2951,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 41);
+        assert_eq!(tools.len(), 43);
     }
 
     #[test]

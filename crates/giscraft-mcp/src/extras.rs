@@ -11,6 +11,148 @@ fn fail(op: &str, e: impl std::fmt::Display) -> Value {
     json!({"error": e.to_string(), "op": op})
 }
 
+// ---------------------------------------------------------------- mbtiles.add
+
+/// Inspect an offline MBTiles archive and add it as a visible raster basemap
+/// layer (`source = "xyz:mbtiles://<abs_path>"`) in the SQLite project DB.
+pub fn mbtiles_add(db: Option<&str>, path: &str, layer_id: Option<&str>) -> Value {
+    let op = "mbtiles.add";
+    if path.trim().is_empty() {
+        return fail(op, "invalid input: path must not be empty");
+    }
+    let target = std::path::Path::new(path.trim());
+    let meta = match giscraft_core::mbtiles::inspect(target) {
+        Ok(m) => m,
+        Err(e) => return fail(op, e),
+    };
+    let abs = std::path::absolute(target).unwrap_or_else(|_| target.to_path_buf());
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    let stem = target
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("mbtiles");
+    let lid = layer_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            let s: String = stem
+                .chars()
+                .map(|c| {
+                    if c.is_alphanumeric() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '-'
+                    }
+                })
+                .collect::<String>()
+                .trim_matches('-')
+                .to_string();
+            if s.is_empty() {
+                "mbtiles-basemap".to_string()
+            } else {
+                s
+            }
+        });
+    let display_name = meta
+        .name
+        .clone()
+        .unwrap_or_else(|| format!("MBTiles: {stem}"));
+    let source = format!("xyz:mbtiles://{}", abs.display());
+    let layer = store::StoredLayer::new(
+        lid.clone(),
+        display_name,
+        Some(source.clone()),
+        Some("raster".to_string()),
+        Some("EPSG:3857".to_string()),
+    );
+    if let Err(e) = store::add_layer(&conn, &layer) {
+        return fail(op, e);
+    }
+    json!({
+        "layer": lid,
+        "source": source,
+        "meta": meta,
+    })
+}
+
+// ---------------------------------------------------------------- processing.hillshade
+
+/// Render an Esri ASCII Grid (`.asc`) DEM to a 2D hillshade + valley-haze RGBA PNG.
+#[allow(clippy::too_many_arguments)]
+pub fn processing_hillshade(
+    dem_path: &str,
+    out_path: Option<&str>,
+    azimuth_deg: Option<f64>,
+    altitude_deg: Option<f64>,
+    z_factor: Option<f64>,
+    haze_strength: Option<f32>,
+) -> Value {
+    let op = "processing.hillshade";
+    if dem_path.trim().is_empty() {
+        return fail(op, "invalid input: dem path must not be empty");
+    }
+    let text = match std::fs::read_to_string(dem_path.trim()) {
+        Ok(t) => t,
+        Err(e) => return fail(op, format!("read DEM {}: {e}", dem_path.trim())),
+    };
+    let grid = match giscraft_core::hillshade::DemGrid::parse_esri_ascii(&text) {
+        Ok(g) => g,
+        Err(e) => return fail(op, e),
+    };
+    let mut cfg = giscraft_core::hillshade::HillshadeConfig::default();
+    if let Some(a) = azimuth_deg {
+        cfg.azimuth_deg = a;
+    }
+    if let Some(a) = altitude_deg {
+        cfg.altitude_deg = a;
+    }
+    if let Some(z) = z_factor {
+        cfg.z_factor = z;
+    }
+    if let Some(h) = haze_strength {
+        cfg.haze_strength = h;
+    }
+    let (raster, stats) = match giscraft_core::hillshade::render_hillshade(&grid, &cfg) {
+        Ok(r) => r,
+        Err(e) => return fail(op, e),
+    };
+    let png = match raster.to_png() {
+        Ok(p) => p,
+        Err(e) => return fail(op, e),
+    };
+    let out = match out_path.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => std::path::PathBuf::from(p),
+        None => {
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            std::env::temp_dir().join(format!("giscraft-hillshade-{secs}.png"))
+        }
+    };
+    if out
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_lowercase)
+        != Some("png".to_string())
+    {
+        return fail(op, "invalid input: output path must end in .png");
+    }
+    if let Err(e) = std::fs::write(&out, &png) {
+        return fail(op, format!("writing {}: {e}", out.display()));
+    }
+    json!({
+        "path": std::path::absolute(&out).unwrap_or(out).display().to_string(),
+        "bytes": png.len(),
+        "stats": stats,
+        "config": cfg,
+    })
+}
+
 // ---------------------------------------------------------------- photos.import
 
 /// Scan a JPEG file or folder of JPEGs for EXIF GPS metadata and persist
@@ -1057,6 +1199,37 @@ mod tests {
     fn photos_import_missing_path_is_typed_error() {
         let r = photos_import(None, "definitely-missing-photos-dir-xyz", None);
         assert!(r.get("error").is_some(), "{r}");
+    }
+
+    #[test]
+    fn mbtiles_and_hillshade_reject_missing_files_and_render_asc() -> Result<(), String> {
+        assert!(mbtiles_add(None, "no-such.mbtiles", None)
+            .get("error")
+            .is_some());
+        assert!(
+            processing_hillshade("no-such.asc", None, None, None, None, None)
+                .get("error")
+                .is_some()
+        );
+
+        let asc = std::env::temp_dir().join(format!("gis-dem-{}.asc", std::process::id()));
+        let png = std::env::temp_dir().join(format!("gis-dem-{}.png", std::process::id()));
+        let content = "ncols 3\nnrows 3\ncellsize 30\n100 120 140\n120 180 160\n110 150 130\n";
+        std::fs::write(&asc, content).map_err(|e| e.to_string())?;
+        let r = processing_hillshade(
+            asc.to_string_lossy().as_ref(),
+            png.to_str(),
+            Some(315.0),
+            Some(45.0),
+            Some(1.5),
+            Some(0.3),
+        );
+        assert!(r.get("error").is_none(), "{r}");
+        let bytes = std::fs::read(&png).map_err(|e| e.to_string())?;
+        assert_eq!(&bytes[1..4], b"PNG");
+        let _ = std::fs::remove_file(&asc);
+        let _ = std::fs::remove_file(&png);
+        Ok(())
     }
 
     #[test]
