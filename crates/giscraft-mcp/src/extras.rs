@@ -11,6 +11,77 @@ fn fail(op: &str, e: impl std::fmt::Display) -> Value {
     json!({"error": e.to_string(), "op": op})
 }
 
+// ---------------------------------------------------------------- project.context
+
+/// Read, update, or clear the project's saved spatial context (CRS + active bbox).
+pub fn project_context(
+    db: Option<&str>,
+    crs: Option<&str>,
+    south: Option<f64>,
+    west: Option<f64>,
+    north: Option<f64>,
+    east: Option<f64>,
+    clear: bool,
+) -> Value {
+    let op = "project.context";
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    if clear {
+        if let Err(e) = store::clear_project_context(&conn) {
+            return fail(op, e);
+        }
+        return json!({"cleared": true, "context": store::ProjectContext::default()});
+    }
+    let has_write =
+        crs.is_some() || south.is_some() || west.is_some() || north.is_some() || east.is_some();
+    if !has_write {
+        return match store::get_project_context(&conn) {
+            Ok(ctx) => json!({"context": ctx}),
+            Err(e) => fail(op, e),
+        };
+    }
+    let mut ctx = match store::get_project_context(&conn) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    if let Some(c) = crs {
+        ctx.crs = Some(c.trim().to_string());
+    }
+    if south.is_some() || west.is_some() || north.is_some() || east.is_some() {
+        ctx.south = south;
+        ctx.west = west;
+        ctx.north = north;
+        ctx.east = east;
+    }
+    if let Err(e) = store::set_project_context(&conn, &ctx) {
+        return fail(op, e);
+    }
+    json!({"updated": true, "context": ctx})
+}
+
+/// Inherit the project's stored bounding box when the caller supplied none.
+pub fn inherit_bbox(
+    db: Option<&str>,
+    south: Option<f64>,
+    west: Option<f64>,
+    north: Option<f64>,
+    east: Option<f64>,
+) -> (Option<f64>, Option<f64>, Option<f64>, Option<f64>) {
+    if south.is_some() || west.is_some() || north.is_some() || east.is_some() {
+        return (south, west, north, east);
+    }
+    let stored = store::open_at(db)
+        .ok()
+        .and_then(|c| store::get_project_context(&c).ok())
+        .and_then(|ctx| ctx.bbox());
+    match stored {
+        Some((s, w, n, e)) => (Some(s), Some(w), Some(n), Some(e)),
+        None => (None, None, None, None),
+    }
+}
+
 // ---------------------------------------------------------------- export.png
 
 /// Render the visible layers of the project to a PNG file (test shorthand).
@@ -828,6 +899,48 @@ mod tests {
         let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;
         assert_eq!(&bytes[1..4], b"PNG");
         let _ = std::fs::remove_file(&out);
+        let _ = std::fs::remove_file(&db);
+        Ok(())
+    }
+
+    #[test]
+    fn project_context_roundtrip_and_bbox_inheritance() -> Result<(), String> {
+        let db = temp_db("ctx");
+        seed(&db)?;
+        // Initially empty: inherit_bbox leaves None untouched.
+        assert_eq!(
+            inherit_bbox(Some(&db), None, None, None, None),
+            (None, None, None, None)
+        );
+        let set = project_context(
+            Some(&db),
+            Some("EPSG:31256"),
+            Some(48.195),
+            Some(16.355),
+            Some(48.225),
+            Some(16.395),
+            false,
+        );
+        assert_eq!(
+            set.get("updated").and_then(Value::as_bool),
+            Some(true),
+            "{set}"
+        );
+        assert_eq!(
+            inherit_bbox(Some(&db), None, None, None, None),
+            (Some(48.195), Some(16.355), Some(48.225), Some(16.395))
+        );
+        // Explicit caller bbox overrides stored context.
+        assert_eq!(
+            inherit_bbox(Some(&db), Some(47.0), Some(15.0), Some(47.1), Some(15.1)),
+            (Some(47.0), Some(15.0), Some(47.1), Some(15.1))
+        );
+        let cleared = project_context(Some(&db), None, None, None, None, None, true);
+        assert_eq!(cleared.get("cleared").and_then(Value::as_bool), Some(true));
+        assert_eq!(
+            inherit_bbox(Some(&db), None, None, None, None),
+            (None, None, None, None)
+        );
         let _ = std::fs::remove_file(&db);
         Ok(())
     }

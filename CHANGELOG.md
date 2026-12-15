@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Project-level spatial context (`project_meta` table in `giscraft-store`): new `project.context` MCP tool and `project-context` CLI subcommand to read, set, or clear a project's default CRS and active bounding box (40 MCP tools total). Surfaced in `project.status`, cleared on `clear_all`, and auto-inherited by `overpass.query` when bbox arguments are omitted.
 - Print layout export (`giscraft_core::layout::compose`): pure-Rust cartographic layout compositor with optional title banner, north arrow, dynamic scale bar, visible-layer legend with counts, and OSM attribution using a built-in 5x7 bitmap font. Exposed via `export.png` (`layout`, `title`), CLI `export-png --layout --title`, and automatically applied to GUI `File > Export > Map as PNG... (Ctrl+E)`.
 
 ## 0.5.2 - 2026-12-15

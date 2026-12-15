@@ -73,6 +73,25 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Read, update, or clear the project's saved spatial context (CRS and active bbox)
+    ProjectContext {
+        #[arg(long)]
+        crs: Option<String>,
+        #[arg(long)]
+        south: Option<f64>,
+        #[arg(long)]
+        west: Option<f64>,
+        #[arg(long)]
+        north: Option<f64>,
+        #[arg(long)]
+        east: Option<f64>,
+        #[arg(long)]
+        clear: bool,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a layer by id (SQLite project DB)
     LayerRemove {
         #[arg(long)]
@@ -714,12 +733,14 @@ fn project_status(db: Option<&str>) -> Value {
     let mut crs: Vec<String> = layers.iter().map(|l| l.crs.clone()).collect();
     crs.sort();
     crs.dedup();
+    let ctx = store::get_project_context(&conn).unwrap_or_default();
     json!({
         "db": store::resolve_db_path(db).display().to_string(),
         "layers": layers.len(),
         "visible_layers": layers.iter().filter(|l| l.visible).count(),
         "features": counts.iter().map(|(_, n)| *n).sum::<u64>(),
         "layer_crs": crs,
+        "context": ctx,
     })
 }
 
@@ -1073,7 +1094,8 @@ fn tools_list() -> Value {
     json!({
         "tools": [
             {"name": "status", "description": "Show app status (mode, commands, contract)", "inputSchema": {"type": "object", "properties": {}}},
-            {"name": "project.status", "description": "Project DB status: db path, layer count, visible layers, feature count, CRS values in use (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"db": {"type": "string"}}}},
+            {"name": "project.status", "description": "Project DB status: db path, layer count, visible layers, feature count, CRS values in use, and saved spatial context (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"db": {"type": "string"}}}},
+            {"name": "project.context", "description": "Read, set, or clear the project's saved spatial context (default CRS and active bbox inherited by overpass.query when bbox is omitted)", "inputSchema": {"type": "object", "properties": {"crs": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "clear": {"type": "boolean"}, "db": {"type": "string"}}}},
             {"name": "layer.add", "description": "Add a layer: id, name required; source, geom_type, crs, visible, db optional", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}, "geom_type": {"type": "string"}, "crs": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "name"]}},
             {"name": "layer.list", "description": "List layers in draw order (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"db": {"type": "string"}}}},
             {"name": "layer.remove", "description": "Remove a layer by id (db optional)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "db": {"type": "string"}}, "required": ["id"]}},
@@ -1161,6 +1183,18 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
     let result = match name {
         "status" => run(Command::Status),
         "project.status" => project_status(str_arg(args, "db").as_deref()),
+        "project.context" => {
+            let f = |k: &str| args.get(k).and_then(|v| v.as_f64());
+            extras::project_context(
+                str_arg(args, "db").as_deref(),
+                str_arg(args, "crs").as_deref(),
+                f("south"),
+                f("west"),
+                f("north"),
+                f("east"),
+                args.get("clear").and_then(|v| v.as_bool()).unwrap_or(false),
+            )
+        }
         "layer.add" => {
             let db = str_arg(args, "db");
             layer_add(
@@ -1222,13 +1256,15 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
             if ingest && !live {
                 return json!({"content": [{"type": "text", "text": json!({"error": "invalid input: ingest requires live=true (nothing to ingest from a dry-run)", "op": "overpass.query"}).to_string()}]});
             }
+            let (south, west, north, east) =
+                extras::inherit_bbox(db.as_deref(), f("south"), f("west"), f("north"), f("east"));
             let out = run(Command::OverpassQuery {
                 key: str_arg(args, "key").unwrap_or_default(),
                 value: str_arg(args, "value").unwrap_or_default(),
-                south: f("south"),
-                west: f("west"),
-                north: f("north"),
-                east: f("east"),
+                south,
+                west,
+                north,
+                east,
                 live,
             });
             if ingest && live && out.get("error").is_none() {
@@ -1984,6 +2020,30 @@ fn real_main() {
         Commands::LayerList { db, json } => {
             show(layer_list(db.as_deref()), json, "layers");
         }
+        Commands::ProjectContext {
+            crs,
+            south,
+            west,
+            north,
+            east,
+            clear,
+            db,
+            json,
+        } => {
+            show(
+                extras::project_context(
+                    db.as_deref(),
+                    crs.as_deref(),
+                    south,
+                    west,
+                    north,
+                    east,
+                    clear,
+                ),
+                json,
+                "project.context",
+            );
+        }
         Commands::LayerRemove { id, db, json } => {
             show(layer_remove(db.as_deref(), &id), json, "layer.remove");
         }
@@ -2028,6 +2088,8 @@ fn real_main() {
                     "overpass.query",
                 );
             } else {
+                let (south, west, north, east) =
+                    extras::inherit_bbox(db.as_deref(), south, west, north, east);
                 let out = run(Command::OverpassQuery {
                     key: key.clone(),
                     value: value.clone(),
@@ -2780,7 +2842,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 39);
+        assert_eq!(tools.len(), 40);
     }
 
     #[test]

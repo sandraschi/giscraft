@@ -146,6 +146,141 @@ impl std::fmt::Display for StoreError {
 
 impl std::error::Error for StoreError {}
 
+/// Project-level spatial context ("object permanence") stored in `project_meta`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ProjectContext {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crs: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub south: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub west: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub north: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub east: Option<f64>,
+}
+
+impl ProjectContext {
+    /// Returns `(south, west, north, east)` when a complete bounding box is set.
+    pub fn bbox(&self) -> Option<(f64, f64, f64, f64)> {
+        match (self.south, self.west, self.north, self.east) {
+            (Some(s), Some(w), Some(n), Some(e)) => Some((s, w, n, e)),
+            _ => None,
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), StoreError> {
+        if let Some(crs) = &self.crs {
+            if crs.trim().is_empty() {
+                return Err(StoreError::InvalidInput(
+                    "crs must not be empty".to_string(),
+                ));
+            }
+        }
+        match (self.south, self.west, self.north, self.east) {
+            (None, None, None, None) => Ok(()),
+            (Some(s), Some(w), Some(n), Some(e)) => {
+                if ![s, w, n, e].iter().all(|v| v.is_finite()) {
+                    return Err(StoreError::InvalidInput(
+                        "bbox coordinates must be finite".to_string(),
+                    ));
+                }
+                if !(-90.0..=90.0).contains(&s)
+                    || !(-90.0..=90.0).contains(&n)
+                    || !(-180.0..=180.0).contains(&w)
+                    || !(-180.0..=180.0).contains(&e)
+                {
+                    return Err(StoreError::InvalidInput(
+                        "bbox out of WGS84 range".to_string(),
+                    ));
+                }
+                if s >= n || w >= e {
+                    return Err(StoreError::InvalidInput(
+                        "bbox requires south < north and west < east".to_string(),
+                    ));
+                }
+                Ok(())
+            }
+            _ => Err(StoreError::InvalidInput(
+                "bbox requires all four of south, west, north, east".to_string(),
+            )),
+        }
+    }
+}
+
+fn meta_get(conn: &Connection, key: &str) -> Result<Option<String>, StoreError> {
+    let mut stmt = conn
+        .prepare("SELECT value FROM project_meta WHERE key = ?1")
+        .map_err(|e| StoreError::Sql(e.to_string()))?;
+    let mut rows = stmt
+        .query(params![key])
+        .map_err(|e| StoreError::Sql(e.to_string()))?;
+    if let Some(row) = rows.next().map_err(|e| StoreError::Sql(e.to_string()))? {
+        let v: String = row.get(0).map_err(|e| StoreError::Sql(e.to_string()))?;
+        Ok(Some(v))
+    } else {
+        Ok(None)
+    }
+}
+
+fn meta_set(conn: &Connection, key: &str, val: Option<&str>) -> Result<(), StoreError> {
+    match val {
+        Some(v) => {
+            conn.execute(
+                "INSERT OR REPLACE INTO project_meta (key, value) VALUES (?1, ?2)",
+                params![key, v],
+            )
+            .map_err(|e| StoreError::Sql(e.to_string()))?;
+        }
+        None => {
+            conn.execute("DELETE FROM project_meta WHERE key = ?1", params![key])
+                .map_err(|e| StoreError::Sql(e.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Read the saved project spatial context (empty defaults if unset).
+pub fn get_project_context(conn: &Connection) -> Result<ProjectContext, StoreError> {
+    let parse_f64 = |k: &str| -> Result<Option<f64>, StoreError> {
+        Ok(meta_get(conn, k)?.and_then(|s| s.parse::<f64>().ok()))
+    };
+    Ok(ProjectContext {
+        crs: meta_get(conn, "context.crs")?,
+        south: parse_f64("context.south")?,
+        west: parse_f64("context.west")?,
+        north: parse_f64("context.north")?,
+        east: parse_f64("context.east")?,
+    })
+}
+
+/// Validate and persist the project spatial context in `project_meta`.
+pub fn set_project_context(conn: &Connection, ctx: &ProjectContext) -> Result<(), StoreError> {
+    ctx.validate()?;
+    meta_set(conn, "context.crs", ctx.crs.as_deref().map(str::trim))?;
+    let fmt = |v: Option<f64>| v.map(|x| x.to_string());
+    meta_set(conn, "context.south", fmt(ctx.south).as_deref())?;
+    meta_set(conn, "context.west", fmt(ctx.west).as_deref())?;
+    meta_set(conn, "context.north", fmt(ctx.north).as_deref())?;
+    meta_set(conn, "context.east", fmt(ctx.east).as_deref())?;
+    Ok(())
+}
+
+/// Clear all saved project spatial context entries.
+pub fn clear_project_context(conn: &Connection) -> Result<(), StoreError> {
+    for k in [
+        "context.crs",
+        "context.south",
+        "context.west",
+        "context.north",
+        "context.east",
+    ] {
+        meta_set(conn, k, None)?;
+    }
+    Ok(())
+}
+
 pub fn init_db(conn: &Connection) -> Result<(), StoreError> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS layers (
@@ -180,6 +315,10 @@ pub fn init_db(conn: &Connection) -> Result<(), StoreError> {
             layer_id TEXT,
             position INTEGER NOT NULL DEFAULT 0,
             created_epoch INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS project_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
         );",
     )
     .map_err(|e| StoreError::Sql(e.to_string()))?;
@@ -306,8 +445,10 @@ pub fn remove_layer(conn: &Connection, id: &str) -> Result<bool, StoreError> {
 pub fn clear_all(conn: &Connection) -> Result<usize, StoreError> {
     conn.execute("DELETE FROM features", [])
         .map_err(|e| StoreError::Sql(e.to_string()))?;
-    // A new project starts with an empty board too.
+    // A new project starts with an empty board and fresh spatial context too.
     conn.execute("DELETE FROM tasks", [])
+        .map_err(|e| StoreError::Sql(e.to_string()))?;
+    conn.execute("DELETE FROM project_meta", [])
         .map_err(|e| StoreError::Sql(e.to_string()))?;
     let layers = conn
         .execute("DELETE FROM layers", [])
@@ -1170,6 +1311,55 @@ mod tests {
                 assert!(layers[0].color.is_empty());
             }
             assert!(set_color(&conn, "nope", "#00ff00").is_ok());
+        }
+    }
+
+    #[test]
+    fn project_context_roundtrip_validation_and_clear() {
+        let conn_opt = Connection::open_in_memory().ok();
+        assert!(conn_opt.is_some());
+        if let Some(conn) = conn_opt {
+            assert!(init_db(&conn).is_ok());
+            assert_eq!(
+                get_project_context(&conn).ok(),
+                Some(ProjectContext::default())
+            );
+
+            let ctx = ProjectContext {
+                crs: Some("EPSG:31256".to_string()),
+                south: Some(48.195),
+                west: Some(16.355),
+                north: Some(48.225),
+                east: Some(16.395),
+            };
+            assert!(set_project_context(&conn, &ctx).is_ok());
+            assert_eq!(get_project_context(&conn).ok(), Some(ctx));
+
+            // Partial bbox is rejected.
+            let partial = ProjectContext {
+                crs: None,
+                south: Some(48.2),
+                west: None,
+                north: Some(48.3),
+                east: None,
+            };
+            assert!(set_project_context(&conn, &partial).is_err());
+
+            // Inverted bbox is rejected.
+            let inverted = ProjectContext {
+                crs: None,
+                south: Some(48.3),
+                west: Some(16.3),
+                north: Some(48.2),
+                east: Some(16.4),
+            };
+            assert!(set_project_context(&conn, &inverted).is_err());
+
+            assert!(clear_project_context(&conn).is_ok());
+            assert_eq!(
+                get_project_context(&conn).ok(),
+                Some(ProjectContext::default())
+            );
         }
     }
 }

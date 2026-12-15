@@ -84,7 +84,7 @@ For each gap closed:
 
 *Parked 2026-12-07 from [Rayshader 1.0: Exit the Matrix](https://www.tylermw.com/posts/rayverse/rayshader-1-0-exit-the-matrix.html):*
 
-- [ ] **Project-level spatial context ("object permanence")**: Cache canonical project CRS and active extent/bbox in `giscraft.db` metadata so downstream CLI/MCP commands (`overpass.query`, `layer.add`, `layer.import`, clip/export) auto-inherit extent and auto-reproject/crop incoming layers without repeating bbox/CRS parameters on every call.
+- [x] **Project-level spatial context ("object permanence")** [COMPLETED 2026-12-15]: Canonical project CRS and active extent/bbox persisted in `project_meta` (`giscraft.db`) via `project.context` / `project-context`, surfaced in `project.status`, and auto-inherited by `overpass.query` when bbox is omitted.
 - [ ] **2D DEM hillshade + valley-haze RGBA overlay**: For hiking/terrain workflows, composite lightweight pure-Rust RGBA hillshade and exponential elevation-haze overlays onto the 2D Web Mercator tile canvas using the existing `image` crate; optionally derive sun azimuth/elevation from `(project_centroid, datetime)`.
 - [ ] **OSM `layer`-tag 3D road elevation via sparse QP** *(future 3D only)*: If a 3D viewport is ever added, reconstruct multi-level bridges/interchanges from OSM `layer` tags using a crossing graph + sparse QP with AASHTO clearance/grade constraints rather than naive fixed layer offsets.
 - [ ] **DEM-fitted water basin contours** *(future hydrology only)*: Fit lake polygon elevations to the underlying DEM contour to match surface area without spilling out of the basin.
