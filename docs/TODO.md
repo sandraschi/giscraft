@@ -30,10 +30,9 @@ Our priorities are guided by the repository's core philosophy: **CLI + MCP first
   - *Current*: Visible tiles are enqueued on `TileWorker`. The frame uploads decoded RGBA only. A blocked fetch does not stall `request()`.
   - *Validation*: `request_returns_while_fetch_is_blocked`, cooldown, and stale-generation tests in `tile_worker.rs`.
 
-- [ ] **Gap 3: GPX Vector Importer (`import.rs`)**
-  - *Current*: `import.rs` supports GeoJSON and CSV. Field GPS data (Garmin, Strava, OSM traces) comes as `.gpx` XML.
-  - *Action*: Implement lightweight, pure-Rust, panic-free GPX parser extracting `<wpt>` (points) and `<trkpt>` (LineStrings). Wire into file picker dialog and CLI/MCP `layer.import`.
-  - *Validation*: Test with synthetic GPX trace, rejecting malformed XML without panic.
+- [x] **Gap 3: GPX Vector Importer & Exporter (`formats.rs`)** [COMPLETED]
+  - *Current*: Pure-Rust GPX 1.0/1.1 import (`parse_gpx`) and GPX 1.1 export (`export_gpx`, MCP `export.gpx`, CLI `export-gpx`, GUI `File/Vector > Export Layer as GPX...`).
+  - *Validation*: Roundtrip tests in `giscraft-core::formats` and `giscraft-mcp::extras`.
 
 ---
 

@@ -45,8 +45,9 @@ does it today and a test or gate proves it. Open work lives in `docs/gaps.md` an
 - [x] `export.png` / `export-png`: real PNG through the shared `giscraft_core::render` (2026-12-03); the app's File > Export > Map as PNG uses the same renderer (2026-12-04).
 - [x] `places.categories`, `places.find`, `layer.visible`, `setup.show/check/set` with CLI twins (2026-12-03; 28 tools).
 - [x] Print layout with legend, scale bar, north arrow, title (`giscraft_core::layout::compose`, `export.png` `layout`/`title`, CLI `--layout`/`--title`, and GUI `File > Export > Map as PNG`; 2026-12-15).
+- [x] GPX 1.1 export (`giscraft_core::formats::export_gpx`, `export.gpx`, CLI `export-gpx`, GUI `File/Vector > Export Layer as GPX...`) plus GUI menu pickers for EXIF photos (`Layer > Import Geotagged Photos (EXIF)...`) and offline MBTiles (`Raster > Add Offline MBTiles...`) (2026-12-15).
 - [ ] MCP twins for every processing dialog; xtask parity already guards the list.
-- [ ] `--version` flag on the binary.
+- [x] `--version` / `-V` flag on `giscraft-mcp` binary (2026-12-15).
 
 ## Tier 3 - Desktop app (`giscraft`)
 - [x] egui canvas: pan, wheel/Ctrl+wheel/pinch map zoom, tile underlay, scale bar, north arrow.

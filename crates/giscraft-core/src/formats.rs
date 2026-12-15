@@ -117,6 +117,128 @@ pub fn export_geojson_crs(rows: &[import::ExportRow<'_>], to: u16) -> Result<Str
     Ok(v.to_string())
 }
 
+fn xml_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn coord_pair(v: &serde_json::Value) -> Option<(f64, f64)> {
+    let arr = v.as_array()?;
+    let lng = arr.first()?.as_f64()?;
+    let lat = arr.get(1)?.as_f64()?;
+    in_range((lng, lat)).then_some((lng, lat))
+}
+
+fn coord_ring(v: &serde_json::Value) -> Vec<(f64, f64)> {
+    v.as_array()
+        .map(|arr| arr.iter().filter_map(coord_pair).collect())
+        .unwrap_or_default()
+}
+
+fn extract_gpx_tracks(geom_json: &str) -> Vec<Vec<(f64, f64)>> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(geom_json) else {
+        return Vec::new();
+    };
+    let kind = v.get("type").and_then(|t| t.as_str()).unwrap_or_default();
+    let Some(coords) = v.get("coordinates") else {
+        return Vec::new();
+    };
+    match kind {
+        "LineString" => {
+            let seg = coord_ring(coords);
+            if seg.len() >= 2 {
+                vec![seg]
+            } else {
+                Vec::new()
+            }
+        }
+        "MultiLineString" | "Polygon" => coords
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(coord_ring)
+            .filter(|seg| seg.len() >= 2)
+            .collect(),
+        "MultiPolygon" => coords
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|poly| poly.as_array())
+            .flatten()
+            .map(coord_ring)
+            .filter(|seg| seg.len() >= 2)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Export stored rows (WGS84) to GPX 1.1 XML: points become `<wpt>`, lines and
+/// polygon outlines become `<trk>` segments.
+pub fn export_gpx(rows: &[import::ExportRow<'_>], creator: &str) -> Result<String, GisError> {
+    if rows.is_empty() {
+        return Err(GisError::InvalidInput(
+            "no features to export to GPX".to_string(),
+        ));
+    }
+    let creator_esc = xml_escape(if creator.trim().is_empty() {
+        "giscraft"
+    } else {
+        creator.trim()
+    });
+    let mut xml = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"{creator_esc}\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n"
+    );
+    let mut written = 0usize;
+    for (name, kind, lng, lat, geom_json, _props) in rows {
+        let tracks = geom_json.map(extract_gpx_tracks).unwrap_or_default();
+        if !tracks.is_empty() {
+            xml.push_str("  <trk>\n");
+            if !name.trim().is_empty() {
+                xml.push_str(&format!("    <name>{}</name>\n", xml_escape(name.trim())));
+            }
+            if !kind.trim().is_empty() {
+                xml.push_str(&format!("    <type>{}</type>\n", xml_escape(kind.trim())));
+            }
+            for seg in tracks {
+                xml.push_str("    <trkseg>\n");
+                for (x, y) in seg {
+                    xml.push_str(&format!("      <trkpt lat=\"{y:.7}\" lon=\"{x:.7}\"/>\n"));
+                }
+                xml.push_str("    </trkseg>\n");
+            }
+            xml.push_str("  </trk>\n");
+            written += 1;
+        } else if in_range((*lng, *lat)) {
+            xml.push_str(&format!("  <wpt lat=\"{lat:.7}\" lon=\"{lng:.7}\">\n"));
+            if !name.trim().is_empty() {
+                xml.push_str(&format!("    <name>{}</name>\n", xml_escape(name.trim())));
+            }
+            if !kind.trim().is_empty() {
+                xml.push_str(&format!("    <type>{}</type>\n", xml_escape(kind.trim())));
+            }
+            xml.push_str("  </wpt>\n");
+            written += 1;
+        }
+    }
+    if written == 0 {
+        return Err(GisError::InvalidInput(
+            "no valid WGS84 features to export to GPX".to_string(),
+        ));
+    }
+    xml.push_str("</gpx>\n");
+    Ok(xml)
+}
+
 fn centroid(pts: &[(f64, f64)]) -> (f64, f64) {
     let n = pts.len().max(1) as f64;
     let (sx, sy) = pts.iter().fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
@@ -513,6 +635,29 @@ mod tests {
         let back = parse_file(&out, Format::GeoJson, None)?;
         assert!((back[0].lng - 16.373_819).abs() < 1e-6 && (back[0].lat - 48.208_174).abs() < 1e-6);
         assert_eq!(geom_type_of(&back), "point");
+        Ok(())
+    }
+
+    #[test]
+    fn export_gpx_roundtrips_points_and_lines() -> Result<(), GisError> {
+        let line = r#"{"type":"LineString","coordinates":[[16.36,48.20],[16.37,48.21]]}"#;
+        let gpx = export_gpx(
+            &[
+                ("Cafe & Co", "cafe", 16.373_819, 48.208_174, None, None),
+                ("Ring Walk", "way", 16.365, 48.205, Some(line), None),
+            ],
+            "giscraft",
+        )?;
+        assert!(gpx.contains("Cafe &amp; Co"));
+        assert!(gpx.contains("<wpt "));
+        assert!(gpx.contains("<trkseg>"));
+        let parsed = parse_gpx(&gpx)?;
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].name, "Cafe & Co");
+        assert!((parsed[0].lng - 16.373_819).abs() < 1e-6);
+        assert_eq!(parsed[1].name, "Ring Walk");
+        assert!(parsed[1].geom_json.is_some());
+        assert!(export_gpx(&[], "giscraft").is_err());
         Ok(())
     }
 }

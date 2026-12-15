@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- GPX 1.1 export (`giscraft_core::formats::export_gpx`, MCP `export.gpx`, CLI `export-gpx`, 44 MCP tools total) and `--version` / `-V` flag on `giscraft-mcp`.
+- Desktop GUI menu wiring (with 7-locale i18n translations): `File > Export > Selected Layer as GPX...`, `Vector > Export Layer as GPX...`, `Layer > Import Geotagged Photos (EXIF)...`, and `Raster > Add Offline MBTiles...`.
 - Offline MBTiles raster tile source (`giscraft_core::mbtiles`, `mbtiles://` support in `tiles::fetch_tile_png_as`, MCP `mbtiles.add`, CLI `mbtiles-add`): read offline `.mbtiles` archives via bundled SQLite with TMS Y-flip across the GUI canvas, headless `export.png`, and web preview.
 - 2D DEM hillshade and exponential valley-haze RGBA renderer (`giscraft_core::hillshade`, MCP `processing.hillshade`, CLI `processing-hillshade`): pure-Rust Esri ASCII Grid (`.asc`) parser, Horn's 3x3 gradient hillshade, atmospheric valley haze, and RGBA map compositor (43 MCP tools total).
 - EXIF GPS photo import (`giscraft_core::photos`, MCP `photos.import`, CLI `photos-import`): pure-Rust, zero-dependency JPEG APP1 EXIF/GPS parser extracting WGS84 coordinates, altitude, compass heading (`GPSImgDirection`), timestamp, and camera model from a single JPEG or folder into a point layer (41 MCP tools total).

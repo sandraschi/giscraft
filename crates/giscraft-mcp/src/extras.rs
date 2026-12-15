@@ -729,6 +729,59 @@ pub fn layer_export(db: Option<&str>, id: &str, path: &str, crs: Option<&str>) -
     }
 }
 
+/// Export one stored layer to a WGS84 GPX 1.1 file (`<wpt>` and `<trk>`).
+pub fn export_gpx(db: Option<&str>, id: &str, path: &str) -> Value {
+    let op = "export.gpx";
+    let id = id.trim();
+    if id.is_empty() {
+        return fail(op, "invalid input: id must not be empty");
+    }
+    let path = path.trim();
+    if path.is_empty() {
+        return fail(op, "invalid input: path must not be empty");
+    }
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    match store::list_layers(&conn) {
+        Ok(l) if l.iter().any(|l| l.id == id) => {}
+        Ok(_) => return fail(op, format!("invalid input: no layer with id '{id}'")),
+        Err(e) => return fail(op, e),
+    }
+    let feats = match store::list_features_all(&conn, Some(id)) {
+        Ok(f) => f,
+        Err(e) => return fail(op, e),
+    };
+    let rows: Vec<giscraft_core::import::ExportRow<'_>> = feats
+        .iter()
+        .map(|f| {
+            (
+                f.name.as_str(),
+                f.kind.as_str(),
+                f.lng,
+                f.lat,
+                f.geom_json.as_deref(),
+                f.props.as_deref(),
+            )
+        })
+        .collect();
+    let text = match giscraft_core::formats::export_gpx(&rows, "giscraft") {
+        Ok(t) => t,
+        Err(e) => return fail(op, e),
+    };
+    match std::fs::write(path, &text) {
+        Ok(()) => json!({
+            "id": id,
+            "path": path,
+            "features": rows.len(),
+            "format": "gpx",
+            "bytes": text.len(),
+        }),
+        Err(e) => fail(op, format!("{path}: {e}")),
+    }
+}
+
 /// Transform points between two EPSG systems.
 pub fn crs_transform(from: &str, to: &str, points: &[(f64, f64)]) -> Value {
     let op = "crs.transform";
@@ -1229,6 +1282,25 @@ mod tests {
         assert_eq!(&bytes[1..4], b"PNG");
         let _ = std::fs::remove_file(&asc);
         let _ = std::fs::remove_file(&png);
+        Ok(())
+    }
+
+    #[test]
+    fn export_gpx_writes_valid_gpx_for_layer() -> Result<(), String> {
+        let db = temp_db("export-gpx");
+        seed(&db)?;
+        let out = std::env::temp_dir().join(format!("gis-out-{}.gpx", std::process::id()));
+        let r = export_gpx(Some(&db), "sq", out.to_string_lossy().as_ref());
+        assert!(r.get("error").is_none(), "{r}");
+        let xml = std::fs::read_to_string(&out).map_err(|e| e.to_string())?;
+        assert!(xml.contains("<gpx ") && xml.contains("<trkseg>"));
+        assert!(
+            export_gpx(Some(&db), "missing", out.to_string_lossy().as_ref())
+                .get("error")
+                .is_some()
+        );
+        let _ = std::fs::remove_file(&db);
+        let _ = std::fs::remove_file(&out);
         Ok(())
     }
 
