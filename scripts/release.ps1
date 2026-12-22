@@ -211,7 +211,14 @@ if ($cfg.Mcpb -and $cfg.McpBin -and -not $SkipMcpb) {
     $assets += $mcpb
 }
 
-$sums = foreach ($a in $assets) { "{0}  {1}" -f (Get-FileHash $a -Algorithm SHA256 -ErrorAction Stop).Hash.ToLower(), (Split-Path -Leaf $a) }
+# A virus scanner can hold a fresh installer open for a moment.
+function Get-Sha256([string]$Path) {
+    for ($try = 1; $try -le 12; $try++) {
+        try { return (Get-FileHash $Path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLower() } catch { Start-Sleep -Seconds 5 }
+    }
+    Fail "cannot read $Path to hash it"
+}
+$sums = foreach ($a in $assets) { "{0}  {1}" -f (Get-Sha256 $a), (Split-Path -Leaf $a) }
 $sumFile = Join-Path $Dist 'SHA256SUMS.txt'
 [IO.File]::WriteAllText($sumFile, (($sums -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
 $assets += $sumFile

@@ -49,7 +49,11 @@ fn renderer() -> Option<WgpuTestRenderer> {
 /// no renderer.
 fn check(h: &mut Harness<'_, GisCraftApp>, name: &str) {
     let r = if cfg!(windows) {
-        let opts = egui_kittest::SnapshotOptions::new().max_failed_pixels(8);
+        // WARP rounds soft shadows and gradients up to 2 of 255 levels away
+        // from a GPU (measured on CI: at most 2.02 on this scale).
+        let opts = egui_kittest::SnapshotOptions::new()
+            .threshold(2.5)
+            .max_failed_pixels(8);
         h.try_snapshot_options(name, &opts)
     } else {
         h.render()
