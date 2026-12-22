@@ -74,4 +74,6 @@ allow-git = [
     "https://github.com/storytold/egui",
     "https://github.com/storytold/winit",
     "https://github.com/sandraschi/craft-biz",
+    # Pulled in by craft-biz-ui since v0.3.6 (shared chat dock).
+    "https://github.com/sandraschi/aicraft",
 ]

@@ -338,12 +338,10 @@
 	Zoom:	ズーム:
 	No home view set: empty projects open on Vienna.	ホーム表示が未設定です: 空のプロジェクトはウィーンで開きます。
 	A desktop GIS that stays on your machine	手元のマシンだけで完結するデスクトップ GIS
-	Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	GeoJSON や CSV を読み込み、OpenStreetMap の地物を取得し、バッファ、グリッド、計測を行い、すべてを 1 つのプロジェクトファイルにまとめます。同じコマンドがメニュー、CLI (giscraft-mcp)、Claude などの MCP クライアントから使えます。
 	Plan your map work	地図作業を計画する
 	The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.	プロジェクトボード (F9) は、カードをレイヤと同じプロジェクトファイルに保存します。カードからレイヤを参照できます。
 	Honest about the network	ネットワークに正直
 	The next steps test the online services for real. If one is down you will see why, not a spinner.	次のステップではオンラインサービスを実際にテストします。落ちているサービスがあれば、くるくる回る表示ではなく理由をお見せします。
-	Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	メニュー、パネル、ウィンドウのスキンを選んでください(地図は独自の色のままです)。すぐに反映され、後から 表示 > スキン や太陽/月ボタンで変更できます。Daylight Studio は文字のコントラスト比 7:1 以上のライトスキンです。
 	Light or dark:	ライトかダーク:
 	Checking...	確認中...
 	Not checked yet.	まだ確認していません。
@@ -413,7 +411,6 @@
 	Select a layer to style its symbol color.	シンボルの色を設定するレイヤを選択してください。
 	Processing Toolbox	プロセシングツールボックス
 	Search:	検索:
-	Search algorithms. Click to run (dialog opens).	アルゴリズムを検索。クリックで実行(ダイアログが開きます)。
 	Overpass tag query into a new layer	Overpass のタグ検索を新しいレイヤへ
 	Photon search into a point layer	Photon 検索を点レイヤへ
 	Buffer points, lines or polygons in meters	点、線、ポリゴンをメートル単位でバッファ
@@ -425,7 +422,6 @@
 	True-distance circle, ellipse or line	実距離の円、楕円、線
 	Match curves to ADS-B tracks (colsto method)	曲線を ADS-B トラックと照合(colsto 法)
 	<- Back to map	<- 地図に戻る
-	Map canvas ({shown} points, z{zoom}, zoom: wheel)	地図キャンバス({shown} 点、z{zoom}、ズーム: ホイール)
 	show/hide {n} layers	{n} 個のレイヤの表示/非表示
 	color of {id}	{id} の色
 	style of {id}	{id} のスタイル
@@ -502,3 +498,31 @@
 	Import Geotagged Photos (EXIF)...	位置情報付き写真をインポート (EXIF)...
 	Export Layer as GPX...	レイヤーをGPXとして書き出し...
 	Add Offline MBTiles...	オフラインMBTilesを追加...
+	Start Page (F2)	スタートページ (F2)
+	Explore, plan and find your way. Your maps stay on your machine.	探す、計画する、道を見つける。地図は手元のマシンに残ります。
+	Place, address or lat, lng	場所、住所、または lat, lng
+	First time here?	はじめてですか?
+	Check the online services and pick a home view. Takes a minute.	オンラインサービスを確認し、ホーム表示を選びます。1 分で終わります。
+	Start setup	設定を始める
+	Find places nearby	近くの場所を探す
+	Cafes, pharmacies, playgrounds: pick one and see it on the map.	カフェ、薬局、遊び場。選ぶと地図に表示されます。
+	Get directions	経路を調べる
+	On foot, by bike, by car or by train, from offline data.	徒歩、自転車、車、電車。オフラインデータで調べます。
+	Open data	データを開く
+	GeoJSON, CSV, GPX, KML, photos, offline maps or a project.	GeoJSON、CSV、GPX、KML、写真、オフライン地図、プロジェクト。
+	Explore the map	地図を見る
+	Pan, zoom and style your layers.	移動、拡大、レイヤのスタイル設定。
+	Show this page at start	起動時にこのページを表示
+	Tip: drop a file anywhere on the window to open it.	ヒント: ファイルをウィンドウにドロップすると開きます。
+	This project	このプロジェクト
+	Layers: {layers}, features: {features}	レイヤ: {layers}、地物: {features}
+	Recent projects	最近使ったプロジェクト
+	Language and look	言語と外観
+	Maps, data and projects	地図、データ、プロジェクト
+	Show or hide	表示/非表示
+	Get data	データを取得
+	Find the way	道を探す
+	Edit shapes	図形を編集
+	Analyse	分析
+	Find places, get directions, load GeoJSON, CSV, GPX, KML and photos, analyse and style them, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	場所を探し、経路を調べ、GeoJSON、CSV、GPX、KML、写真を読み込み、分析してスタイルを付け、すべてを 1 つのプロジェクトファイルにまとめます。同じコマンドがメニュー、CLI (giscraft-mcp)、Claude などの MCP クライアントから使えます。
+	Pick a skin for menus, panels and windows (with a dark skin the map gets a night version too). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	メニュー、パネル、ウィンドウのスキンを選んでください(ダークスキンでは地図も夜間表示になります)。すぐに反映され、後から 表示 > スキン や太陽/月ボタンで変更できます。Daylight Studio は文字のコントラスト比 7:1 以上のライトスキンです。

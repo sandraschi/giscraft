@@ -19,3 +19,4 @@ web/dist/
 # editor and agent backup files
 *.bak-*
 *.bak_*
+__pycache__/

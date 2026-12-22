@@ -44,6 +44,7 @@ mod ops_processing;
 mod preview;
 mod project_files;
 mod settings_view;
+mod start_ui;
 mod tile_worker;
 mod toast_kind;
 mod ui_panels;
@@ -127,6 +128,14 @@ struct GisCraftApp {
     locale: giscraft_core::i18n::AppLocale,
     /// The tile textures in memory are the night (darkened) version.
     tiles_dark: bool,
+    /// The start page covers the map (F2).
+    show_start: bool,
+    /// Place search typed on the start page.
+    start_query: String,
+    /// No finished first-run setup yet: the start page offers it.
+    first_run: bool,
+    /// CJK faces were moved onto the Latin line (`look::level_cjk_fonts`).
+    fonts_levelled: bool,
     layers: Vec<LayerRow>,
     features: Vec<store::StoredFeature>,
     selected: Option<String>,
@@ -247,6 +256,10 @@ impl GisCraftApp {
             db_path: db_path.clone(),
             locale: giscraft_core::i18n::AppLocale::default(),
             tiles_dark: false,
+            show_start: false,
+            start_query: String::new(),
+            first_run: false,
+            fonts_levelled: false,
             layers: Vec::new(),
             features: Vec::new(),
             selected: None,
@@ -816,6 +829,7 @@ impl GisCraftApp {
             "setup saved to {}",
             giscraft_core::setup::setup_path().display()
         ));
+        self.first_run = false;
         // The language picked on the menu bar while the tour was open wins.
         let mut setup = setup;
         let code = self.locale.code().to_string();
@@ -909,6 +923,7 @@ impl eframe::App for GisCraftApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.skin.apply_to_ctx(&ctx);
+        self.fonts_levelled = self.fonts_levelled || crate::look::level_cjk_fonts(&ctx);
         let (wheel_y, zoom_reset) = ctx.input(|i| {
             let ctrl = i.modifiers.ctrl || i.modifiers.command;
             (
@@ -1001,6 +1016,9 @@ impl eframe::App for GisCraftApp {
         if ui.input(|input| input.key_pressed(egui::Key::F9)) {
             self.board.toggle();
         }
+        if ui.input(|input| input.key_pressed(egui::Key::F2)) {
+            self.show_start = !self.show_start;
+        }
         if ui.input(|input| input.key_pressed(egui::Key::F3)) {
             self.find.toggle();
         }
@@ -1033,6 +1051,15 @@ impl eframe::App for GisCraftApp {
         self.show_board_and_setup(&ctx);
 
         self.status_bar(ui);
+
+        self.start_page_gives_way();
+        if self.show_start {
+            self.start_page(ui);
+            self.handle_dropped_files(&ctx);
+            self.drop_hint(&ctx);
+            self.toasts.show(ui.ctx());
+            return;
+        }
 
         if self.show_attributes {
             egui::Panel::bottom("attribute_table")
@@ -1196,6 +1223,11 @@ fn main() {
             let mut app = GisCraftApp::open_with_seed(control_rx);
             app.skin.apply_to_ctx(&cc.egui_ctx);
             app.onboard = onboard::Onboarding::new(saved.as_ref());
+            // The start page offers the wizard; it no longer pops up by itself.
+            app.onboard.open = false;
+            app.first_run = saved.as_ref().is_none_or(|s| s.setup_pending);
+            app.show_start =
+                app.first_run || saved.as_ref().is_none_or(|s| s.start_page.unwrap_or(true));
             app.user_env = user_env;
             if let Some(h) = saved.as_ref().and_then(|s| s.home.clone()) {
                 // Empty projects open here; a project with data is still fitted to it.
@@ -1466,6 +1498,10 @@ mod tests {
             db_path: ":memory:".to_string(),
             locale: giscraft_core::i18n::AppLocale::default(),
             tiles_dark: false,
+            show_start: false,
+            start_query: String::new(),
+            first_run: false,
+            fonts_levelled: false,
             layers: vec![LayerRow {
                 id: "rx".to_string(),
                 name: "Rx".to_string(),
@@ -1506,7 +1542,11 @@ mod tests {
             chat_dock: chat_dock::ChatDockState::default(),
             settings: settings_view::SettingsState::default(),
             show_llm_settings: false,
-            skin: SkinState::default(),
+            // An empty app name never writes skin.json.
+            skin: SkinState {
+                app: String::new(),
+                ..SkinState::default()
+            },
             board: board_ui::ProjectBoardUi::new(Some(":memory:".to_string())),
             onboard: onboard::Onboarding::closed(),
             setup: giscraft_core::setup::GisSetup::default(),

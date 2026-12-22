@@ -379,8 +379,16 @@ impl GisCraftApp {
                 .map(|f| f.path().to_path_buf())
                 .collect()
         });
+        if !dropped.is_empty() {
+            self.show_start = false;
+            self.open_files(dropped);
+        }
+    }
+
+    /// Open files by what they are, dropped or picked.
+    pub(crate) fn open_files(&mut self, paths: Vec<PathBuf>) {
         let mut project = None;
-        for path in dropped {
+        for path in paths {
             match drop_action(&path) {
                 DropAction::ImportGeoJson => self.import_geojson_file(&path),
                 DropAction::ImportCsv => self.import_csv_file(&path),

@@ -1,3 +1,33 @@
+# GisCraft v0.6.0
+
+A new start page, skins that look the part, and readable light maps.
+
+- Start page (F2): place search, four large cards (Find places nearby, Get
+  directions, Open data, Explore the map), recent projects, and language and
+  skin with previews. It replaces the wizard that popped up on first launch
+  and can be switched off.
+- Skins now shape the cards and panels, not only the colours.
+- The toolbox is grouped by what you want to do.
+- Light maps: the map credit, scale bar, north arrow, layer lines and labels
+  are readable.
+- Night map for dark skins, a navigation card with arrival time, and the whole
+  interface in seven languages (the help texts are still English).
+- Open and save more: GPX export, geotagged photos, offline MBTiles maps, DEM
+  hillshade and elevation profiles, print layout export.
+
+0.5.2 was never published; everything in it is included here. Details in
+CHANGELOG.md.
+
+## Install
+
+Download the per-user `giscraft-0.6.0-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The owner's manual is attached as PDF
+(print, A5) and EPUB (phone, tablet, e-reader). The exes are unsigned:
+Windows SmartScreen may ask, choose "More info" then "Run anyway".
+
+---
+
 # GisCraft v0.5.2
 
 Look, navigation, full 7-language interface, and standalone builds:

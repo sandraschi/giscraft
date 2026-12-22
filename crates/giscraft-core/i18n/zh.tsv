@@ -338,12 +338,10 @@
 	Zoom:	缩放:
 	No home view set: empty projects open on Vienna.	未设置主页视图:空项目在维也纳打开。
 	A desktop GIS that stays on your machine	留在你自己电脑上的桌面 GIS
-	Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	加载 GeoJSON 和 CSV,获取 OpenStreetMap 要素,做缓冲区、网格和测量,全部保存在一个项目文件里。同样的命令可以通过菜单、CLI (giscraft-mcp) 以及 Claude 等 MCP 客户端使用。
 	Plan your map work	规划你的地图工作
 	The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.	项目看板 (F9) 把卡片和图层一起保存在项目文件中。卡片可以指向某个图层。
 	Honest about the network	对网络状况坦诚
 	The next steps test the online services for real. If one is down you will see why, not a spinner.	接下来的步骤会真实测试在线服务。如果某个服务宕机,你会看到原因,而不是一个转圈的图标。
-	Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	为菜单、面板和窗口选择一个皮肤(地图保留自己的颜色)。立即生效,之后可在 视图 > 皮肤 或通过太阳/月亮按钮更改。Daylight Studio 是文字对比度至少 7:1 的浅色皮肤。
 	Light or dark:	浅色或深色:
 	Checking...	检查中...
 	Not checked yet.	尚未检查。
@@ -413,7 +411,6 @@
 	Select a layer to style its symbol color.	选择一个图层以设置其符号颜色。
 	Processing Toolbox	处理工具箱
 	Search:	搜索:
-	Search algorithms. Click to run (dialog opens).	搜索算法。点击运行(会打开对话框)。
 	Overpass tag query into a new layer	Overpass 标签查询到新图层
 	Photon search into a point layer	Photon 搜索到点图层
 	Buffer points, lines or polygons in meters	以米为单位为点、线或面做缓冲区
@@ -425,7 +422,6 @@
 	True-distance circle, ellipse or line	真实距离的圆、椭圆或线
 	Match curves to ADS-B tracks (colsto method)	将曲线与 ADS-B 轨迹匹配(colsto 方法)
 	<- Back to map	<- 返回地图
-	Map canvas ({shown} points, z{zoom}, zoom: wheel)	地图画布({shown} 个点,z{zoom},缩放:滚轮)
 	show/hide {n} layers	显示/隐藏 {n} 个图层
 	color of {id}	{id} 的颜色
 	style of {id}	{id} 的样式
@@ -502,3 +498,31 @@
 	Import Geotagged Photos (EXIF)...	导入带地理标签的照片 (EXIF)...
 	Export Layer as GPX...	将图层导出为 GPX...
 	Add Offline MBTiles...	添加离线 MBTiles...
+	Start Page (F2)	起始页 (F2)
+	Explore, plan and find your way. Your maps stay on your machine.	探索、规划、找到路。你的地图留在自己的电脑上。
+	Place, address or lat, lng	地点、地址或 lat, lng
+	First time here?	第一次使用?
+	Check the online services and pick a home view. Takes a minute.	检查在线服务并选择主页视图。只需一分钟。
+	Start setup	开始设置
+	Find places nearby	查找附近地点
+	Cafes, pharmacies, playgrounds: pick one and see it on the map.	咖啡馆、药店、游乐场:选一个,在地图上查看。
+	Get directions	规划路线
+	On foot, by bike, by car or by train, from offline data.	步行、骑行、驾车或乘火车,使用离线数据。
+	Open data	打开数据
+	GeoJSON, CSV, GPX, KML, photos, offline maps or a project.	GeoJSON、CSV、GPX、KML、照片、离线地图或项目。
+	Explore the map	浏览地图
+	Pan, zoom and style your layers.	平移、缩放并设置图层样式。
+	Show this page at start	启动时显示此页
+	Tip: drop a file anywhere on the window to open it.	提示:把文件拖到窗口任意位置即可打开。
+	This project	当前项目
+	Layers: {layers}, features: {features}	图层:{layers},要素:{features}
+	Recent projects	最近的项目
+	Language and look	语言与外观
+	Maps, data and projects	地图、数据和项目
+	Show or hide	显示或隐藏
+	Get data	获取数据
+	Find the way	找路
+	Edit shapes	编辑图形
+	Analyse	分析
+	Find places, get directions, load GeoJSON, CSV, GPX, KML and photos, analyse and style them, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	查找地点、规划路线,加载 GeoJSON、CSV、GPX、KML 和照片,分析并设置样式,全部保存在一个项目文件里。同样的命令可以通过菜单、CLI (giscraft-mcp) 以及 Claude 等 MCP 客户端使用。
+	Pick a skin for menus, panels and windows (with a dark skin the map gets a night version too). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	为菜单、面板和窗口选择一个皮肤(使用深色皮肤时,地图也会变成夜间版)。立即生效,之后可在 视图 > 皮肤 或通过太阳/月亮按钮更改。Daylight Studio 是文字对比度至少 7:1 的浅色皮肤。

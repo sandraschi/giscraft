@@ -338,12 +338,10 @@
 	Zoom:	확대:
 	No home view set: empty projects open on Vienna.	홈 화면이 설정되지 않았습니다: 빈 프로젝트는 빈에서 열립니다.
 	A desktop GIS that stays on your machine	내 컴퓨터에 머무는 데스크톱 GIS
-	Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	GeoJSON과 CSV를 불러오고, OpenStreetMap 피처를 받고, 버퍼·격자·측정을 하고, 모두 하나의 프로젝트 파일에 담으세요. 같은 명령이 메뉴, CLI (giscraft-mcp), Claude 같은 MCP 클라이언트에서 작동합니다.
 	Plan your map work	지도 작업 계획하기
 	The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.	프로젝트 보드 (F9)는 카드를 레이어와 같은 프로젝트 파일에 보관합니다. 카드는 레이어를 가리킬 수 있습니다.
 	Honest about the network	네트워크에 솔직하게
 	The next steps test the online services for real. If one is down you will see why, not a spinner.	다음 단계에서 온라인 서비스를 실제로 테스트합니다. 하나가 다운되어 있으면 빙글빙글 도는 표시 대신 그 이유를 보여 줍니다.
-	Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	메뉴, 패널, 창의 스킨을 고르세요(지도는 고유한 색을 유지합니다). 바로 적용되며 나중에 보기 > 스킨이나 해/달 버튼으로 바꿀 수 있습니다. Daylight Studio는 글자 대비가 7:1 이상인 밝은 스킨입니다.
 	Light or dark:	밝게 또는 어둡게:
 	Checking...	확인 중...
 	Not checked yet.	아직 확인하지 않았습니다.
@@ -413,7 +411,6 @@
 	Select a layer to style its symbol color.	심볼 색을 꾸밀 레이어를 선택하세요.
 	Processing Toolbox	공간 처리 도구 상자
 	Search:	검색:
-	Search algorithms. Click to run (dialog opens).	알고리즘 검색. 클릭하면 실행됩니다(대화 상자가 열림).
 	Overpass tag query into a new layer	Overpass 태그 검색 결과를 새 레이어로
 	Photon search into a point layer	Photon 검색 결과를 점 레이어로
 	Buffer points, lines or polygons in meters	점, 선, 폴리곤을 미터 단위로 버퍼
@@ -425,7 +422,6 @@
 	True-distance circle, ellipse or line	실제 거리의 원, 타원, 선
 	Match curves to ADS-B tracks (colsto method)	곡선을 ADS-B 트랙과 맞추기(colsto 방식)
 	<- Back to map	<- 지도로 돌아가기
-	Map canvas ({shown} points, z{zoom}, zoom: wheel)	지도 캔버스(점 {shown}개, z{zoom}, 확대: 휠)
 	show/hide {n} layers	레이어 {n}개 표시/숨김
 	color of {id}	{id} 색상
 	style of {id}	{id} 스타일
@@ -502,3 +498,31 @@
 	Import Geotagged Photos (EXIF)...	위치 태그 사진 가져오기 (EXIF)...
 	Export Layer as GPX...	레이어를 GPX로 내보내기...
 	Add Offline MBTiles...	오프라인 MBTiles 추가...
+	Start Page (F2)	시작 페이지 (F2)
+	Explore, plan and find your way. Your maps stay on your machine.	둘러보고, 계획하고, 길을 찾으세요. 지도는 내 컴퓨터에 남습니다.
+	Place, address or lat, lng	장소, 주소 또는 lat, lng
+	First time here?	처음이신가요?
+	Check the online services and pick a home view. Takes a minute.	온라인 서비스를 확인하고 홈 화면을 고르세요. 1분이면 됩니다.
+	Start setup	설정 시작
+	Find places nearby	주변 장소 찾기
+	Cafes, pharmacies, playgrounds: pick one and see it on the map.	카페, 약국, 놀이터: 고르면 지도에 표시됩니다.
+	Get directions	길찾기
+	On foot, by bike, by car or by train, from offline data.	도보, 자전거, 자동차, 기차. 오프라인 데이터로 찾습니다.
+	Open data	데이터 열기
+	GeoJSON, CSV, GPX, KML, photos, offline maps or a project.	GeoJSON, CSV, GPX, KML, 사진, 오프라인 지도 또는 프로젝트.
+	Explore the map	지도 둘러보기
+	Pan, zoom and style your layers.	이동, 확대, 레이어 꾸미기.
+	Show this page at start	시작할 때 이 페이지 표시
+	Tip: drop a file anywhere on the window to open it.	팁: 파일을 창에 끌어 놓으면 열립니다.
+	This project	이 프로젝트
+	Layers: {layers}, features: {features}	레이어: {layers}, 피처: {features}
+	Recent projects	최근 프로젝트
+	Language and look	언어와 모양
+	Maps, data and projects	지도, 데이터, 프로젝트
+	Show or hide	표시 또는 숨기기
+	Get data	데이터 가져오기
+	Find the way	길 찾기
+	Edit shapes	도형 편집
+	Analyse	분석
+	Find places, get directions, load GeoJSON, CSV, GPX, KML and photos, analyse and style them, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	장소를 찾고, 길을 찾고, GeoJSON, CSV, GPX, KML과 사진을 불러와 분석하고 꾸미고, 모두 하나의 프로젝트 파일에 담으세요. 같은 명령이 메뉴, CLI (giscraft-mcp), Claude 같은 MCP 클라이언트에서 작동합니다.
+	Pick a skin for menus, panels and windows (with a dark skin the map gets a night version too). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	메뉴, 패널, 창의 스킨을 고르세요(어두운 스킨에서는 지도도 야간 버전으로 바뀝니다). 바로 적용되며 나중에 보기 > 스킨이나 해/달 버튼으로 바꿀 수 있습니다. Daylight Studio는 글자 대비가 7:1 이상인 밝은 스킨입니다.

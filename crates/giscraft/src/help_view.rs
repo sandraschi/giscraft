@@ -504,6 +504,7 @@ impl HelpState {
                     "F9",
                     "Toggle Project Board (kanban in the project file)",
                 );
+                shortcut_row(ui, "F2", "Start page");
                 shortcut_row(ui, "F3", "Find places in the visible map area");
                 shortcut_row(ui, "Delete", "Remove selected layer");
 

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-22
+
+- Start page (F2, View > Start Page): welcome and dashboard in one, shown at launch instead of a wizard popping up over the map. A place search, four large cards (Find places nearby, Get directions, Open data, Explore the map), the open project with up to four recent ones, and language and skin with small previews. It gives way to the map as soon as a dialog, a search or a file needs it; a tick box turns it off (`start_page` in setup.json). On a first run it offers the setup wizard; picking a language or a skin first no longer hides that offer (`setup_pending`).
+- Open data accepts everything the drop zone does in one file dialog: GeoJSON, CSV, GPX, KML, geotagged JPEG, MBTiles, OSM extracts and projects.
+- Skins use their real card shapes: the docks and the start page are drawn with the shared `skin_card` (brackets for Starship Console, double gold frames for Baroque, glow for Synthwave and Pink, drop shadows, flat cards in the light skins), and the start page paints the skin's backdrop at reduced strength.
+- Processing Toolbox in four groups (Get data, Find the way, Edit shapes, Analyse) instead of ten equal cards; a search opens the groups with hits.
+- Fixed: on a light map the OpenStreetMap credit, the scale bar and the north arrow were white and nearly invisible. Each now sits on a plate in skin colours and reads on light, night and aerial maps. Layer lines, outlines and points get a dark edge, so pale colours stay visible, and labels are dark with a white halo on a light map.
+- Fixed: Japanese, Chinese and Korean text sat higher than the Latin letters beside it. On a machine without a font for one of these scripts, its name in the language lists is spelled in Latin letters; egui stops when it has no glyph.
+- Layers dock: click the name to select a layer (was a small untranslated "sel" button); layers without features no longer show "(0)". The heading above the map is gone (zoom and scale are in the status bar and on the map). In narrow windows the quick buttons in the menu bar give way to the language box.
+- `deny.toml` allows `sandraschi/aicraft`, which `craft-biz-ui` 0.3.6 brings in; CI was red on it.
+- Tests no longer write to the shared `skin.json`. New reference image of the start page, a click-through test, and `shots`, an ignored test that renders the README pictures.
+- 0.5.2 was prepared but never published; its changes below ship with this version.
 - DEM elevation profile sampler and dark-slate alpine PNG chart renderer (`giscraft_core::hillshade::sample_profile`, `render_profile_png`, MCP `processing.profile`, CLI `processing-profile`, 45 MCP tools total).
 - Desktop GUI polish: drag-and-drop support for `.mbtiles` archives and geotagged `.jpg`/`.jpeg` photos, accented drop-zone overlay frame, and refreshed Help Center capabilities list (45 MCP tools).
 - GPX 1.1 export (`giscraft_core::formats::export_gpx`, MCP `export.gpx`, CLI `export-gpx`, 44 MCP tools total) and `--version` / `-V` flag on `giscraft-mcp`.

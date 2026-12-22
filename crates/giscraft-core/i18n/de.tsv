@@ -338,12 +338,10 @@
 	Zoom:	Zoom:
 	No home view set: empty projects open on Vienna.	Keine Startansicht gesetzt: leere Projekte öffnen auf Wien.
 	A desktop GIS that stays on your machine	Ein Desktop-GIS, das auf deinem Rechner bleibt
-	Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	GeoJSON und CSV laden, OpenStreetMap-Objekte holen, puffern, Gitter erstellen und messen, alles in einer Projektdatei. Dieselben Befehle gehen über die Menüs, die CLI (giscraft-mcp) und MCP-Clients wie Claude.
 	Plan your map work	Kartenarbeit planen
 	The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.	Das Projekt-Board (F9) hält Karten in der Projektdatei neben den Layern. Eine Karte kann auf einen Layer verweisen.
 	Honest about the network	Ehrlich zum Netzwerk
 	The next steps test the online services for real. If one is down you will see why, not a spinner.	Die nächsten Schritte testen die Online-Dienste wirklich. Ist einer ausgefallen, siehst du warum, statt eines Spinners.
-	Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	Wähle einen Skin für Menüs, Bereiche und Fenster (die Karte behält ihre eigenen Farben). Er gilt sofort und lässt sich später unter Ansicht > Skin oder mit dem Sonne/Mond-Knopf ändern. Daylight Studio ist der helle Skin mit mindestens 7:1 Textkontrast.
 	Light or dark:	Hell oder dunkel:
 	Checking...	Prüfe...
 	Not checked yet.	Noch nicht geprüft.
@@ -413,7 +411,6 @@
 	Select a layer to style its symbol color.	Einen Layer wählen, um seine Symbolfarbe zu gestalten.
 	Processing Toolbox	Verarbeitungswerkzeuge
 	Search:	Suchen:
-	Search algorithms. Click to run (dialog opens).	Algorithmen suchen. Klicken zum Ausführen (Dialog öffnet sich).
 	Overpass tag query into a new layer	Overpass-Tagabfrage in einen neuen Layer
 	Photon search into a point layer	Photon-Suche in einen Punktlayer
 	Buffer points, lines or polygons in meters	Punkte, Linien oder Polygone in Metern puffern
@@ -425,7 +422,6 @@
 	True-distance circle, ellipse or line	Kreis, Ellipse oder Linie mit echter Distanz
 	Match curves to ADS-B tracks (colsto method)	Kurven mit ADS-B-Tracks abgleichen (colsto-Methode)
 	<- Back to map	<- Zurück zur Karte
-	Map canvas ({shown} points, z{zoom}, zoom: wheel)	Kartenfläche ({shown} Punkte, z{zoom}, Zoom: Mausrad)
 	show/hide {n} layers	{n} Layer ein-/ausblenden
 	color of {id}	Farbe von {id}
 	style of {id}	Stil von {id}
@@ -502,3 +498,31 @@
 	Import Geotagged Photos (EXIF)...	Geotagged-Fotos importieren (EXIF)...
 	Export Layer as GPX...	Ebene als GPX exportieren...
 	Add Offline MBTiles...	Offline-MBTiles hinzufügen...
+	Start Page (F2)	Startseite (F2)
+	Explore, plan and find your way. Your maps stay on your machine.	Entdecken, planen und den Weg finden. Deine Karten bleiben auf deinem Rechner.
+	Place, address or lat, lng	Ort, Adresse oder lat, lng
+	First time here?	Zum ersten Mal hier?
+	Check the online services and pick a home view. Takes a minute.	Online-Dienste prüfen und eine Startansicht wählen. Dauert eine Minute.
+	Start setup	Einrichtung starten
+	Find places nearby	Orte in der Nähe finden
+	Cafes, pharmacies, playgrounds: pick one and see it on the map.	Cafés, Apotheken, Spielplätze: aussuchen und auf der Karte sehen.
+	Get directions	Route planen
+	On foot, by bike, by car or by train, from offline data.	Zu Fuß, mit Rad, Auto oder Bahn, aus Offline-Daten.
+	Open data	Daten öffnen
+	GeoJSON, CSV, GPX, KML, photos, offline maps or a project.	GeoJSON, CSV, GPX, KML, Fotos, Offline-Karten oder ein Projekt.
+	Explore the map	Karte erkunden
+	Pan, zoom and style your layers.	Verschieben, zoomen und Layer gestalten.
+	Show this page at start	Diese Seite beim Start zeigen
+	Tip: drop a file anywhere on the window to open it.	Tipp: eine Datei irgendwo ins Fenster ziehen, um sie zu öffnen.
+	This project	Dieses Projekt
+	Layers: {layers}, features: {features}	Layer: {layers}, Objekte: {features}
+	Recent projects	Zuletzt geöffnete Projekte
+	Language and look	Sprache und Aussehen
+	Maps, data and projects	Karten, Daten und Projekte
+	Show or hide	Ein- oder ausblenden
+	Get data	Daten holen
+	Find the way	Weg finden
+	Edit shapes	Formen bearbeiten
+	Analyse	Analysieren
+	Find places, get directions, load GeoJSON, CSV, GPX, KML and photos, analyse and style them, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	Orte finden, Routen planen, GeoJSON, CSV, GPX, KML und Fotos laden, auswerten und gestalten, alles in einer Projektdatei. Dieselben Befehle gehen über die Menüs, die CLI (giscraft-mcp) und MCP-Clients wie Claude.
+	Pick a skin for menus, panels and windows (with a dark skin the map gets a night version too). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	Wähle einen Skin für Menüs, Bereiche und Fenster (mit einem dunklen Skin bekommt auch die Karte eine Nachtversion). Er gilt sofort und lässt sich später unter Ansicht > Skin oder mit dem Sonne/Mond-Knopf ändern. Daylight Studio ist der helle Skin mit mindestens 7:1 Textkontrast.

@@ -3,6 +3,71 @@ use super::*;
 #[allow(unused_imports)]
 use crate::tr;
 
+/// (name, one-line description) of a processing tool.
+type Tool = (&'static str, &'static str);
+
+/// The toolbox, grouped by what you want to do.
+const TOOL_GROUPS: &[(&str, &[Tool])] = &[
+    (
+        crate::n_("Get data"),
+        &[
+            (
+                crate::n_("Download OSM features"),
+                crate::n_("Overpass tag query into a new layer"),
+            ),
+            (
+                crate::n_("Geocode places to layer"),
+                crate::n_("Photon search into a point layer"),
+            ),
+        ],
+    ),
+    (
+        crate::n_("Find the way"),
+        &[(
+            crate::n_("Directions"),
+            crate::n_("Offline walk, bike or car route to a place (.osm.pbf)"),
+        )],
+    ),
+    (
+        crate::n_("Edit shapes"),
+        &[
+            (
+                crate::n_("Buffer"),
+                crate::n_("Buffer points, lines or polygons in meters"),
+            ),
+            (
+                crate::n_("Clip"),
+                crate::n_("Cut a layer by another layer's polygons"),
+            ),
+            (
+                crate::n_("Dissolve"),
+                crate::n_("Merge polygons, optionally by attribute"),
+            ),
+        ],
+    ),
+    (
+        crate::n_("Analyse"),
+        &[
+            (
+                crate::n_("Nearest neighbor join"),
+                crate::n_("Hub lines to closest features"),
+            ),
+            (
+                crate::n_("Create grid"),
+                crate::n_("Rect or hex grid over a bbox"),
+            ),
+            (
+                crate::n_("Geodesic shape"),
+                crate::n_("True-distance circle, ellipse or line"),
+            ),
+            (
+                crate::n_("Doppler locate"),
+                crate::n_("Match curves to ADS-B tracks (colsto method)"),
+            ),
+        ],
+    ),
+];
+
 impl GisCraftApp {
     /// Help modals, palette actions, About and Configuration windows.
     pub(crate) fn show_windows(&mut self, ui: &mut egui::Ui) {
@@ -187,119 +252,157 @@ impl GisCraftApp {
         // Left: Browser + Layers docks (QGIS default left stack)
         egui::Panel::left("browser_layers")
             .resizable(true)
-            .default_size(250.0)
+            .default_size(270.0)
             .size_range(170.0..=420.0)
             .show(ui, |ui| {
-                crate::look::section_header(ui, &self.skin.palette(), &tr("Quick Start"));
-                ui.horizontal(|ui| {
-                    if ui.button(tr("Find places (F3)")).clicked() {
-                        self.find.toggle();
-                    }
-                    if ui.button(tr("Go to... (Ctrl+G)")).clicked() {
-                        self.dialog = Dialog::ZoomTo {
-                            text: String::new(),
-                        };
-                    }
-                });
-                ui.separator();
-                crate::look::section_header(ui, &self.skin.palette(), &tr("Layers"));
-                let mut toggle: Option<(String, bool)> = None;
-                let mut remove_id: Option<String> = None;
-                let mut idx = 0_usize;
-                while idx < self.layers.len() {
-                    let (id, name, mut visible, features) = if let Some(row) = self.layers.get(idx)
-                    {
-                        (row.id.clone(), row.name.clone(), row.visible, row.features)
-                    } else {
-                        idx += 1;
-                        continue;
-                    };
-                    ui.horizontal(|ui| {
-                        ui.colored_label(self.layer_draw_color(&id), "●");
-                        if ui.checkbox(&mut visible, name.as_str()).changed() {
-                            toggle = Some((id.clone(), visible));
-                        }
-                        ui.label(format!("({features})"));
-                        if ui
-                            .selectable_label(self.selected.as_ref() == Some(&id), "sel")
-                            .clicked()
-                        {
-                            self.selected = Some(id.clone());
-                            let layer_id = id.clone();
-                            self.selected_feature = match self.selected_feature {
-                                Some(idx) => match self.features.get(idx) {
-                                    Some(feature) if feature.layer_id == layer_id => Some(idx),
-                                    _ => None,
-                                },
-                                None => None,
-                            };
-                        }
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.add_space(6.0);
+                        let pal = self.skin.palette();
+                        skins::skin_card(ui, &pal, |ui| {
+                            ui.set_width(ui.available_width());
+                            crate::look::section_header(
+                                ui,
+                                &self.skin.palette(),
+                                &tr("Quick Start"),
+                            );
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.button(tr("Find places (F3)")).clicked() {
+                                    self.find.toggle();
+                                }
+                                if ui.button(tr("Go to... (Ctrl+G)")).clicked() {
+                                    self.dialog = Dialog::ZoomTo {
+                                        text: String::new(),
+                                    };
+                                }
+                            });
+                        });
+                        ui.add_space(10.0);
+                        skins::skin_card(ui, &pal, |ui| {
+                            ui.set_width(ui.available_width());
+                            crate::look::section_header(ui, &self.skin.palette(), &tr("Layers"));
+                            let mut toggle: Option<(String, bool)> = None;
+                            let mut remove_id: Option<String> = None;
+                            let mut idx = 0_usize;
+                            while idx < self.layers.len() {
+                                let (id, name, mut visible, features) = if let Some(row) =
+                                    self.layers.get(idx)
+                                {
+                                    (row.id.clone(), row.name.clone(), row.visible, row.features)
+                                } else {
+                                    idx += 1;
+                                    continue;
+                                };
+                                ui.horizontal(|ui| {
+                                    ui.colored_label(self.layer_draw_color(&id), "●");
+                                    let shown = ui.checkbox(&mut visible, "");
+                                    shown.widget_info(|| {
+                                        egui::WidgetInfo::selected(
+                                            egui::Role::CheckBox,
+                                            true,
+                                            visible,
+                                            name.as_str(),
+                                        )
+                                    });
+                                    if shown.on_hover_text(tr("Show or hide")).changed() {
+                                        toggle = Some((id.clone(), visible));
+                                    }
+                                    // The name selects the layer; basemaps have no features to count.
+                                    let text = if features > 0 {
+                                        format!("{name} ({features})")
+                                    } else {
+                                        name.clone()
+                                    };
+                                    if ui
+                                        .selectable_label(self.selected.as_ref() == Some(&id), text)
+                                        .clicked()
+                                    {
+                                        self.selected = Some(id.clone());
+                                        let layer_id = id.clone();
+                                        self.selected_feature = match self.selected_feature {
+                                            Some(idx) => match self.features.get(idx) {
+                                                Some(feature) if feature.layer_id == layer_id => {
+                                                    Some(idx)
+                                                }
+                                                _ => None,
+                                            },
+                                            None => None,
+                                        };
+                                    }
+                                });
+                                if self.selected.as_ref() == Some(&id)
+                                    && ui.button(tr("Remove selected")).clicked()
+                                {
+                                    remove_id = Some(id.clone());
+                                }
+                                idx += 1;
+                            }
+                            if let Some((id, visible)) = toggle {
+                                match self
+                                    .open_db()
+                                    .and_then(|c| store::set_visible(&c, id.as_str(), visible))
+                                {
+                                    Ok(true) => {
+                                        self.history.record(undo::Edit::Visible(vec![(
+                                            id.clone(),
+                                            !visible,
+                                            visible,
+                                        )]));
+                                        self.refresh();
+                                    }
+                                    Ok(false) => self.push_log(format!("not found: {id}")),
+                                    Err(e) => self.push_log(format!("visible failed: {e}")),
+                                }
+                            }
+                            if let Some(id) = remove_id {
+                                self.remove_layer_undoable(&id);
+                            }
+                            if ui.button(tr("Add OSM data...")).clicked() {
+                                self.dialog = Dialog::OsmDownload {
+                                    key: String::new(),
+                                    value: String::new(),
+                                    use_view: true,
+                                };
+                            }
+                            ui.horizontal(|ui| {
+                                if ui.button(tr("Fit data")).clicked() {
+                                    self.fit_requested = true;
+                                }
+                                if ui.button(tr("Refresh (F5)")).clicked() {
+                                    self.refresh();
+                                    self.push_log("refreshed".to_string());
+                                }
+                            });
+                            if ui.button(tr("Attribute table (F6)")).clicked() {
+                                self.show_attributes = !self.show_attributes;
+                            }
+                            if let Some(feat) =
+                                self.selected_feature.and_then(|i| self.features.get(i))
+                            {
+                                let title = if feat.name.trim().is_empty() {
+                                    crate::trf(
+                                        "{kind} feature",
+                                        &[("kind", feat.kind.to_string().as_str())],
+                                    )
+                                } else {
+                                    feat.name.clone()
+                                };
+                                let note =
+                                    format!("{:.5}, {:.5} ({})", feat.lat, feat.lng, feat.kind);
+                                let layer = Some(feat.layer_id.clone());
+                                if ui
+                                    .button(tr("Pin selected to Board..."))
+                                    .on_hover_text(tr(
+                                        "Create a Kanban card linked to this map feature",
+                                    ))
+                                    .clicked()
+                                {
+                                    self.board.open_with_draft(title, note, layer);
+                                }
+                            }
+                        });
                     });
-                    if self.selected.as_ref() == Some(&id)
-                        && ui.button(tr("Remove selected")).clicked()
-                    {
-                        remove_id = Some(id.clone());
-                    }
-                    idx += 1;
-                }
-                if let Some((id, visible)) = toggle {
-                    match self
-                        .open_db()
-                        .and_then(|c| store::set_visible(&c, id.as_str(), visible))
-                    {
-                        Ok(true) => {
-                            self.history.record(undo::Edit::Visible(vec![(
-                                id.clone(),
-                                !visible,
-                                visible,
-                            )]));
-                            self.refresh();
-                        }
-                        Ok(false) => self.push_log(format!("not found: {id}")),
-                        Err(e) => self.push_log(format!("visible failed: {e}")),
-                    }
-                }
-                if let Some(id) = remove_id {
-                    self.remove_layer_undoable(&id);
-                }
-                if ui.button(tr("Add OSM data...")).clicked() {
-                    self.dialog = Dialog::OsmDownload {
-                        key: String::new(),
-                        value: String::new(),
-                        use_view: true,
-                    };
-                }
-                ui.horizontal(|ui| {
-                    if ui.button(tr("Fit data")).clicked() {
-                        self.fit_requested = true;
-                    }
-                    if ui.button(tr("Refresh (F5)")).clicked() {
-                        self.refresh();
-                        self.push_log("refreshed".to_string());
-                    }
-                });
-                if ui.button(tr("Attribute table (F6)")).clicked() {
-                    self.show_attributes = !self.show_attributes;
-                }
-                if let Some(feat) = self.selected_feature.and_then(|i| self.features.get(i)) {
-                    let title = if feat.name.trim().is_empty() {
-                        crate::trf(
-                            "{kind} feature",
-                            &[("kind", feat.kind.to_string().as_str())],
-                        )
-                    } else {
-                        feat.name.clone()
-                    };
-                    let note = format!("{:.5}, {:.5} ({})", feat.lat, feat.lng, feat.kind);
-                    let layer = Some(feat.layer_id.clone());
-                    if ui
-                        .button(tr("Pin selected to Board..."))
-                        .on_hover_text(tr("Create a Kanban card linked to this map feature"))
-                        .clicked()
-                    {
-                        self.board.open_with_draft(title, note, layer);
-                    }
-                }
             });
     }
 
@@ -311,211 +414,215 @@ impl GisCraftApp {
             .default_size(280.0)
             .size_range(200.0..=480.0)
             .show(ui, |ui| {
-                crate::look::section_header(ui, &self.skin.palette(), &tr("Layer Styling"));
-                if let Some(id) = self.selected.clone() {
-                    let stored = self
-                        .layers
-                        .iter()
-                        .find(|l| l.id == id)
-                        .map(|l| l.color.clone())
-                        .unwrap_or_default();
-                    let (r, g, b) = tiles::parse_layer_color(&stored)
-                        .unwrap_or(None)
-                        .unwrap_or_else(|| tiles::layer_color(&id));
-                    let mut rgb = [r, g, b];
-                    ui.label(crate::trf(
-                        "Single symbol: {id}",
-                        &[("id", id.to_string().as_str())],
-                    ));
-                    if ui.color_edit_button_srgb(&mut rgb).changed() {
-                        let hex = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
-                        match self.open_db().and_then(|c| store::set_color(&c, &id, &hex)) {
-                            Ok(true) => {
-                                self.history.record(undo::Edit::Color {
-                                    id: id.clone(),
-                                    before: stored.clone(),
-                                    after: hex.clone(),
-                                });
-                                self.refresh();
-                                self.push_log(format!("color {id} -> {hex}"));
-                            }
-                            Ok(false) => self.push_log("color failed: no such layer".to_string()),
-                            Err(e) => self.push_log(format!("color failed: {e}")),
-                        }
-                    }
-                    self.style_controls(ui, &id);
-                    self.classify_controls(ui, &id);
-                    if !stored.is_empty() && ui.button(tr("Reset to palette")).clicked() {
-                        match self.open_db().and_then(|c| store::set_color(&c, &id, "")) {
-                            Ok(_) => {
-                                self.history.record(undo::Edit::Color {
-                                    id: id.clone(),
-                                    before: stored.clone(),
-                                    after: String::new(),
-                                });
-                                self.refresh();
-                                self.push_log(format!("color {id} reset to palette"));
-                            }
-                            Err(e) => self.push_log(format!("color failed: {e}")),
-                        }
-                    }
-                } else {
-                    ui.label(tr("Select a layer to style its symbol color."));
-                }
-                ui.separator();
-                crate::look::section_header(ui, &self.skin.palette(), &tr("Processing Toolbox"));
-                ui.horizontal(|ui| {
-                    let l = ui.label(tr("Search:"));
-                    ui.text_edit_singleline(&mut self.toolbox_query)
-                        .labelled_by(l.id);
-                });
-                ui.label(tr("Search algorithms. Click to run (dialog opens)."));
-                let query = self.toolbox_query.trim().to_lowercase();
-                let mut open: Option<Dialog> = None;
-                for (name, about) in [
-                    (
-                        crate::n_("Download OSM features"),
-                        crate::n_("Overpass tag query into a new layer"),
-                    ),
-                    (
-                        crate::n_("Geocode places to layer"),
-                        crate::n_("Photon search into a point layer"),
-                    ),
-                    (
-                        crate::n_("Buffer"),
-                        crate::n_("Buffer points, lines or polygons in meters"),
-                    ),
-                    (
-                        crate::n_("Clip"),
-                        crate::n_("Cut a layer by another layer's polygons"),
-                    ),
-                    (
-                        crate::n_("Directions"),
-                        crate::n_("Offline walk, bike or car route to a place (.osm.pbf)"),
-                    ),
-                    (
-                        crate::n_("Dissolve"),
-                        crate::n_("Merge polygons, optionally by attribute"),
-                    ),
-                    (
-                        crate::n_("Create grid"),
-                        crate::n_("Rect or hex grid over a bbox"),
-                    ),
-                    (
-                        crate::n_("Nearest neighbor join"),
-                        crate::n_("Hub lines to closest features"),
-                    ),
-                    (
-                        crate::n_("Geodesic shape"),
-                        crate::n_("True-distance circle, ellipse or line"),
-                    ),
-                    (
-                        crate::n_("Doppler locate"),
-                        crate::n_("Match curves to ADS-B tracks (colsto method)"),
-                    ),
-                ] {
-                    if !query.is_empty()
-                        && !name.to_lowercase().contains(&query)
-                        && !about.to_lowercase().contains(&query)
-                        && !tr(name).to_lowercase().contains(&query)
-                        && !tr(about).to_lowercase().contains(&query)
-                    {
-                        continue;
-                    }
-                    if crate::look::tool_row(ui, &self.skin.palette(), &tr(name), &tr(about))
-                        .clicked()
-                    {
-                        self.push_log(about.to_string());
-                        open = Some(match name {
-                            "Download OSM features" => Dialog::OsmDownload {
-                                key: "amenity".to_string(),
-                                value: "pharmacy".to_string(),
-                                use_view: true,
-                            },
-                            "Geocode places to layer" => Dialog::Geocode {
-                                query: String::new(),
-                                limit: "5".to_string(),
-                            },
-                            "Create grid" => {
-                                let (s, w, n, e) = match self.view_bbox() {
-                                    Some(b) => (
-                                        b.min_lat.to_string(),
-                                        b.min_lng.to_string(),
-                                        b.max_lat.to_string(),
-                                        b.max_lng.to_string(),
-                                    ),
-                                    None => (
-                                        "48.195".to_string(),
-                                        "16.355".to_string(),
-                                        "48.225".to_string(),
-                                        "16.395".to_string(),
-                                    ),
-                                };
-                                Dialog::Grid {
-                                    south: s,
-                                    west: w,
-                                    north: n,
-                                    east: e,
-                                    cell_size_m: "500".to_string(),
-                                    hex: false,
-                                    layer_id: "grid".to_string(),
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.add_space(6.0);
+                        let pal = self.skin.palette();
+                        skins::skin_card(ui, &pal, |ui| {
+                            ui.set_width(ui.available_width());
+                            crate::look::section_header(
+                                ui,
+                                &self.skin.palette(),
+                                &tr("Layer Styling"),
+                            );
+                            if let Some(id) = self.selected.clone() {
+                                let stored = self
+                                    .layers
+                                    .iter()
+                                    .find(|l| l.id == id)
+                                    .map(|l| l.color.clone())
+                                    .unwrap_or_default();
+                                let (r, g, b) = tiles::parse_layer_color(&stored)
+                                    .unwrap_or(None)
+                                    .unwrap_or_else(|| tiles::layer_color(&id));
+                                let mut rgb = [r, g, b];
+                                ui.label(crate::trf(
+                                    "Single symbol: {id}",
+                                    &[("id", id.to_string().as_str())],
+                                ));
+                                if ui.color_edit_button_srgb(&mut rgb).changed() {
+                                    let hex =
+                                        format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+                                    match self
+                                        .open_db()
+                                        .and_then(|c| store::set_color(&c, &id, &hex))
+                                    {
+                                        Ok(true) => {
+                                            self.history.record(undo::Edit::Color {
+                                                id: id.clone(),
+                                                before: stored.clone(),
+                                                after: hex.clone(),
+                                            });
+                                            self.refresh();
+                                            self.push_log(format!("color {id} -> {hex}"));
+                                        }
+                                        Ok(false) => {
+                                            self.push_log("color failed: no such layer".to_string())
+                                        }
+                                        Err(e) => self.push_log(format!("color failed: {e}")),
+                                    }
                                 }
-                            }
-                            "Nearest neighbor join" => Dialog::Nearest {
-                                source: self.selected.clone().unwrap_or_default(),
-                                target: String::new(),
-                                output: String::new(),
-                            },
-                            "Geodesic shape" => {
-                                let (lng, lat) = match self.view_bbox() {
-                                    Some(b) => (
-                                        ((b.min_lng + b.max_lng) / 2.0).to_string(),
-                                        ((b.min_lat + b.max_lat) / 2.0).to_string(),
-                                    ),
-                                    None => ("16.3738".to_string(), "48.2082".to_string()),
-                                };
-                                Dialog::Geodesic {
-                                    shape: "circle".to_string(),
-                                    lng,
-                                    lat,
-                                    radius_m: "1000".to_string(),
-                                    major_m: "1000".to_string(),
-                                    minor_m: "500".to_string(),
-                                    bearing: "0".to_string(),
-                                    lng2: String::new(),
-                                    lat2: String::new(),
-                                    layer_id: "geodesic".to_string(),
+                                self.style_controls(ui, &id);
+                                self.classify_controls(ui, &id);
+                                if !stored.is_empty() && ui.button(tr("Reset to palette")).clicked()
+                                {
+                                    match self.open_db().and_then(|c| store::set_color(&c, &id, ""))
+                                    {
+                                        Ok(_) => {
+                                            self.history.record(undo::Edit::Color {
+                                                id: id.clone(),
+                                                before: stored.clone(),
+                                                after: String::new(),
+                                            });
+                                            self.refresh();
+                                            self.push_log(format!("color {id} reset to palette"));
+                                        }
+                                        Err(e) => self.push_log(format!("color failed: {e}")),
+                                    }
                                 }
+                            } else {
+                                ui.label(tr("Select a layer to style its symbol color."));
                             }
-                            "Doppler locate" => Dialog::Doppler {
-                                capture: String::new(),
-                                layer_id: "doppler-hits".to_string(),
-                            },
-                            "Directions" => Dialog::Directions {
-                                from: "here".to_string(),
-                                to: String::new(),
-                                pbf: self.routing_pbf.clone(),
-                                mode: giscraft_core::routing::Profile::Foot,
-                                transit: false,
-                                gtfs: self.transit_gtfs.clone(),
-                                depart: String::new(),
-                            },
-                            "Clip" => Dialog::Clip {
-                                clip_layer: String::new(),
-                                invert: false,
-                            },
-                            "Dissolve" => Dialog::Dissolve {
-                                by_field: String::new(),
-                            },
-                            _ => Dialog::Buffer {
-                                radius_m: "500".to_string(),
-                            },
                         });
-                    }
-                }
-                if let Some(dlg) = open {
-                    self.dialog = dlg;
-                }
+                        ui.add_space(10.0);
+                        skins::skin_card(ui, &pal, |ui| {
+                            ui.set_width(ui.available_width());
+                            crate::look::section_header(
+                                ui,
+                                &self.skin.palette(),
+                                &tr("Processing Toolbox"),
+                            );
+                            ui.horizontal(|ui| {
+                                let l = ui.label(tr("Search:"));
+                                ui.text_edit_singleline(&mut self.toolbox_query)
+                                    .labelled_by(l.id);
+                            });
+                            let query = self.toolbox_query.trim().to_lowercase();
+                            let mut open: Option<Dialog> = None;
+                            let mut chosen: Option<&'static str> = None;
+                            for (n, (group, tools)) in TOOL_GROUPS.iter().enumerate() {
+                                let hits: Vec<&(&'static str, &'static str)> = tools
+                                    .iter()
+                                    .filter(|(name, about)| {
+                                        query.is_empty()
+                                            || [*name, *about].iter().any(|t| {
+                                                t.to_lowercase().contains(&query)
+                                                    || tr(t).to_lowercase().contains(&query)
+                                            })
+                                    })
+                                    .collect();
+                                if hits.is_empty() {
+                                    continue;
+                                }
+                                egui::CollapsingHeader::new(
+                                    egui::RichText::new(tr(group)).size(14.0).strong(),
+                                )
+                                .id_salt(group)
+                                .default_open(n == 0)
+                                .open((!query.is_empty()).then_some(true))
+                                .show(ui, |ui| {
+                                    for (name, about) in hits {
+                                        if crate::look::tool_row(ui, &pal, &tr(name), &tr(about))
+                                            .clicked()
+                                        {
+                                            chosen = Some(name);
+                                        }
+                                    }
+                                });
+                            }
+                            if let Some(name) = chosen {
+                                open = Some(match name {
+                                    "Download OSM features" => Dialog::OsmDownload {
+                                        key: "amenity".to_string(),
+                                        value: "pharmacy".to_string(),
+                                        use_view: true,
+                                    },
+                                    "Geocode places to layer" => Dialog::Geocode {
+                                        query: String::new(),
+                                        limit: "5".to_string(),
+                                    },
+                                    "Create grid" => {
+                                        let (s, w, n, e) = match self.view_bbox() {
+                                            Some(b) => (
+                                                b.min_lat.to_string(),
+                                                b.min_lng.to_string(),
+                                                b.max_lat.to_string(),
+                                                b.max_lng.to_string(),
+                                            ),
+                                            None => (
+                                                "48.195".to_string(),
+                                                "16.355".to_string(),
+                                                "48.225".to_string(),
+                                                "16.395".to_string(),
+                                            ),
+                                        };
+                                        Dialog::Grid {
+                                            south: s,
+                                            west: w,
+                                            north: n,
+                                            east: e,
+                                            cell_size_m: "500".to_string(),
+                                            hex: false,
+                                            layer_id: "grid".to_string(),
+                                        }
+                                    }
+                                    "Nearest neighbor join" => Dialog::Nearest {
+                                        source: self.selected.clone().unwrap_or_default(),
+                                        target: String::new(),
+                                        output: String::new(),
+                                    },
+                                    "Geodesic shape" => {
+                                        let (lng, lat) = match self.view_bbox() {
+                                            Some(b) => (
+                                                ((b.min_lng + b.max_lng) / 2.0).to_string(),
+                                                ((b.min_lat + b.max_lat) / 2.0).to_string(),
+                                            ),
+                                            None => ("16.3738".to_string(), "48.2082".to_string()),
+                                        };
+                                        Dialog::Geodesic {
+                                            shape: "circle".to_string(),
+                                            lng,
+                                            lat,
+                                            radius_m: "1000".to_string(),
+                                            major_m: "1000".to_string(),
+                                            minor_m: "500".to_string(),
+                                            bearing: "0".to_string(),
+                                            lng2: String::new(),
+                                            lat2: String::new(),
+                                            layer_id: "geodesic".to_string(),
+                                        }
+                                    }
+                                    "Doppler locate" => Dialog::Doppler {
+                                        capture: String::new(),
+                                        layer_id: "doppler-hits".to_string(),
+                                    },
+                                    "Directions" => Dialog::Directions {
+                                        from: "here".to_string(),
+                                        to: String::new(),
+                                        pbf: self.routing_pbf.clone(),
+                                        mode: giscraft_core::routing::Profile::Foot,
+                                        transit: false,
+                                        gtfs: self.transit_gtfs.clone(),
+                                        depart: String::new(),
+                                    },
+                                    "Clip" => Dialog::Clip {
+                                        clip_layer: String::new(),
+                                        invert: false,
+                                    },
+                                    "Dissolve" => Dialog::Dissolve {
+                                        by_field: String::new(),
+                                    },
+                                    _ => Dialog::Buffer {
+                                        radius_m: "500".to_string(),
+                                    },
+                                });
+                            }
+                            if let Some(dlg) = open {
+                                self.dialog = dlg;
+                            }
+                        });
+                    });
             });
     }
 
@@ -533,18 +640,6 @@ impl GisCraftApp {
                 settings_view::ui_llm_settings(ui, &mut self.settings, &mut self.chat_dock);
                 return;
             }
-            let shown: usize = self
-                .features
-                .iter()
-                .filter(|f| self.is_visible(f.layer_id.as_str()))
-                .count();
-            ui.heading(crate::trf(
-                "Map canvas ({shown} points, z{zoom}, zoom: wheel)",
-                &[
-                    ("shown", shown.to_string().as_str()),
-                    ("zoom", format!("{:.1}", self.zoom).as_str()),
-                ],
-            ));
             let (resp, painter) =
                 ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
             let rect = resp.rect;
@@ -627,6 +722,13 @@ impl GisCraftApp {
                                 ));
                             }
                             painter.add(egui::Shape::closed_line(
+                                pts.clone(),
+                                egui::Stroke::new(
+                                    sym.line_width + 2.5,
+                                    crate::look::casing(sym.opacity),
+                                ),
+                            ));
+                            painter.add(egui::Shape::closed_line(
                                 pts,
                                 egui::Stroke::new(sym.line_width, color),
                             ));
@@ -675,6 +777,13 @@ impl GisCraftApp {
                                 );
                             } else {
                                 painter.add(egui::Shape::line(
+                                    pts.clone(),
+                                    egui::Stroke::new(
+                                        sym.line_width + 2.5,
+                                        crate::look::casing(sym.opacity),
+                                    ),
+                                ));
+                                painter.add(egui::Shape::line(
                                     pts,
                                     egui::Stroke::new(sym.line_width, color),
                                 ));
@@ -694,6 +803,7 @@ impl GisCraftApp {
                             continue;
                         }
                         let r = sym.point_radius;
+                        painter.circle_filled(pos, r + 2.7, crate::look::casing(sym.opacity));
                         painter.circle_filled(
                             pos,
                             r + 1.5,
@@ -719,78 +829,24 @@ impl GisCraftApp {
                         &rect,
                     );
                     if rect.contains(pos) {
-                        painter.text(
+                        crate::look::halo_text(
+                            &painter,
                             pos + egui::Vec2::new(6.0, -6.0),
                             egui::Align2::LEFT_BOTTOM,
-                            feat.name.clone(),
-                            egui::FontId::proportional(11.0),
-                            egui::Color32::WHITE,
+                            &feat.name,
+                            12.0,
+                            self.dark_map(),
                         );
                     }
                 }
             }
             self.paint_here(&painter, rect);
-            painter.rect_stroke(
+            crate::look::map_furniture(
+                &painter,
                 rect,
-                0.0,
-                egui::Stroke::new(1.5, egui::Color32::WHITE),
-                egui::StrokeKind::Inside,
+                &self.skin.palette(),
+                tiles::nice_scale_bar(tiles::meters_per_pixel(self.center_lat, self.zoom), 140.0),
             );
-            painter.text(
-                rect.right_bottom() + egui::Vec2::new(-8.0, -20.0),
-                egui::Align2::RIGHT_BOTTOM,
-                "(c) OpenStreetMap contributors",
-                egui::FontId::proportional(10.0),
-                egui::Color32::WHITE,
-            );
-            // Scale bar (bottom-left) + north arrow (top-right): QGIS chrome.
-            {
-                let mpp = tiles::meters_per_pixel(self.center_lat, self.zoom);
-                let (bar_m, bar_px) = tiles::nice_scale_bar(mpp, 140.0);
-                if bar_px > 20.0 {
-                    let base = rect.left_bottom() + egui::Vec2::new(14.0, -20.0);
-                    let end = base + egui::Vec2::new(bar_px as f32, 0.0);
-                    painter.line_segment([base, end], egui::Stroke::new(2.0, egui::Color32::WHITE));
-                    for x in [base.x, end.x] {
-                        painter.line_segment(
-                            [
-                                egui::Pos2::new(x, base.y - 4.0),
-                                egui::Pos2::new(x, base.y + 4.0),
-                            ],
-                            egui::Stroke::new(2.0, egui::Color32::WHITE),
-                        );
-                    }
-                    let label = if bar_m >= 1000.0 {
-                        format!("{:.0} km", bar_m / 1000.0)
-                    } else {
-                        format!("{:.0} m", bar_m)
-                    };
-                    painter.text(
-                        end + egui::Vec2::new(6.0, 0.0),
-                        egui::Align2::LEFT_CENTER,
-                        label,
-                        egui::FontId::proportional(11.0),
-                        egui::Color32::WHITE,
-                    );
-                }
-                let nc = rect.right_top() + egui::Vec2::new(-30.0, 34.0);
-                painter.add(egui::Shape::convex_polygon(
-                    vec![
-                        nc + egui::Vec2::new(0.0, -10.0),
-                        nc + egui::Vec2::new(-6.0, 6.0),
-                        nc + egui::Vec2::new(6.0, 6.0),
-                    ],
-                    egui::Color32::WHITE,
-                    egui::Stroke::NONE,
-                ));
-                painter.text(
-                    nc + egui::Vec2::new(0.0, -12.0),
-                    egui::Align2::CENTER_BOTTOM,
-                    "N",
-                    egui::FontId::proportional(12.0),
-                    egui::Color32::WHITE,
-                );
-            }
             // Wheel zoom (QGIS default: plain wheel zooms; Ctrl+wheel and
             // pinch arrive as a multiplicative factor - egui routes
             // Ctrl+scroll into zoom_delta and leaves the scroll channel

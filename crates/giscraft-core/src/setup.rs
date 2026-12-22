@@ -41,6 +41,13 @@ pub struct GisSetup {
     /// Map colours: "light", "dark", or None to follow the skin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map_style: Option<String>,
+    /// Show the start page at launch. None means yes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_page: Option<bool>,
+    /// Choices were saved (language, skin, start page) but the first-run setup
+    /// was not finished, so the start page still offers it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_pending: bool,
     #[serde(default)]
     pub completed_epoch: i64,
 }
@@ -59,6 +66,8 @@ impl Default for GisSetup {
             home: None,
             locale: None,
             map_style: None,
+            start_page: None,
+            setup_pending: false,
             completed_epoch: 0,
         }
     }

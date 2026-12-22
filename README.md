@@ -5,7 +5,7 @@
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio-purple)
 ![ArtCraft harness](https://img.shields.io/badge/ArtCraft-harness-green)
 
-> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/giscraft/releases/download/v0.5.0/giscraft-manual-v0.5.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/giscraft/releases/download/v0.5.0/giscraft-manual-v0.5.0.pdf) ([source files](docs/booklet/)).
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/giscraft/releases/download/v0.6.0/giscraft-manual-v0.6.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/giscraft/releases/download/v0.6.0/giscraft-manual-v0.6.0.pdf) ([source files](docs/booklet/)).
 
 ## Install
 
@@ -31,6 +31,11 @@ GISCraft is a clean-room native Rust implementation. No external GPL/LGPL GIS co
 
 ## Preview
 
+![Start page with place search, four large cards, recent projects and skins](docs/screenshots/01_giscraft_studio.png)
+
+![Map with a cafe layer on the night map, layers left, styling and toolbox right](docs/screenshots/02_vienna_map_preview.png)
+*Demo data on live tiles. Streets: (c) OpenStreetMap contributors.*
+
 ![First light: 29 live Vienna pharmacies over OSM tiles](docs/map-preview.png)
 *Rendered headless by the app itself (`--smoke` BMP preview). Streets: (c) OpenStreetMap contributors.*
 
@@ -40,6 +45,7 @@ GISCraft is a clean-room native Rust implementation. No external GPL/LGPL GIS co
 command bus. SQLite project file *is* the project (our `.qgz`). Zero ports
 for the native track; no accounts, no keys (Photon/Overpass/tiles are keyless).
 
+- Start page (F2): place search, big cards for the common jobs, recent projects, language and skin
 - Geocode places (Photon live, offline table of 15 cities), search the map
 - Find places (F3): pick "Pharmacies", "Playgrounds", "Public toilets" and 23 more in plain words; results for the visible area appear on the map and in a nearest-first list
 - Query OpenStreetMap via fenced Overpass builder (dry-run QL or live execute)

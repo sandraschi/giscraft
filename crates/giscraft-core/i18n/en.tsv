@@ -337,12 +337,10 @@
 	Zoom:	Zoom:
 	No home view set: empty projects open on Vienna.	No home view set: empty projects open on Vienna.
 	A desktop GIS that stays on your machine	A desktop GIS that stays on your machine
-	Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.
 	Plan your map work	Plan your map work
 	The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.	The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer.
 	Honest about the network	Honest about the network
 	The next steps test the online services for real. If one is down you will see why, not a spinner.	The next steps test the online services for real. If one is down you will see why, not a spinner.
-	Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.
 	Light or dark:	Light or dark:
 	Checking...	Checking...
 	Not checked yet.	Not checked yet.
@@ -412,7 +410,6 @@
 	Select a layer to style its symbol color.	Select a layer to style its symbol color.
 	Processing Toolbox	Processing Toolbox
 	Search:	Search:
-	Search algorithms. Click to run (dialog opens).	Search algorithms. Click to run (dialog opens).
 	Overpass tag query into a new layer	Overpass tag query into a new layer
 	Photon search into a point layer	Photon search into a point layer
 	Buffer points, lines or polygons in meters	Buffer points, lines or polygons in meters
@@ -424,7 +421,6 @@
 	True-distance circle, ellipse or line	True-distance circle, ellipse or line
 	Match curves to ADS-B tracks (colsto method)	Match curves to ADS-B tracks (colsto method)
 	<- Back to map	<- Back to map
-	Map canvas ({shown} points, z{zoom}, zoom: wheel)	Map canvas ({shown} points, z{zoom}, zoom: wheel)
 	show/hide {n} layers	show/hide {n} layers
 	color of {id}	color of {id}
 	style of {id}	style of {id}
@@ -501,3 +497,31 @@
 	Import Geotagged Photos (EXIF)...	Import Geotagged Photos (EXIF)...
 	Export Layer as GPX...	Export Layer as GPX...
 	Add Offline MBTiles...	Add Offline MBTiles...
+	Start Page (F2)	Start Page (F2)
+	Explore, plan and find your way. Your maps stay on your machine.	Explore, plan and find your way. Your maps stay on your machine.
+	Place, address or lat, lng	Place, address or lat, lng
+	First time here?	First time here?
+	Check the online services and pick a home view. Takes a minute.	Check the online services and pick a home view. Takes a minute.
+	Start setup	Start setup
+	Find places nearby	Find places nearby
+	Cafes, pharmacies, playgrounds: pick one and see it on the map.	Cafes, pharmacies, playgrounds: pick one and see it on the map.
+	Get directions	Get directions
+	On foot, by bike, by car or by train, from offline data.	On foot, by bike, by car or by train, from offline data.
+	Open data	Open data
+	GeoJSON, CSV, GPX, KML, photos, offline maps or a project.	GeoJSON, CSV, GPX, KML, photos, offline maps or a project.
+	Explore the map	Explore the map
+	Pan, zoom and style your layers.	Pan, zoom and style your layers.
+	Show this page at start	Show this page at start
+	Tip: drop a file anywhere on the window to open it.	Tip: drop a file anywhere on the window to open it.
+	This project	This project
+	Layers: {layers}, features: {features}	Layers: {layers}, features: {features}
+	Recent projects	Recent projects
+	Language and look	Language and look
+	Maps, data and projects	Maps, data and projects
+	Show or hide	Show or hide
+	Get data	Get data
+	Find the way	Find the way
+	Edit shapes	Edit shapes
+	Analyse	Analyse
+	Find places, get directions, load GeoJSON, CSV, GPX, KML and photos, analyse and style them, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	Find places, get directions, load GeoJSON, CSV, GPX, KML and photos, analyse and style them, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.
+	Pick a skin for menus, panels and windows (with a dark skin the map gets a night version too). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	Pick a skin for menus, panels and windows (with a dark skin the map gets a night version too). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.

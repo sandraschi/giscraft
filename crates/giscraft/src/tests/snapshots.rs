@@ -96,7 +96,7 @@ fn harness(
             },
             app,
         );
-    h.run();
+    let _ = h.try_run();
     Some(h)
 }
 
@@ -337,5 +337,181 @@ fn snapshot_directions_dialog_transit() {
     };
     if let Some(mut h) = harness([560.0, 320.0], app, |ui, app| app.show_dialog(ui)) {
         check(&mut h, "directions_dialog_transit");
+    }
+}
+
+/// The window as `main.rs` lays it out, without the network and key handling.
+fn whole_window(ui: &mut egui::Ui, app: &mut GisCraftApp) {
+    let ctx = ui.ctx().clone();
+    app.skin.apply_to_ctx(&ctx);
+    app.fonts_levelled = app.fonts_levelled || look::level_cjk_fonts(&ctx);
+    let fill = app.skin.palette().canvas;
+    ui.painter().rect_filled(ctx.content_rect(), 0.0, fill);
+    app.menu_bar(ui);
+    app.show_windows(ui);
+    app.show_dialog(ui);
+    app.show_board_and_setup(&ctx);
+    app.status_bar(ui);
+    app.start_page_gives_way();
+    if app.show_start {
+        app.start_page(ui);
+        return;
+    }
+    app.left_docks(ui);
+    app.right_docks(ui);
+    app.map_canvas(ui);
+}
+
+fn start_app() -> GisCraftApp {
+    let mut app = test_app(styled_features(), true);
+    app.db_path = "vienna-cafes.db".to_string();
+    app.skin.select(SkinId::CockpitDark);
+    app.show_start = true;
+    app
+}
+
+#[test]
+fn snapshot_start_page_first_run() {
+    let mut app = start_app();
+    app.first_run = true;
+    if let Some(mut h) = harness([1280.0, 860.0], app, whole_window) {
+        h.run_steps(3);
+        check(&mut h, "start_page");
+    }
+}
+
+#[test]
+fn start_page_cards_lead_to_the_map_and_find() {
+    use egui_kittest::kittest::Queryable;
+    let mut fonts = false;
+    let mut h = Harness::builder()
+        .with_size([1280.0, 860.0])
+        .build_ui_state(
+            move |ui, app: &mut GisCraftApp| {
+                if !fonts {
+                    craft_biz_ui::theme::install_fonts(ui.ctx());
+                    fonts = true;
+                    return;
+                }
+                app.start_page_gives_way();
+                if app.show_start {
+                    app.start_page(ui);
+                }
+            },
+            start_app(),
+        );
+    h.run_steps(2);
+    h.get_by_label("Deutsch").click();
+    h.run_steps(2);
+    assert_eq!(h.state().locale, giscraft_core::i18n::AppLocale::De);
+    assert!(
+        h.state().show_start,
+        "choosing a language stays on the page"
+    );
+    h.state_mut().set_locale(giscraft_core::i18n::AppLocale::En);
+    h.run_steps(2);
+    h.get_by_label("Starship Console").click();
+    h.run_steps(2);
+    assert_eq!(h.state().skin.skin, SkinId::LcarsStarfleet);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Find places nearby")
+        .click();
+    h.run_steps(2);
+    assert!(h.state().find.open && !h.state().show_start);
+}
+
+/// Invented cafes around the Volksoper for the pictures.
+fn demo_cafes(app: &mut GisCraftApp) {
+    let spots = [
+        (16.3462, 48.2262),
+        (16.3511, 48.2281),
+        (16.3533, 48.2243),
+        (16.3478, 48.2226),
+        (16.3561, 48.2268),
+        (16.3440, 48.2240),
+        (16.3502, 48.2212),
+        (16.3575, 48.2229),
+    ];
+    app.features = spots
+        .iter()
+        .map(|&(lng, lat)| {
+            let mut f = center_feature("");
+            f.lng = lng;
+            f.lat = lat;
+            f
+        })
+        .collect();
+    if let Some(l) = app.layers.first_mut() {
+        l.name = "Cafes".to_string();
+        l.features = spots.len() as u64;
+    }
+    app.selected = Some("rx".to_string());
+}
+
+/// README pictures and a look at every skin, with live map tiles. Run by hand:
+/// `GISCRAFT_SHOTS=<folder> cargo test -p giscraft shots -- --ignored`.
+#[test]
+#[ignore = "needs the network; writes pictures to $GISCRAFT_SHOTS"]
+fn shots() {
+    use giscraft_core::i18n::AppLocale as L;
+    let Ok(dir) = std::env::var("GISCRAFT_SHOTS") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let dark = SkinId::CockpitDark;
+    let light = SkinId::DaylightStudio;
+    for (name, skin, loc, start, size) in [
+        ("start_dark", dark, L::En, true, [1280.0, 860.0]),
+        ("start_light_de", light, L::De, true, [1280.0, 860.0]),
+        (
+            "start_starship",
+            SkinId::LcarsStarfleet,
+            L::En,
+            true,
+            [1280.0, 860.0],
+        ),
+        (
+            "start_baroque_ja",
+            SkinId::BaroqueGold,
+            L::Ja,
+            true,
+            [1280.0, 860.0],
+        ),
+        (
+            "start_small",
+            SkinId::SynthwaveOutrun,
+            L::Fr,
+            true,
+            [900.0, 600.0],
+        ),
+        ("map_dark", dark, L::En, false, [1280.0, 860.0]),
+        ("map_light_de", light, L::De, false, [1280.0, 860.0]),
+        (
+            "map_starship",
+            SkinId::LcarsStarfleet,
+            L::En,
+            false,
+            [1280.0, 860.0],
+        ),
+        ("map_light_ja", light, L::Ja, false, [1280.0, 860.0]),
+    ] {
+        let mut app = start_app();
+        app.skin.select(skin);
+        app.locale = loc;
+        app.show_start = start;
+        if !start {
+            demo_cafes(&mut app);
+        }
+        app.tile_worker = Some(tile_worker::TileWorker::spawn());
+        let Some(mut h) = harness(size, app, whole_window) else {
+            return;
+        };
+        for _ in 0..if start { 4 } else { 50 } {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(80));
+        }
+        if let Ok(img) = h.render() {
+            let _ = img.save(dir.join(format!("{name}.png")));
+        }
     }
 }

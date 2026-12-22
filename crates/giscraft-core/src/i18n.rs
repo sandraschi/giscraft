@@ -512,6 +512,18 @@ mod tests {
                 }
             }
         }
+        // `selectable_label(on, "text")`: the text is the second argument.
+        for (file, body) in app_sources() {
+            for (at, _) in body.match_indices(".selectable_label(") {
+                let call: String = body[at..].chars().take(160).collect();
+                let call = call.split(';').next().unwrap_or("");
+                if let Some(c) = call.find(", \"") {
+                    if let Some(k) = literal_at(call, c + 1) {
+                        found.push(format!("{file}: selectable_label {k:?}"));
+                    }
+                }
+            }
+        }
         assert!(
             found.is_empty(),
             "wrap these in tr():\n{}",

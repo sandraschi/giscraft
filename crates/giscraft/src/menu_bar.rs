@@ -279,6 +279,13 @@ impl GisCraftApp {
                             self.status = "reset".to_string();
                         }
                         ui.separator();
+                        if ui
+                            .selectable_label(self.show_start, tr("Start Page (F2)"))
+                            .clicked()
+                        {
+                            self.show_start = !self.show_start;
+                            ui.close();
+                        }
                         ui.menu_button(tr("Panels"), |ui| {
                             if ui
                                 .selectable_label(self.show_left_panel, tr("Layers Panel (F7)"))
@@ -356,11 +363,7 @@ impl GisCraftApp {
                                 let on = current.as_deref() == value;
                                 if ui.selectable_label(on, tr(label)).clicked() {
                                     self.setup.map_style = value.map(str::to_string);
-                                    if let Err(e) =
-                                        self.setup.save(&giscraft_core::setup::setup_path())
-                                    {
-                                        self.push_log(format!("map colours not saved: {e}"));
-                                    }
+                                    self.save_choices();
                                     ui.close();
                                 }
                             }
@@ -659,20 +662,23 @@ impl GisCraftApp {
                 switch_on_hover(ui.ctx(), &titles);
 
                 ui.separator();
-                if ui
-                    .selectable_label(self.chat_dock.open, tr("Chat (Ctrl+J)"))
-                    .clicked()
-                {
-                    self.chat_dock.open = !self.chat_dock.open;
-                }
-                if ui
-                    .selectable_label(self.find.open, tr("Find places (F3)"))
-                    .on_hover_text(crate::tr(
-                        "Cafes, pharmacies, playgrounds... in the visible map area",
-                    ))
-                    .clicked()
-                {
-                    self.find.toggle();
+                // Narrow windows keep the menus and the language box; both are in the menus too.
+                if ui.available_width() > 360.0 {
+                    if ui
+                        .selectable_label(self.chat_dock.open, tr("Chat (Ctrl+J)"))
+                        .clicked()
+                    {
+                        self.chat_dock.open = !self.chat_dock.open;
+                    }
+                    if ui
+                        .selectable_label(self.find.open, tr("Find places (F3)"))
+                        .on_hover_text(crate::tr(
+                            "Cafes, pharmacies, playgrounds... in the visible map area",
+                        ))
+                        .clicked()
+                    {
+                        self.find.toggle();
+                    }
                 }
                 if skins::theme_toggle_button(ui, self.skin.skin.is_light()) {
                     self.skin.toggle_daylight();
@@ -687,7 +693,7 @@ impl GisCraftApp {
                         .selected_text(label)
                         .show_ui(ui, |ui| {
                             for loc_item in giscraft_core::i18n::AppLocale::all() {
-                                let text = loc_item.display_name();
+                                let text = crate::look::language_name(*loc_item);
                                 let _ = ui.selectable_value(&mut self.locale, *loc_item, text);
                             }
                         })
@@ -700,11 +706,7 @@ impl GisCraftApp {
                             )
                         });
                     if self.locale != before {
-                        giscraft_core::i18n::set_active(self.locale);
-                        self.setup.locale = Some(self.locale.code().to_string());
-                        if let Err(e) = self.setup.save(&giscraft_core::setup::setup_path()) {
-                            self.push_log(format!("language not saved: {e}"));
-                        }
+                        self.set_locale(self.locale);
                     }
                 });
             });

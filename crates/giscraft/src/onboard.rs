@@ -224,6 +224,7 @@ impl Onboarding {
         if let Some(h) = &mut d.home {
             h.zoom = self.home_zoom;
         }
+        d.setup_pending = false;
         d
     }
 
@@ -478,7 +479,7 @@ fn welcome(ui: &mut egui::Ui) {
             .size(18.0)
             .strong(),
     );
-    ui.label(tr("Load GeoJSON and CSV, pull OpenStreetMap features, buffer, grid and measure, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude."));
+    ui.label(tr("Find places, get directions, load GeoJSON, CSV, GPX, KML and photos, analyse and style them, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude."));
     ui.add_space(6.0);
     ui.label(RichText::new(tr("Plan your map work")).strong());
     ui.label(tr("The Project Board (F9) keeps cards in the project file next to the layers. A card can point at a layer."));
@@ -488,7 +489,7 @@ fn welcome(ui: &mut egui::Ui) {
 }
 
 fn look_step(ui: &mut egui::Ui, skin: &mut SkinState) {
-    ui.label(tr("Pick a skin for menus, panels and windows (the map keeps its own colours). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast."));
+    ui.label(tr("Pick a skin for menus, panels and windows (with a dark skin the map gets a night version too). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast."));
     ui.horizontal_wrapped(|ui| {
         for id in SkinId::ALL {
             if ui.selectable_label(skin.skin == id, id.label()).clicked() {

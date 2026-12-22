@@ -37,50 +37,229 @@ pub(crate) fn tool_row(
     about: &str,
 ) -> egui::Response {
     let width = ui.available_width();
+    let text_w = width - 22.0;
     let name_g = ui.painter().layout(
         name.to_string(),
         FontId::proportional(14.0),
         pal.text_primary,
-        width - 20.0,
+        text_w,
     );
     let about_g = ui.painter().layout(
         about.to_string(),
         FontId::proportional(12.0),
         pal.text_secondary,
-        width - 20.0,
-    );
-    let height = name_g.size().y + about_g.size().y + 12.0;
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
-    let hovered = response.hovered();
-    let painter = ui.painter();
-    painter.rect(
-        rect,
-        CornerRadius::same(6),
-        pal.card_fill,
-        Stroke::new(
-            if hovered { 1.5 } else { 1.0 },
-            if hovered {
-                pal.accent_a
-            } else {
-                pal.card_border
-            },
-        ),
-        egui::StrokeKind::Inside,
-    );
-    painter.circle_filled(
-        rect.min + Vec2::new(9.0, 6.0 + name_g.size().y / 2.0),
-        3.0,
-        pal.accent_a,
+        text_w,
     );
     let name_h = name_g.size().y;
-    painter.galley(rect.min + Vec2::new(16.0, 5.0), name_g, pal.text_primary);
+    let height = name_h + about_g.size().y + 10.0;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    let painter = ui.painter();
+    if response.hovered() || response.has_focus() {
+        painter.rect(
+            rect,
+            CornerRadius::same(6),
+            pal.accent_a.gamma_multiply(0.16),
+            Stroke::new(1.0, pal.accent_a),
+            egui::StrokeKind::Inside,
+        );
+    }
+    painter.circle_filled(
+        rect.min + Vec2::new(7.0, 5.0 + name_h / 2.0),
+        2.5,
+        pal.accent_a,
+    );
+    painter.galley(rect.min + Vec2::new(15.0, 4.0), name_g, pal.text_primary);
     painter.galley(
-        rect.min + Vec2::new(16.0, 6.0 + name_h),
+        rect.min + Vec2::new(15.0, 5.0 + name_h),
         about_g,
         pal.text_secondary,
     );
-    ui.add_space(3.0);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Dark edge under layer lines and points, so a pale colour stays visible on
+/// a light map.
+pub(crate) fn casing(opacity: f32) -> Color32 {
+    Color32::from_black_alpha(150).gamma_multiply(opacity)
+}
+
+/// Map label: white with a dark halo on a dark map, the reverse on a light one.
+pub(crate) fn halo_text(
+    painter: &egui::Painter,
+    pos: Pos2,
+    align: egui::Align2,
+    text: &str,
+    size: f32,
+    dark_map: bool,
+) {
+    let font = FontId::proportional(size);
+    let (ink, halo) = if dark_map {
+        (Color32::WHITE, Color32::from_black_alpha(220))
+    } else {
+        (
+            Color32::from_rgb(0x10, 0x16, 0x22),
+            Color32::from_white_alpha(235),
+        )
+    };
+    for (dx, dy) in [
+        (-1.0, -1.0),
+        (0.0, -1.3),
+        (1.0, -1.0),
+        (-1.3, 0.0),
+        (1.3, 0.0),
+        (-1.0, 1.0),
+        (0.0, 1.3),
+        (1.0, 1.0),
+    ] {
+        painter.text(pos + Vec2::new(dx, dy), align, text, font.clone(), halo);
+    }
+    painter.text(pos, align, text, font, ink);
+}
+
+/// Map credit, scale bar, north arrow and frame. Each sits on its own plate in
+/// skin colours, so it reads the same on light, dark and aerial maps.
+pub(crate) fn map_furniture(
+    painter: &egui::Painter,
+    map: Rect,
+    pal: &SkinPalette,
+    (bar_m, bar_px): (f64, f64),
+) {
+    let plate = |r: Rect| {
+        painter.rect(
+            r,
+            CornerRadius::same(5),
+            pal.card_fill.gamma_multiply(0.92),
+            Stroke::new(1.0, pal.card_border),
+            egui::StrokeKind::Inside,
+        );
+    };
+    painter.rect_stroke(
+        map,
+        0.0,
+        Stroke::new(1.0, pal.card_border),
+        egui::StrokeKind::Inside,
+    );
+
+    let credit = painter.layout_no_wrap(
+        "(c) OpenStreetMap contributors".to_string(),
+        FontId::proportional(11.0),
+        pal.text_primary,
+    );
+    let size = credit.size() + Vec2::new(14.0, 6.0);
+    let r = Rect::from_min_size(map.right_bottom() - size - Vec2::splat(8.0), size);
+    plate(r);
+    painter.galley(r.min + Vec2::new(7.0, 3.0), credit, pal.text_primary);
+
+    if bar_px > 20.0 {
+        let label = if bar_m >= 1000.0 {
+            format!("{:.0} km", bar_m / 1000.0)
+        } else {
+            format!("{bar_m:.0} m")
+        };
+        let text = painter.layout_no_wrap(label, FontId::proportional(12.0), pal.text_primary);
+        let bar = bar_px as f32;
+        let size = Vec2::new(bar + text.size().x + 26.0, text.size().y + 8.0);
+        let r = Rect::from_min_size(
+            Pos2::new(map.left() + 8.0, map.bottom() - size.y - 8.0),
+            size,
+        );
+        plate(r);
+        let line = Stroke::new(2.0, pal.text_primary);
+        let a = Pos2::new(r.left() + 9.0, r.center().y);
+        let b = a + Vec2::new(bar, 0.0);
+        painter.line_segment([a, b], line);
+        for p in [a, b] {
+            painter.line_segment([p - Vec2::new(0.0, 4.0), p + Vec2::new(0.0, 4.0)], line);
+        }
+        painter.galley(
+            Pos2::new(b.x + 8.0, r.center().y - text.size().y / 2.0),
+            text,
+            pal.text_primary,
+        );
+    }
+
+    let r = Rect::from_min_size(
+        Pos2::new(map.right() - 38.0, map.top() + 8.0),
+        Vec2::new(30.0, 40.0),
+    );
+    plate(r);
+    painter.text(
+        r.center_top() + Vec2::new(0.0, 3.0),
+        egui::Align2::CENTER_TOP,
+        "N",
+        FontId::proportional(12.0),
+        pal.text_primary,
+    );
+    let c = r.center() + Vec2::new(0.0, 9.0);
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            c + Vec2::new(0.0, -7.0),
+            c + Vec2::new(-5.0, 6.0),
+            c + Vec2::new(5.0, 6.0),
+        ],
+        pal.accent_a,
+        Stroke::NONE,
+    ));
+}
+
+/// A language's own name, or its Latin spelling where this machine has no
+/// font for its script (egui refuses to draw a glyph no font has).
+pub(crate) fn language_name(locale: giscraft_core::i18n::AppLocale) -> &'static str {
+    static FOUND: std::sync::LazyLock<Vec<&'static str>> =
+        std::sync::LazyLock::new(craft_biz_ui::theme::cjk_fonts_found);
+    language_name_with(locale, &FOUND)
+}
+
+fn language_name_with(locale: giscraft_core::i18n::AppLocale, fonts: &[&str]) -> &'static str {
+    use giscraft_core::i18n::AppLocale;
+    let (key, latin) = match locale {
+        AppLocale::Ja => ("ui-cjk-ja", "Nihongo"),
+        AppLocale::Ko => ("ui-cjk-ko", "Hangugeo"),
+        AppLocale::Zh => ("ui-cjk-zh", "Zhongwen"),
+        _ => return short_name(locale),
+    };
+    if fonts.contains(&key) {
+        short_name(locale)
+    } else {
+        latin
+    }
+}
+
+/// "Deutsch (DE/AT/CH)" without the regions.
+fn short_name(locale: giscraft_core::i18n::AppLocale) -> &'static str {
+    locale.display_name().split(" (").next().unwrap_or_default()
+}
+
+/// How far each CJK face is moved down (share of the font size) to sit on the
+/// line of the Latin text next to it.
+fn cjk_drop(key: &str) -> f32 {
+    match key {
+        "ui-cjk-ko" => 0.06,
+        "ui-cjk-zh" => 0.24,
+        _ => 0.22,
+    }
+}
+
+/// Put Japanese, Chinese and Korean glyphs on the line of the Latin text next
+/// to them. Returns true once done (the fonts exist from the second frame on).
+pub(crate) fn level_cjk_fonts(ctx: &egui::Context) -> bool {
+    let keys = craft_biz_ui::theme::cjk_fonts_found();
+    if keys.is_empty() {
+        return true;
+    }
+    let mut defs = ctx.fonts(|f| f.definitions().clone());
+    let mut found = false;
+    for key in keys {
+        if let Some(data) = defs.font_data.get_mut(key) {
+            std::sync::Arc::make_mut(data).tweak.y_offset_factor = cjk_drop(key);
+            found = true;
+        }
+    }
+    if found {
+        ctx.set_fonts(defs);
+    }
+    found
 }
 
 /// What the navigation card says about the trip.
@@ -267,6 +446,17 @@ mod tests {
         assert!(!darkens(
             "https://server.arcgisonline.com/World_Imagery/{z}/{y}/{x}"
         ));
+    }
+
+    #[test]
+    fn languages_without_a_font_are_spelled_in_latin() {
+        use giscraft_core::i18n::AppLocale;
+        for &l in AppLocale::all() {
+            let name = language_name_with(l, &[]);
+            assert!(name.chars().all(|c| (c as u32) < 0x250), "{name}");
+        }
+        assert_eq!(language_name_with(AppLocale::De, &[]), "Deutsch");
+        assert_ne!(language_name_with(AppLocale::Ja, &["ui-cjk-ja"]), "Nihongo");
     }
 
     #[test]
