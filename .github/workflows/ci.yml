@@ -54,3 +54,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y pkg-config libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libgtk-3-dev
       - name: xtask ci
         run: cargo run -p xtask -- ci
+      # The runner's software renderer is not the GPU the references came from:
+      # keep the rendered and the difference pictures when a test fails.
+      - name: Keep snapshot differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-diffs-${{ matrix.os }}
+          path: |
+            giscraft/crates/giscraft/tests/snapshots/*.diff.png
+            giscraft/crates/giscraft/tests/snapshots/*.new.png
+          if-no-files-found: ignore
+          retention-days: 7
