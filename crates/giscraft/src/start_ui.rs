@@ -48,6 +48,7 @@ impl super::GisCraftApp {
             && (!matches!(self.dialog, Dialog::None)
                 || self.find.open
                 || self.board.open
+                || self.departures.open
                 || self.show_llm_settings
                 || self.pending.is_some())
         {

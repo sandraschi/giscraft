@@ -39,13 +39,16 @@ pub(crate) fn fit_view(
         max_lat = max_lat.max(feat.lat);
         // Lines and polygons fit their whole extent, not just the centroid
         // (a ring road fitted to its centre point opened at z19 on empty streets).
-        if let Some(Geom::Line(pts) | Geom::Poly(pts)) = parse_geom(feat) {
-            for (lng, lat) in pts {
-                min_lng = min_lng.min(lng);
-                max_lng = max_lng.max(lng);
-                min_lat = min_lat.min(lat);
-                max_lat = max_lat.max(lat);
-            }
+        let pts = match parse_geom(feat) {
+            Some(Geom::Line(pts)) => pts,
+            Some(Geom::Poly(mut rings)) => rings.swap_remove(0),
+            None => Vec::new(),
+        };
+        for (lng, lat) in pts {
+            min_lng = min_lng.min(lng);
+            max_lng = max_lng.max(lng);
+            min_lat = min_lat.min(lat);
+            max_lat = max_lat.max(lat);
         }
     }
     if !any {
@@ -217,9 +220,9 @@ pub(crate) fn render_preview(
         let c = layer_draw_color(layers, feat.layer_id.as_str());
         let (cr, cg, cb) = (c.r(), c.g(), c.b());
         match parse_geom(feat) {
-            Some(Geom::Poly(ring)) => {
+            Some(Geom::Poly(rings)) => {
                 // Ear-clipped fill first, outline on top.
-                let tris = triangulate::earcut_tris(&ring);
+                let (ring, tris) = triangulate::fill(&rings);
                 for t in tris.as_chunks::<3>().0 {
                     let [ia, ib, ic] = *t;
                     if let (Some(a), Some(b), Some(c)) = (ring.get(ia), ring.get(ib), ring.get(ic))
@@ -241,18 +244,17 @@ pub(crate) fn render_preview(
                         );
                     }
                 }
-                let pts: Vec<(i32, i32)> = ring
-                    .iter()
-                    .map(|(lng, lat)| {
-                        let p = project(*lng, *lat, clng, clat, zoom, &rect);
-                        (p.x.round() as i32, p.y.round() as i32)
-                    })
-                    .collect();
-                let n = pts.len();
-                for i in 0..n {
-                    let (x0, y0) = pts[i % n];
-                    let (x1, y1) = pts[(i + 1) % n];
-                    seg(&mut px, x0, y0, x1, y1, cb, cg, cr);
+                for ring in &rings {
+                    let pts: Vec<(i32, i32)> = ring
+                        .iter()
+                        .map(|(lng, lat)| {
+                            let p = project(*lng, *lat, clng, clat, zoom, &rect);
+                            (p.x.round() as i32, p.y.round() as i32)
+                        })
+                        .collect();
+                    for w in pts.windows(2) {
+                        seg(&mut px, w[0].0, w[0].1, w[1].0, w[1].1, cb, cg, cr);
+                    }
                 }
             }
             Some(Geom::Line(line)) => {

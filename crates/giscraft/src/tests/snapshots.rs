@@ -28,8 +28,18 @@ fn pick(
 /// session).
 fn renderer() -> Option<WgpuTestRenderer> {
     use egui_wgpu::wgpu::{Backend, DeviceType};
-    if let Ok(r) = std::panic::catch_unwind(WgpuTestRenderer::new) {
-        return Some(r);
+    // One at a time, and a software adapter that failed once is not tried
+    // again: WARP hung for good when several tests opened it at once on a
+    // machine where it cannot create a device, and costs seconds each time.
+    static SOFTWARE_WORKS: std::sync::Mutex<bool> = std::sync::Mutex::new(true);
+    let mut software = SOFTWARE_WORKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if *software {
+        if let Ok(r) = std::panic::catch_unwind(WgpuTestRenderer::new) {
+            return Some(r);
+        }
+        *software = false;
     }
     [
         (Backend::Dx12, DeviceType::DiscreteGpu),
@@ -423,6 +433,211 @@ fn start_page_cards_lead_to_the_map_and_find() {
     assert!(h.state().find.open && !h.state().show_start);
 }
 
+/// An invented board: times, lines and stops are made up.
+fn demo_board() -> departures_ui::Fresh {
+    let row = |line: &str, color: &str, toward: &str, stop: &str, min: u32, walk: u32| {
+        giscraft_core::transit::Departure {
+            line: line.to_string(),
+            color: Some(color.to_string()),
+            toward: toward.to_string(),
+            stop: stop.to_string(),
+            stop_at: (16.35, 48.225),
+            meters: f64::from(walk) * 60.0,
+            walk_s: walk * 60,
+            depart_s: 9 * 3600 + min * 60 + 30,
+        }
+    };
+    departures_ui::Fresh {
+        label: "Demo Square".to_string(),
+        at: (16.35, 48.225),
+        now_s: 9 * 3600,
+        asof: std::time::Instant::now(),
+        rows: vec![
+            row("U9", "#9D6830", "Harbour", "Demo Square", 2, 1),
+            row("41", "#C00A14", "Hill Terminus", "Mill Lane", 3, 3),
+            row("N8", "#FFD23F", "Old Town", "Demo Square", 7, 1),
+            row(
+                "40A",
+                "#1F4E9D",
+                "Lakeside via University",
+                "Mill Lane",
+                12,
+                3,
+            ),
+        ],
+    }
+}
+
+#[test]
+fn snapshot_departures_board() {
+    let mut app = test_app(Vec::new(), true);
+    app.transit_gtfs = "demo.zip".to_string();
+    app.departures.open = true;
+    app.departures.place = "Demo Square".to_string();
+    app.departures.fresh = Some(demo_board());
+    if let Some(mut h) = harness([640.0, 360.0], app, |ui, app| {
+        app.departures_window(ui.ctx())
+    }) {
+        check(&mut h, "departures_board");
+    }
+}
+
+#[test]
+fn snapshot_reach_dialog() {
+    let mut app = test_app(Vec::new(), true);
+    app.routing_pbf = "austria-latest.osm.pbf".to_string();
+    app.open_reach();
+    if let Some(mut h) = harness([600.0, 340.0], app, |ui, app| app.show_dialog(ui)) {
+        check(&mut h, "reach_dialog");
+    }
+}
+
+/// Reachable areas as the worker delivers them: three times, the first two
+/// around a pond nobody can cross.
+fn reach_app() -> GisCraftApp {
+    use giscraft_core::reach::{bands, features, Reach, Spot, LAYER};
+    let from = giscraft_core::navigate::Resolved {
+        lng: 16.35,
+        lat: 48.225,
+        label: "Demo Square".to_string(),
+    };
+    let (kx, ky) = (111_320.0 * 48.225_f64.to_radians().cos(), 111_320.0);
+    let mut spots = Vec::new();
+    for i in -14_i32..=14 {
+        for j in -10_i32..=10 {
+            let (x, y) = (f64::from(i) * 60.0, f64::from(j) * 60.0);
+            if (x - 250.0).hypot(y - 60.0) < 170.0 {
+                continue;
+            }
+            spots.push(Spot {
+                at: (16.35 + x / kx, 48.225 + y / ky),
+                secs: (x.abs() + y.abs()) / 1.33,
+                mps: 1.33,
+                radius_m: 60.0,
+            });
+        }
+    }
+    let r = Reach {
+        mode: "foot".to_string(),
+        bands: bands(&spots, &[4, 8, 12], 15.0).unwrap_or_default(),
+        clipped: false,
+    };
+    let feats = features(&r, &from)
+        .into_iter()
+        .map(|f| store::StoredFeature {
+            layer_id: LAYER.to_string(),
+            name: f.name,
+            kind: f.kind,
+            lng: f.lng,
+            lat: f.lat,
+            geom_json: f.geom_json,
+            props: f.props,
+        })
+        .collect();
+    let mut app = test_app(feats, true);
+    if let Some(l) = app.layers.first_mut() {
+        l.id = LAYER.to_string();
+        l.name = "Demo Square, on foot".to_string();
+        l.classify = giscraft_core::reach::classification().to_json();
+    }
+    app.recompute_classes();
+    app.rebuild_index();
+    app
+}
+
+#[test]
+fn snapshot_reachable_areas() {
+    if let Some(mut h) = harness([800.0, 600.0], reach_app(), |ui, app| app.map_canvas(ui)) {
+        h.run();
+        check(&mut h, "reachable_areas");
+    }
+}
+
+#[test]
+fn reachable_areas_carry_a_legend_and_leave_the_pond_out() {
+    let app = reach_app();
+    let legend: Vec<&str> = app
+        .class_results
+        .get("reach")
+        .map(|c| c.legend.iter().map(|e| e.label.as_str()).collect())
+        .unwrap_or_default();
+    assert_eq!(legend, ["4", "8", "12"]);
+    let rect = test_rect();
+    let at = |lng: f64, lat: f64| {
+        let pos = project(lng, lat, app.center_lng, app.center_lat, app.zoom, &rect);
+        app.pick_at(pos, &rect).map(|(_, h)| h.name)
+    };
+    let kx = 111_320.0 * 48.225_f64.to_radians().cos();
+    let pond = at(16.35 + 250.0 / kx, 48.225 + 60.0 / 111_320.0);
+    assert_eq!(pond, None, "the pond is not reachable");
+    assert_eq!(
+        at(16.35 - 120.0 / kx, 48.225).as_deref(),
+        Some("4 min on foot")
+    );
+}
+
+#[test]
+fn reach_and_board_refuse_unusable_input() {
+    let mut app = test_app(Vec::new(), true);
+    app.routing_pbf = String::new();
+    app.transit_gtfs = String::new();
+    app.open_reach();
+    let Dialog::Reach(ask) = std::mem::replace(&mut app.dialog, Dialog::None) else {
+        return;
+    };
+    assert_eq!(
+        ask.from, "48.22500, 16.35000",
+        "no position: the map centre"
+    );
+    let bad = reach_ui::Ask {
+        minutes: "soon".to_string(),
+        ..ask.clone()
+    };
+    assert!(!app.run_reach(bad));
+    assert!(!app.run_reach(ask), "no extract");
+    assert!(app.pending.is_none());
+    app.departures.place = "here".to_string();
+    app.look_up_departures();
+    assert!(app.departures.fresh.is_none());
+}
+
+/// Every help page in every language, with what the fonts can draw.
+#[test]
+fn help_pages_draw_in_every_language() {
+    use giscraft_core::i18n::AppLocale;
+    let cjk = !craft_biz_ui::theme::cjk_fonts_found().is_empty();
+    for &loc in AppLocale::all() {
+        if !cjk && matches!(loc, AppLocale::Ja | AppLocale::Ko | AppLocale::Zh) {
+            continue;
+        }
+        let mut app = test_app(Vec::new(), true);
+        app.locale = loc;
+        app.help.open_tab(help_view::HelpTab::GetStarted);
+        let mut fonts = false;
+        // Layout only (no renderer): egui stops on a glyph no font has.
+        let mut h = Harness::builder().with_size([900.0, 640.0]).build_ui_state(
+            move |ui, app: &mut GisCraftApp| {
+                if !fonts {
+                    craft_biz_ui::theme::install_fonts(ui.ctx());
+                    fonts = true;
+                    return;
+                }
+                giscraft_core::i18n::set_thread_locale(app.locale);
+                app.help.show_help_center(ui.ctx());
+                app.help.show_shortcuts_modal(ui.ctx());
+                app.help.show_licenses_modal(ui.ctx());
+            },
+            app,
+        );
+        h.state_mut().help.show_shortcuts = true;
+        h.state_mut().help.show_licenses = true;
+        for &tab in help_view::HelpTab::ALL {
+            h.state_mut().help.open_tab(tab);
+            h.step();
+        }
+    }
+}
+
 /// Invented cafes around the Volksoper for the pictures.
 fn demo_cafes(app: &mut GisCraftApp) {
     let spots = [
@@ -518,4 +733,35 @@ fn shots() {
             let _ = img.save(dir.join(format!("{name}.png")));
         }
     }
+    let window = |name: &str, app: GisCraftApp, size: [f32; 2]| {
+        let Some(mut h) = harness(size, app, |ui, app| {
+            whole_window(ui, app);
+            app.departures_window(ui.ctx());
+        }) else {
+            return;
+        };
+        for _ in 0..50 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(80));
+        }
+        if let Ok(img) = h.render() {
+            let _ = img.save(dir.join(format!("{name}.png")));
+        }
+    };
+    for (name, loc) in [("help_en", L::En), ("help_de", L::De), ("help_ja", L::Ja)] {
+        let mut app = start_app();
+        app.show_start = false;
+        app.locale = loc;
+        app.help.open_tab(help_view::HelpTab::GetStarted);
+        window(name, app, [1100.0, 760.0]);
+    }
+    let mut app = reach_app();
+    app.selected = Some("reach".to_string());
+    app.tile_template = tiles::tile_url_template();
+    app.tile_worker = Some(tile_worker::TileWorker::spawn());
+    app.transit_gtfs = "demo.zip".to_string();
+    app.departures.open = true;
+    app.departures.place = "Demo Square".to_string();
+    app.departures.fresh = Some(demo_board());
+    window("reach_and_board", app, [1280.0, 860.0]);
 }

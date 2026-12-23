@@ -21,6 +21,55 @@ pub(crate) type TransitSlot =
 /// The graph in memory and the extract it came from.
 pub(crate) type GraphSlot = Arc<Mutex<Option<(String, Arc<Graph>)>>>;
 
+/// The street graph for `need`: the one in memory when it fits, else from
+/// the cache or freshly prepared, and then kept in memory.
+pub(crate) fn load_graph(
+    slot: &GraphSlot,
+    pbf: &str,
+    need: giscraft_core::geo::Bbox,
+    mode: Profile,
+) -> Result<Arc<Graph>, String> {
+    let held = slot.lock().ok().and_then(|s| s.clone());
+    if let Some((p, g)) = held {
+        if p == pbf && g.profile() == mode && g.covers(&need) {
+            return Ok(g);
+        }
+    }
+    let (g, _) = Graph::open_covering(std::path::Path::new(pbf), Some(need), mode)
+        .map_err(|e| e.to_string())?;
+    let g = Arc::new(g);
+    if let Ok(mut s) = slot.lock() {
+        *s = Some((pbf.to_string(), g.clone()));
+    }
+    Ok(g)
+}
+
+/// Today's timetable of `gtfs` (kept in memory) and the present second of
+/// the day where it runs.
+pub(crate) fn load_net(
+    slot: &TransitSlot,
+    gtfs: &str,
+) -> Result<(Arc<giscraft_core::transit::TransitNet>, u32), String> {
+    use giscraft_core::transit;
+    let held = slot.lock().ok().and_then(|s| s.clone());
+    if let Some((p, day, net)) = held {
+        if p == gtfs {
+            let (today, now_s) = transit::now_in(&net.timezone()).map_err(|e| e.to_string())?;
+            if day == today.to_string() {
+                return Ok((net, now_s));
+            }
+        }
+    }
+    let feed = transit::read_feeds(&transit::split_feeds(gtfs)).map_err(|e| e.to_string())?;
+    let (today, now_s) =
+        transit::now_in(&transit::feed_timezone(&feed)).map_err(|e| e.to_string())?;
+    let net = Arc::new(transit::TransitNet::from_feed(feed, today).map_err(|e| e.to_string())?);
+    if let Ok(mut s) = slot.lock() {
+        *s = Some((gtfs.to_string(), today.to_string(), net.clone()));
+    }
+    Ok((net, now_s))
+}
+
 impl GisCraftApp {
     pub(crate) fn open_directions(&mut self) {
         self.dialog = super::dialogs::Dialog::Directions {
@@ -305,24 +354,7 @@ impl GisCraftApp {
                     .map_err(|e| e.to_string())?;
                 let need = giscraft_core::routing::area_for((a.lng, a.lat), (b.lng, b.lat))
                     .map_err(|e| e.to_string())?;
-                let in_memory = slot.lock().ok().and_then(|g| {
-                    g.as_ref()
-                        .filter(|(p, g)| *p == pbf && g.profile() == mode && g.covers(&need))
-                        .map(|(_, g)| g.clone())
-                });
-                let graph = match in_memory {
-                    Some(g) => g,
-                    None => {
-                        let (g, _) =
-                            Graph::open_covering(std::path::Path::new(&pbf), Some(need), mode)
-                                .map_err(|e| e.to_string())?;
-                        let g = Arc::new(g);
-                        if let Ok(mut s) = slot.lock() {
-                            *s = Some((pbf.clone(), g.clone()));
-                        }
-                        g
-                    }
-                };
+                let graph = load_graph(&slot, &pbf, need, mode)?;
                 let r = graph
                     .route((a.lng, a.lat), (b.lng, b.lat))
                     .map_err(|e| e.to_string())?;
@@ -393,36 +425,7 @@ impl GisCraftApp {
         self.push_log(format!("public transport to {to} ..."));
         std::thread::spawn(move || {
             let out: Result<IngestBatch, String> = (|| {
-                let cached = slot.lock().ok().and_then(|s| s.clone());
-                let (net, depart_s) = match cached {
-                    Some((p, day, net)) if p == gtfs => {
-                        let (today, now_s) =
-                            transit::now_in(&net.timezone()).map_err(|e| e.to_string())?;
-                        if day == today.to_string() {
-                            (net, now_s)
-                        } else {
-                            let feed = transit::read_feeds(&feeds).map_err(|e| e.to_string())?;
-                            let n = Arc::new(
-                                transit::TransitNet::from_feed(feed, today)
-                                    .map_err(|e| e.to_string())?,
-                            );
-                            (n, now_s)
-                        }
-                    }
-                    _ => {
-                        let feed = transit::read_feeds(&feeds).map_err(|e| e.to_string())?;
-                        let (today, now_s) = transit::now_in(&transit::feed_timezone(&feed))
-                            .map_err(|e| e.to_string())?;
-                        let n = Arc::new(
-                            transit::TransitNet::from_feed(feed, today)
-                                .map_err(|e| e.to_string())?,
-                        );
-                        (n, now_s)
-                    }
-                };
-                if let Ok(mut s) = slot.lock() {
-                    *s = Some((gtfs.clone(), net.date().to_string(), net.clone()));
-                }
+                let (net, depart_s) = load_net(&slot, &gtfs)?;
                 let depart_s = transit::parse_hhmm(&depart).unwrap_or(depart_s);
                 let rt = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
@@ -441,23 +444,7 @@ impl GisCraftApp {
                 let graph = (!pbf.is_empty() && std::path::Path::new(&pbf).exists())
                     .then(|| {
                         let need = giscraft_core::routing::area_for(pa, pb).ok()?;
-                        let cached = graph_slot.lock().ok().and_then(|s| s.clone());
-                        if let Some((p, g)) = cached {
-                            if p == pbf && g.profile() == Profile::Foot && g.covers(&need) {
-                                return Some(g);
-                            }
-                        }
-                        let (g, _) = Graph::open_covering(
-                            std::path::Path::new(&pbf),
-                            Some(need),
-                            Profile::Foot,
-                        )
-                        .ok()?;
-                        let g = Arc::new(g);
-                        if let Ok(mut s) = graph_slot.lock() {
-                            *s = Some((pbf.clone(), g.clone()));
-                        }
-                        Some(g)
+                        load_graph(&graph_slot, &pbf, need, Profile::Foot).ok()
                     })
                     .flatten();
                 let street = |p: (f64, f64), q: (f64, f64)| {

@@ -83,38 +83,50 @@ const BACKGROUND: (u8, u8, u8) = (5, 5, 7);
 
 enum Geom {
     Line(Vec<(f64, f64)>),
-    Poly(Vec<(f64, f64)>),
+    /// Closed rings, the outer one first, then holes.
+    Poly(Vec<Vec<(f64, f64)>>),
 }
 
-fn parse_geom(raw: Option<&str>) -> Option<Geom> {
-    let v: serde_json::Value = serde_json::from_str(raw?).ok()?;
-    let ty = v.get("type").and_then(|t| t.as_str())?;
-    let coords = v.get("coordinates")?;
-    let ring = match ty {
-        "Polygon" => coords.get(0)?,
-        "LineString" => coords,
-        _ => return None,
-    };
-    let mut pts: Vec<(f64, f64)> = ring
-        .as_array()?
-        .iter()
-        .filter_map(|p| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()?)))
-        .filter(|(lng, lat)| (-180.0..=180.0).contains(lng) && (-90.0..=90.0).contains(lat))
-        .collect();
-    if ty == "Polygon" {
+fn points(v: &serde_json::Value) -> Option<Vec<(f64, f64)>> {
+    Some(
+        v.as_array()?
+            .iter()
+            .filter_map(|p| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()?)))
+            .filter(|(lng, lat)| (-180.0..=180.0).contains(lng) && (-90.0..=90.0).contains(lat))
+            .collect(),
+    )
+}
+
+/// The rings of GeoJSON Polygon coordinates, closed; the outer ring first.
+/// None when the outer ring has fewer than three points; bad holes are
+/// left out.
+pub fn polygon_rings(coords: &serde_json::Value) -> Option<Vec<Vec<(f64, f64)>>> {
+    let mut rings: Vec<Vec<(f64, f64)>> = Vec::new();
+    for (i, r) in coords.as_array()?.iter().enumerate() {
+        let mut pts = points(r).unwrap_or_default();
         if pts.len() < 3 {
-            return None;
+            if i == 0 {
+                return None;
+            }
+            continue;
         }
         if pts.first() != pts.last() {
             if let Some(f) = pts.first().copied() {
                 pts.push(f);
             }
         }
-        Some(Geom::Poly(pts))
-    } else if pts.len() >= 2 {
-        Some(Geom::Line(pts))
-    } else {
-        None
+        rings.push(pts);
+    }
+    (!rings.is_empty()).then_some(rings)
+}
+
+fn parse_geom(raw: Option<&str>) -> Option<Geom> {
+    let v: serde_json::Value = serde_json::from_str(raw?).ok()?;
+    let coords = v.get("coordinates")?;
+    match v.get("type").and_then(|t| t.as_str())? {
+        "Polygon" => polygon_rings(coords).map(Geom::Poly),
+        "LineString" => points(coords).filter(|p| p.len() >= 2).map(Geom::Line),
+        _ => None,
     }
 }
 
@@ -156,10 +168,13 @@ pub fn fit(
             continue;
         }
         add(f.lng, f.lat);
-        if let Some(Geom::Line(pts) | Geom::Poly(pts)) = parse_geom(f.geom_json) {
-            for (lng, lat) in pts {
-                add(lng, lat);
-            }
+        let pts = match parse_geom(f.geom_json) {
+            Some(Geom::Line(pts)) => pts,
+            Some(Geom::Poly(mut rings)) => rings.swap_remove(0),
+            None => Vec::new(),
+        };
+        for (lng, lat) in pts {
+            add(lng, lat);
         }
     }
     if !any {
@@ -361,8 +376,8 @@ pub fn render(
         stats.features_drawn += 1;
         let mut px = std::collections::HashSet::new();
         match parse_geom(f.geom_json) {
-            Some(Geom::Poly(ring)) => {
-                let idx = triangulate::earcut_tris(&ring);
+            Some(Geom::Poly(rings)) => {
+                let (ring, idx) = triangulate::fill(&rings);
                 for t in idx.as_chunks::<3>().0 {
                     if let (Some(a), Some(b), Some(c)) =
                         (ring.get(t[0]), ring.get(t[1]), ring.get(t[2]))
@@ -376,7 +391,7 @@ pub fn render(
                         );
                     }
                 }
-                for w in ring.windows(2) {
+                for w in rings.iter().flat_map(|r| r.windows(2)) {
                     Canvas::seg(&mut px, proj(w[0].0, w[0].1), proj(w[1].0, w[1].1), width);
                 }
             }
@@ -560,6 +575,30 @@ mod tests {
         );
         let png = img.to_png()?;
         assert_eq!(&png[1..4], b"PNG");
+        Ok(())
+    }
+
+    #[test]
+    fn a_hole_in_a_polygon_is_left_open() -> Result<(), GisError> {
+        let g = r#"{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]],[[4,4],[6,4],[6,6],[4,6],[4,4]]]}"#;
+        let f = [Feature {
+            layer_id: "a",
+            lng: 5.0,
+            lat: 5.0,
+            geom_json: Some(g),
+            color: Some((250, 10, 10)),
+        }];
+        let (r, _, _) = render(
+            &f,
+            &[LayerStyle::new("a", true, None)],
+            200,
+            200,
+            None,
+            None,
+            None,
+        )?;
+        assert_eq!(r.rgb(100, 100), Some(BACKGROUND), "inside the hole");
+        assert_ne!(r.rgb(60, 60), Some(BACKGROUND), "inside the polygon");
         Ok(())
     }
 

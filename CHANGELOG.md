@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.6.1 - 2026-12-23
+
+- How far can I get (Ctrl+R, View menu, toolbox): the area reachable in one or several times (1 to 120 minutes), on foot, by bike, by car or by train and bus. It spreads along the streets of an `.osm.pbf` extract from every stop reached in time; without an extract the walks from stops are circles. One colour per time with a legend, lakes and fenced grounds stay open. MCP `route.reach`, CLI `route-reach`; `giscraft_core::reach`, `Graph::spread`, `TransitNet::arrivals`. Borders are drawn by the `contour` crate (marching squares).
+- Departures nearby (Ctrl+Shift+D): a board of the next trains and buses from stops within 300 m, 500 m or 1 km, counting down, in the lines' own colours, without those that can no longer be reached on foot. It knows runs past midnight and frequency-based timetables. Timetable times, no live delays. MCP `transit.departures`, CLI `transit-departures` (47 MCP tools).
+- The help center, the shortcut list and the command palette are translated into all seven languages, rewritten in plainer words and brought up to date, with a new part on finding your way. Crate notices and the bundled project documents stay English. The test for untranslated text now covers the help too.
+- Fixed: polygons on the map canvas were drawn as outlines only; their fill was computed but never shown. Holes in polygons are left open, on the canvas, in PNG exports and when clicking.
+- Styling: "Colours from the data" uses the `#rrggbb` attribute the features bring (`color`). The style boxes have names for screen readers.
+- Release workflow: `SHA256SUMS.txt` lists every file of the release (the workflow used to replace it with its own files only), and a missing macOS machine no longer holds back the other systems.
+- Image tests open graphics devices one at a time and give up on a software renderer that fails: several at once could hang for good.
+
 ## 0.6.0 - 2026-12-22
 
 - Start page (F2, View > Start Page): welcome and dashboard in one, shown at launch instead of a wizard popping up over the map. A place search, four large cards (Find places nearby, Get directions, Open data, Explore the map), the open project with up to four recent ones, and language and skin with small previews. It gives way to the map as soon as a dialog, a search or a file needs it; a tick box turns it off (`start_page` in setup.json). On a first run it offers the setup wizard; picking a language or a skin first no longer hides that offer (`setup_pending`).

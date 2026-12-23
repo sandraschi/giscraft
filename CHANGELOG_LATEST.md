@@ -1,3 +1,29 @@
+# GisCraft v0.6.1
+
+How far can I get, and what leaves next?
+
+- How far can I get (Ctrl+R): colours the area you can reach in 10, 20 or 30
+  minutes (or any times you like), on foot, by bike, by car or by train and
+  bus. Works offline from an OpenStreetMap extract and a GTFS timetable.
+- Departures nearby (Ctrl+Shift+D): a board that counts down to the next
+  trains and buses you can still reach on foot. Timetable times, no live
+  delays.
+- The help is in all seven languages, in plainer words.
+- Fixed: areas on the map are filled now, not only outlined.
+
+Both are also there for agents and the command line: `route.reach` and
+`transit.departures`. Details in CHANGELOG.md.
+
+## Install
+
+Download the per-user `giscraft-0.6.1-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The owner's manual of 0.6.0 is with
+that release (PDF and EPUB). The exes are unsigned: Windows SmartScreen may
+ask, choose "More info" then "Run anyway".
+
+---
+
 # GisCraft v0.6.0
 
 A new start page, skins that look the part, and readable light maps.

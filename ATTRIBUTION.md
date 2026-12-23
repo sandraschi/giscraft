@@ -19,6 +19,9 @@ Every non-code asset in this repository is listed here with its author, source a
 | `crates/giscraft/tests/snapshots/follow_me_nav_card.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
 | `crates/giscraft/tests/snapshots/side_docks.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
 | `crates/giscraft/tests/snapshots/start_page.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
+| `crates/giscraft/tests/snapshots/departures_board.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
+| `crates/giscraft/tests/snapshots/reach_dialog.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
+| `crates/giscraft/tests/snapshots/reachable_areas.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
 | `docs/booklet/cover_preview.png` | GisCraft contributors | rendered by the DesignCraft manual builder | MIT OR Apache-2.0 | manual cover preview |
 | `docs/booklet/giscraft-manual-v0.4.0.pdf` | GisCraft contributors | built from repo docs by the vendored manual builder | MIT OR Apache-2.0 | A5 user manual |
 | `docs/screenshots/01_giscraft_studio.png` | GisCraft contributors | captured from the running GisCraft app | MIT OR Apache-2.0 | studio screenshot; map tiles (c) OpenStreetMap contributors (ODbL) |

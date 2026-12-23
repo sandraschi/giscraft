@@ -60,18 +60,32 @@ jobs:
 
   publish:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Also when one system did not build: GitHub sometimes has no macOS
+    # machine for hours, and the others should not wait for it. Re-running the
+    # failed job publishes the rest.
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
-      - name: Generate SHA256SUMS.txt
-        working-directory: artifacts
-        run: sha256sum * > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*
           draft: false
           generate_release_notes: true
+      # The list covers every file on the release page, also the installer, the
+      # plain exes, the mcpb and the manual that release.ps1 uploads from Windows.
+      - name: SHA256SUMS.txt for all files
+        run: |
+          gh release view "$TAG" --json assets \
+            --jq '.assets[] | select(.name != "SHA256SUMS.txt") | "\(.digest | ltrimstr("sha256:"))  \(.name)"' \
+            | sort -k2 > SHA256SUMS.txt
+          test -s SHA256SUMS.txt
+          ! grep -v -E '^[0-9a-f]{64}  ' SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber

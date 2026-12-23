@@ -816,7 +816,11 @@ impl GisCraftApp {
                                 visible: true,
                                 color: String::new(),
                                 symbology: Default::default(),
-                                classify: String::new(),
+                                classify: if batch.layer_id == giscraft_core::reach::LAYER {
+                                    giscraft_core::reach::classification().to_json()
+                                } else {
+                                    String::new()
+                                },
                             };
                             match store::add_layer(&conn, &layer).and_then(|()| {
                                 store::replace_features(

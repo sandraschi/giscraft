@@ -526,3 +526,176 @@
 	Analyse	Analizar
 	Find places, get directions, load GeoJSON, CSV, GPX, KML and photos, analyse and style them, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	Busca lugares, calcula rutas, carga GeoJSON, CSV, GPX, KML y fotos, analízalos y dales estilo, todo en un archivo de proyecto. Los mismos comandos funcionan desde los menús, la CLI (giscraft-mcp) y clientes MCP como Claude.
 	Pick a skin for menus, panels and windows (with a dark skin the map gets a night version too). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	Elige una apariencia para menús, paneles y ventanas (con una apariencia oscura el mapa también pasa a versión nocturna). Se aplica al instante y se cambia luego en Ver > Apariencia o con el botón Sol/Luna. Daylight Studio es la apariencia clara con un contraste de texto de al menos 7:1.
+	Colours from the data	Colores de los datos
+	No position yet: use Locate me, the map centre, or type a place.	Aún no hay posición: usa Localizarme, el centro del mapa o escribe un lugar.
+	Departures nearby	Salidas cercanas
+	Near (here, a place, or lat, lng):	Cerca de (here, un lugar o lat, lng):
+	Stops within:	Paradas a menos de:
+	Timetable	Horario
+	Choose a timetable (GTFS zip) to see departures.	Elige un horario (zip GTFS) para ver las salidas.
+	Looking up departures...	Buscando salidas...
+	Nothing you can reach leaves soon. Try a wider distance or another place.	Nada a tu alcance sale pronto. Prueba con más distancia u otro lugar.
+	now	ahora
+	in {n} min	en {n} min
+	{n} min walk	{n} min a pie
+	Timetable times, without live delays.	Horas de horario, sin retrasos en directo.
+	GISCraft is a map workbench that runs on your own computer: find places, plan routes, load and analyse map data. Written in pure Rust.	GISCraft es un taller de mapas en tu propio ordenador: encontrar lugares, planificar rutas, cargar y analizar datos de mapa. Escrito en Rust puro.
+	One project, one file: layers, shapes, styles and coordinate systems live in one SQLite file (giscraft.db).	Un proyecto, un archivo: capas, formas, estilos y sistemas de coordenadas están en un solo archivo SQLite (giscraft.db).
+	Open data without keys: place search (Photon), OpenStreetMap data (Overpass) and map tiles.	Datos abiertos sin claves: búsqueda de lugares (Photon), datos de OpenStreetMap (Overpass) y teselas de mapa.
+	The same commands everywhere: this window, the command line (--json) and AI agents (MCP) use the same core.	Los mismos comandos en todas partes: esta ventana, la línea de comandos (--json) y los agentes de IA (MCP) usan el mismo núcleo.
+	Start: the start page (F2) has a place search, your recent projects, language and look. An empty project opens with the OpenStreetMap base map.	Empezar: la página de inicio (F2) tiene búsqueda de lugares, tus proyectos recientes, idioma y aspecto. Un proyecto vacío se abre con el mapa base de OpenStreetMap.
+	Go somewhere: Ctrl+G jumps to an address, a city or coordinates (lat, lng).	Ir a algún sitio: Ctrl+G salta a una dirección, una ciudad o unas coordenadas (lat, lng).
+	Get data: F3 finds cafes, pharmacies and more in the visible map, the toolbox downloads any OpenStreetMap tag, and the Layer menu reads GeoJSON, CSV, GPX and KML files.	Obtener datos: F3 encuentra cafés, farmacias y más en el mapa visible, la caja de herramientas descarga cualquier etiqueta de OpenStreetMap y el menú Capa lee archivos GeoJSON, CSV, GPX y KML.
+	Look closer: buffers, grids and nearest neighbours are in the toolbox (F8). F6 opens the attribute table; a click on a row highlights it on the map. Ctrl+J opens the AI advisor.	Mirar de cerca: búferes, cuadrículas y vecinos más próximos están en la caja de herramientas (F8). F6 abre la tabla de atributos; un clic en una fila la resalta en el mapa. Ctrl+J abre el asesor de IA.
+	Share: export the selected layer as GeoJSON, or the map view as a picture with Ctrl+E.	Compartir: exporta la capa seleccionada como GeoJSON, o la vista del mapa como imagen con Ctrl+E.
+	Finding Your Way	Encontrar el camino
+	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	Localizarme (Ctrl+L) muestra tu posición; Seguirme (Ctrl+Mayús+L) la mantiene a la vista e indica lo que queda de la ruta.
+	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	Ruta (Ctrl+D) planifica un trayecto a pie, en bici o en coche sin conexión a partir de un extracto de OpenStreetMap (.osm.pbf), o un viaje en tren y bus a partir de un horario (zip GTFS).
+	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	Hasta dónde llego (Ctrl+R) colorea la zona que alcanzas en 10, 20 o 30 minutos: a pie, en bici, en coche o en tren y bus.
+	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot.	Salidas cercanas (Ctrl+Mayús+D) muestra los próximos trenes y buses a los que aún llegas a pie.
+	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	Hay extractos de todos los países en download.geofabrik.de. La primera ruta en una zona nueva prepara las calles, un minuto más o menos; después es inmediato.
+	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core: el motor (sistemas de coordenadas, formas, GeoJSON, CSV, WKT, consultas de OpenStreetMap, búsqueda de lugares, búferes, cuadrículas, rutas, horarios, localización Doppler, traducciones).
+	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store: el archivo de proyecto SQLite (capas, orden de dibujo, colores, objetos).
+	giscraft-mcp: command line (--json) and MCP server (stdio, version 2026-07-28); --connect PORT drives the running app.	giscraft-mcp: línea de comandos (--json) y servidor MCP (stdio, versión 2026-07-28); --connect PORT maneja la aplicación en marcha.
+	giscraft: this desktop app (egui 0.37) with a background tile loader and the AI chat dock (Ctrl+J).	giscraft: esta aplicación de escritorio (egui 0.37) con carga de teselas en segundo plano y chat de IA (Ctrl+J).
+	giscraft-web: an early web server (axum) on the same core and store.	giscraft-web: un primer servidor web (axum) sobre el mismo núcleo y almacén.
+	Place search (geocode.search): 15 cities offline, everything else through Photon.	Búsqueda de lugares (geocode.search): 15 ciudades sin conexión, todo lo demás con Photon.
+	OpenStreetMap (overpass.query, map.forge): safe tag queries, shown first and run only on request, at most 100 results.	OpenStreetMap (overpass.query, map.forge): consultas de etiquetas seguras, primero se muestran y solo se ejecutan si lo pides, 100 resultados como máximo.
+	Distances on the globe: buffers (processing.buffer), square and hex grids (processing.grid), nearest neighbours (processing.nearest), true circles, ellipses and lines (processing.geodesic).	Distancias sobre el globo: búferes (processing.buffer), cuadrículas cuadradas y hexagonales (processing.grid), vecinos más próximos (processing.nearest), círculos, elipses y líneas reales (processing.geodesic).
+	WKT shapes (wkt.show), and locating a transmitter from its Doppler curve with ADS-B tracks (doppler.locate).	Formas WKT (wkt.show), y localización de un emisor por su curva Doppler con trazas ADS-B (doppler.locate).
+	Routes (route.plan, route.transit), reachable areas (route.reach) and departures (transit.departures), all offline.	Rutas (route.plan, route.transit), zonas alcanzables (route.reach) y salidas (transit.departures), todo sin conexión.
+	Drag to move the map, turn the wheel to zoom at the cursor. Ctrl+wheel makes the whole window larger or smaller, Ctrl+0 fits everything, F5 reloads the project.	Arrastra para mover el mapa, gira la rueda para ampliar en el cursor. Ctrl+rueda agranda o reduce toda la ventana, Ctrl+0 muestra todo, F5 recarga el proyecto.
+	F6 opens the attribute table; a click on a row highlights the feature on the map.	F6 abre la tabla de atributos; un clic en una fila resalta el objeto en el mapa.
+	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J abre el asesor de IA; pregunta antes de cambiar nada.
+	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	Sin la aplicación: giscraft-mcp mcp trabaja con el archivo de proyecto ($GISCRAFT_DB o ./giscraft.db).
+	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	Con la aplicación: inicia giscraft --control 19250 y luego giscraft-mcp mcp --connect 19250. Cada cambio aparece al momento en el mapa y solo un programa escribe en el archivo.
+	There are 47 tools; the full list is in docs/TOOLS.md. Among them:	Hay 47 herramientas; la lista completa está en docs/TOOLS.md. Entre ellas:
+	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	Mira primero la consulta: overpass.query y map.forge solo la muestran; nada sale a la red hasta activar live.
+	Watch an agent work: with --control and --connect its edits appear in this window.	Mira trabajar a un agente: con --control y --connect sus cambios aparecen en esta ventana.
+	No network? Ctrl+G still knows 15 major cities.	¿Sin red? Ctrl+G conoce igualmente 15 grandes ciudades.
+	Readable overlays: pick a strong layer colour, and hex grids instead of square ones over a street map.	Superposiciones legibles: elige un color de capa intenso, y cuadrículas hexagonales en vez de cuadradas sobre un callejero.
+	Other servers: set GISCRAFT_DB, GISCRAFT_TILES_URL, GISCRAFT_PHOTON_URL or GISCRAFT_OVERPASS_URL before the start. GISCRAFT_ROUTING_PBF and GISCRAFT_TRANSIT_GTFS fill in the files for routes.	Otros servidores: define GISCRAFT_DB, GISCRAFT_TILES_URL, GISCRAFT_PHOTON_URL o GISCRAFT_OVERPASS_URL antes de iniciar. GISCRAFT_ROUTING_PBF y GISCRAFT_TRANSIT_GTFS rellenan los archivos para las rutas.
+	1. Coordinate systems (EPSG)	1. Sistemas de coordenadas (EPSG)
+	GISCraft stores WGS84 degrees (EPSG:4326) and draws in Web Mercator (EPSG:3857), up to 85.05 degrees north and south.	GISCraft guarda grados WGS84 (EPSG:4326) y dibuja en Web Mercator (EPSG:3857), hasta 85,05 grados norte y sur.
+	Files in metres (UTM, EPSG:3857) need their EPSG code: the CRS field in the import dialog, or --crs. Without it the import stops with a hint.	Los archivos en metros (UTM, EPSG:3857) necesitan su código EPSG: el campo CRS del diálogo de importación, o --crs. Sin él, la importación se detiene con una pista.
+	2. Latitude or longitude first?	2. ¿Primero latitud o longitud?
+	People, GPS devices and Ctrl+G write latitude first: 48.2082, 16.3738.	Las personas, los GPS y Ctrl+G escriben primero la latitud: 48.2082, 16.3738.
+	GeoJSON and WKT write longitude first: POINT(16.3738 48.2082).	GeoJSON y WKT escriben primero la longitud: POINT(16.3738 48.2082).
+	Swapped, a place in Europe lands in the Indian Ocean or is refused.	Al revés, un lugar de Europa cae en el océano Índico o se rechaza.
+	3. Limits	3. Límites
+	Esri shapefiles (.shp) are not read; convert them to GeoJSON first.	Los shapefiles de Esri (.shp) no se leen; conviértelos antes a GeoJSON.
+	GeoJSON and CSV files: 10,000 features each.	Archivos GeoJSON y CSV: 10.000 objetos cada uno.
+	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	Cuadrícula: 10.000 celdas. Vecinos más próximos: 1.000.000 de pares. Línea geodésica: 20.000 km.
+	Live OpenStreetMap query: 100 results. Feature list: 500.	Consulta en vivo a OpenStreetMap: 100 resultados. Lista de objetos: 500.
+	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	El puente --control solo escucha en este ordenador (127.0.0.1): 4 MiB por línea, 16 conexiones.
+	Departures and trips use timetable times; delays are not known.	Salidas y viajes usan las horas del horario; los retrasos no se conocen.
+	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	Hecho: imágenes de mapa con título, flecha del norte, escala, leyenda y créditos (export.png).
+	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	Hecho: sombreado del relieve con bruma y perfiles de altura a partir de rejillas ASCII de Esri (processing.hillshade, processing.profile).
+	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	Hecho: trazas GPX y KML, exportación GPX, fotos con posición GPS, mapas MBTiles sin conexión.
+	Done: OpenStreetMap extracts (.osm.pbf) in pure Rust, without GDAL.	Hecho: extractos de OpenStreetMap (.osm.pbf) en Rust puro, sin GDAL.
+	Planned: GeoPackage (.gpkg).	Previsto: GeoPackage (.gpkg).
+	Planned: a bridge to TravelCraft's historic maps, and a web console (giscraft-web, ports 11253 and 11254).	Previsto: un puente a los mapas históricos de TravelCraft y una consola web (giscraft-web, puertos 11253 y 11254).
+	travelcraft takes places, routes and historic map layers from GISCraft.	travelcraft toma lugares, rutas y capas históricas de GISCraft.
+	cadcraft draws exact plans in millimetres, where GISCraft works in degrees on the globe.	cadcraft dibuja planos exactos en milímetros, mientras GISCraft trabaja en grados sobre el globo.
+	vectorcraft turns exported map outlines into SVG maps for print.	vectorcraft convierte contornos de mapa exportados en mapas SVG para imprimir.
+	celcraft and anicraft share the same menu bar and help center.	celcraft y anicraft comparten la misma barra de menús y centro de ayuda.
+	democraft runs giscraft-mcp for repeatable demos.	democraft maneja giscraft-mcp para demostraciones repetibles.
+	Licence: MIT or Apache-2.0, your choice.	Licencia: MIT o Apache-2.0, a elegir.
+	No crashes by design: all crates forbid unwrap, expect, panic, unimplemented and todo.	Sin cuelgues por diseño: todos los crates prohíben unwrap, expect, panic, unimplemented y todo.
+	Clean-room: no GPL, LGPL or AGPL code is included or needed.	Clean-room: no se incluye ni se necesita código GPL, LGPL o AGPL.
+	OpenStreetMap tiles and data: (c) OpenStreetMap contributors, Open Database License (ODbL).	Teselas y datos de OpenStreetMap: (c) colaboradores de OpenStreetMap, Open Database License (ODbL).
+	Place search: Photon by Komoot on OpenStreetMap data, no key needed.	Búsqueda de lugares: Photon de Komoot con datos de OpenStreetMap, sin clave.
+	New project file (with the default basemap)	Nuevo archivo de proyecto (con el mapa base habitual)
+	Open a project file (File > Open Recent lists the last 8)	Abrir un archivo de proyecto (Archivo > Abrir reciente muestra los 8 últimos)
+	Save the project as a copy and work on the copy	Guardar el proyecto como copia y trabajar en la copia
+	Export the current map view as PNG	Exportar la vista actual del mapa como PNG
+	Preferences	Preferencias
+	Undo the last layer edit (show/hide, color, style, remove, add)	Deshacer el último cambio de capa (mostrar/ocultar, color, estilo, quitar, añadir)
+	Redo	Rehacer
+	Drop files	Soltar archivos
+	GeoJSON / CSV become layers, a .db project opens	GeoJSON / CSV se convierten en capas, un proyecto .db se abre
+	Go to place (geocoder / lat, lng)	Ir a un lugar (búsqueda / lat, lng)
+	Show my position	Mostrar mi posición
+	Follow my position (on/off)	Seguir mi posición (sí/no)
+	How far can I get?	¿Hasta dónde llego?
+	Find places in the visible map area	Encontrar lugares en el mapa visible
+	Left-drag	Arrastrar con el botón izquierdo
+	Pan map canvas	Mover el mapa
+	Mouse wheel	Rueda del ratón
+	Zoom centered at cursor	Ampliar en el cursor
+	Zoom in	Acercar
+	Zoom out	Alejar
+	Fit all visible data to window	Ajustar todos los datos visibles a la ventana
+	Refresh layers & features from DB	Recargar capas y objetos del archivo
+	Start page	Página de inicio
+	Toggle Attribute Table dock	Mostrar/ocultar la tabla de atributos
+	Toggle Layers panel (left sidebar)	Mostrar/ocultar el panel de capas (izquierda)
+	Toggle Styling & Toolbox (right sidebar)	Mostrar/ocultar estilo y herramientas (derecha)
+	Toggle Project Board (kanban in the project file)	Mostrar/ocultar el tablero del proyecto (kanban en el archivo de proyecto)
+	Remove selected layer	Quitar la capa seleccionada
+	Toggle AI Spatial Advisor dock	Mostrar/ocultar el asesor de IA
+	Open Command Palette	Abrir la paleta de comandos
+	Open Keyboard Shortcuts	Abrir los atajos de teclado
+	Get Started	Primeros pasos
+	Functions	Funciones
+	Usage	Uso
+	Tips & Tricks	Consejos y trucos
+	Pitfalls & Safety	Errores comunes y seguridad
+	Planned Extensions	Mejoras previstas
+	Other Crafts	Otros crafts
+	Bundled Skills	Skills incluidos
+	Project Files & Docs	Archivos y documentos del proyecto
+	Comprehensive GISCraft Manual & Spatial Intelligence Handbook	Manual completo de GISCraft
+	Project overview, install, preview, and crate status	Resumen, instalación, vista previa y estado de los crates
+	Reference for all MCP tools and matching CLI subcommands	Referencia de todas las herramientas MCP y sus comandos CLI
+	Product Requirements Document	Documento de requisitos del producto (PRD)
+	Tiered implementation plan across L1/L2/L3	Plan de trabajo por niveles L1/L2/L3
+	Data sources, OSM/GeoJSON/CRS standards, and output targets	Fuentes de datos, estándares OSM/GeoJSON/CRS y formatos de salida
+	L1/L2/L3 architecture, command bus, and SQLite project store	Arquitectura L1/L2/L3, bus de comandos y almacén SQLite del proyecto
+	Clean-room desktop GIS reference scope and boundary	Alcance y límites de la referencia clean-room de SIG de escritorio
+	Help: Getting Started	Ayuda: Primeros pasos
+	Help: Functions & Crates	Ayuda: Funciones y crates
+	Help: Usage (GUI, CLI & MCP)	Ayuda: Uso (GUI, CLI y MCP)
+	Help: Tips & Tricks	Ayuda: Consejos y trucos
+	Help: Common Pitfalls & Safety	Ayuda: Errores comunes y seguridad
+	Help: Planned Extensions	Ayuda: Mejoras previstas
+	Help: Bundled Skills	Ayuda: Skills incluidos
+	Help: Project Files & Docs	Ayuda: Archivos y documentos del proyecto
+	Help: Keyboard Shortcuts	Ayuda: Atajos de teclado
+	Help: Licenses & Notices	Ayuda: Licencias y avisos
+	Help: About GISCraft	Ayuda: Acerca de GISCraft
+	Project: Refresh Layers & Features	Proyecto: Recargar capas y objetos
+	View: Zoom In	Ver: Acercar
+	View: Zoom Out	Ver: Alejar
+	View: Fit Data to Window	Ver: Ajustar los datos a la ventana
+	View: Go to Place...	Ver: Ir a un lugar...
+	View: Locate Me	Ver: Localizarme
+	View: Follow Me (on/off)	Ver: Seguirme (sí/no)
+	View: Directions (walk, bike, car)...	Ver: Ruta (a pie, bici, coche)...
+	View: How Far Can I Get...	Ver: Hasta dónde llego...
+	View: Departures Nearby	Ver: Salidas cercanas
+	View: Toggle Attribute Table	Ver: Mostrar/ocultar la tabla de atributos
+	View: Toggle Layers Panel (Left Sidebar)	Ver: Mostrar/ocultar el panel de capas (izquierda)
+	View: Toggle Styling & Toolbox (Right Sidebar)	Ver: Mostrar/ocultar estilo y herramientas (derecha)
+	Find places (cafes, pharmacies, playgrounds...)	Encontrar lugares (cafés, farmacias, parques infantiles...)
+	View: Project Board	Ver: Tablero del proyecto
+	View: Toggle Daylight / dark skin	Ver: Cambiar aspecto claro / oscuro
+	Help: First-run Setup...	Ayuda: Configuración inicial...
+	View: Reset Canvas to Vienna	Ver: Volver a Viena en el mapa
+	AI: Toggle Spatial Chat Dock	IA: Mostrar/ocultar el chat
+	Layer: Show All Layers	Capa: Mostrar todas
+	Layer: Hide All Layers	Capa: Ocultar todas
+	Layer: Remove Selected Layer	Capa: Quitar la capa seleccionada
+	Layer: Zoom to Selected Layer	Capa: Ampliar a la capa seleccionada
+	Processing: Download OSM Features (Overpass)...	Procesos: Descargar objetos OSM (Overpass)...
+	Processing: Geocode Places to Layer...	Procesos: Geocodificar lugares a una capa...
+	Plugins: Show WKT Geometry...	Complementos: Mostrar geometría WKT...
+	Settings: Configuration...	Ajustes: Configuración...
+	Settings: LLM & Chat Settings...	Ajustes: LLM y chat...
+	How Far Can I Get... (Ctrl+R)	Hasta dónde llego... (Ctrl+R)
+	Departures Nearby (Ctrl+Shift+D)	Salidas cercanas (Ctrl+Shift+D)
+	Minutes (one time, or several like 10, 20, 30):	Minutos (un tiempo, o varios como 10, 20, 30):
+	Map data for the walks (.osm.pbf, optional):	Datos de mapa para los tramos a pie (.osm.pbf, opcional):
+	Show the area	Mostrar la zona
+	The area within 10, 20 or 30 minutes	La zona a 10, 20 o 30 minutos
+	The next trains and buses around you	Los próximos trenes y buses a tu alrededor

@@ -32,8 +32,10 @@ mod canvas_tiles;
 mod chat_dock;
 mod classify_ui;
 mod control_bridge;
+mod departures_ui;
 mod dialogs;
 mod find_ui;
+mod help_text;
 mod help_view;
 mod locate;
 mod look;
@@ -43,6 +45,7 @@ mod ops_layers;
 mod ops_processing;
 mod preview;
 mod project_files;
+mod reach_ui;
 mod settings_view;
 mod start_ui;
 mod tile_worker;
@@ -215,6 +218,8 @@ struct GisCraftApp {
     transit_gtfs: String,
     /// Prepared timetable, kept between trips.
     transit_net: locate::TransitSlot,
+    /// Departures nearby (Ctrl+Shift+D).
+    departures: departures_ui::Board,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -314,6 +319,7 @@ impl GisCraftApp {
             locate_failing: false,
             transit_gtfs: std::env::var("GISCRAFT_TRANSIT_GTFS").unwrap_or_default(),
             transit_net: locate::TransitSlot::default(),
+            departures: departures_ui::Board::default(),
         };
         // Seed an empty project the way QGIS opens with a default basemap.
         match app.open_db() {
@@ -548,7 +554,8 @@ fn near_polyline(lng: f64, lat: f64, pts: &[(f64, f64)], closed: bool, tol: f64)
 /// Points (None) fall back to the centroid dot.
 enum Geom {
     Line(Vec<(f64, f64)>),
-    Poly(Vec<(f64, f64)>),
+    /// Closed rings, the outer one first, then holes.
+    Poly(Vec<Vec<(f64, f64)>>),
 }
 
 fn parse_geom(feat: &store::StoredFeature) -> Option<Geom> {
@@ -556,14 +563,13 @@ fn parse_geom(feat: &store::StoredFeature) -> Option<Geom> {
     let v: serde_json::Value = serde_json::from_str(raw).ok()?;
     let ty = v.get("type").and_then(|t| t.as_str())?;
     let rings = v.get("coordinates")?;
-    let first_ring = if ty == "Polygon" {
-        rings.get(0)?
-    } else if ty == "LineString" {
-        rings
-    } else {
+    if ty == "Polygon" {
+        return giscraft_core::render::polygon_rings(rings).map(Geom::Poly);
+    }
+    if ty != "LineString" {
         return None;
-    };
-    let arr = first_ring.as_array()?;
+    }
+    let arr = rings.as_array()?;
     let mut pts = Vec::new();
     for pt in arr {
         let lng = pt.get(0).and_then(|n| n.as_f64());
@@ -577,23 +583,7 @@ fn parse_geom(feat: &store::StoredFeature) -> Option<Geom> {
             _ => continue,
         }
     }
-    if ty == "Polygon" {
-        if pts.len() < 3 {
-            return None;
-        }
-        // Auto-close unclosed rings (renderers, including QGIS, do this).
-        if pts.first() != pts.last() {
-            if let Some(first) = pts.first().copied() {
-                pts.push(first);
-            }
-        }
-        Some(Geom::Poly(pts))
-    } else {
-        if pts.len() < 2 {
-            return None;
-        }
-        Some(Geom::Line(pts))
-    }
+    (pts.len() >= 2).then_some(Geom::Line(pts))
 }
 
 /// Hit-test result: what the cursor points at (module scope by necessity:
@@ -642,11 +632,16 @@ impl GisCraftApp {
                 continue;
             }
             match parse_geom(f) {
-                Some(Geom::Poly(ring)) => {
-                    if ring.len() >= 3 && tiles::point_in_ring(glng, glat, &ring) {
+                Some(Geom::Poly(rings)) => {
+                    let within = |r: &Vec<(f64, f64)>| tiles::point_in_ring(glng, glat, r);
+                    let mut holes = rings.iter();
+                    if holes.next().is_some_and(within) && !holes.any(within) {
                         return Some((index, hit(f)));
                     }
-                    if near_polyline(glng, glat, &ring, true, tol) {
+                    if rings
+                        .iter()
+                        .any(|r| near_polyline(glng, glat, r, true, tol))
+                    {
                         return Some((index, hit(f)));
                     }
                 }
@@ -992,7 +987,14 @@ impl eframe::App for GisCraftApp {
         }
         self.follow_tick(ui.ctx());
         if ui.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::D)) {
-            self.open_directions();
+            if ui.input(|input| input.modifiers.shift) {
+                self.toggle_departures();
+            } else {
+                self.open_directions();
+            }
+        }
+        if ui.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::R)) {
+            self.open_reach();
         }
         if ui.input(|input| input.modifiers.ctrl && input.key_pressed(egui::Key::G)) {
             self.dialog = Dialog::ZoomTo {
@@ -1048,6 +1050,7 @@ impl eframe::App for GisCraftApp {
         self.menu_bar(ui);
         self.show_windows(ui);
         self.show_dialog(ui);
+        self.departures_window(&ctx);
         self.show_board_and_setup(&ctx);
 
         self.status_bar(ui);
@@ -1570,6 +1573,7 @@ mod tests {
             locate_failing: false,
             transit_gtfs: std::env::var("GISCRAFT_TRANSIT_GTFS").unwrap_or_default(),
             transit_net: locate::TransitSlot::default(),
+            departures: departures_ui::Board::default(),
         }
     }
 

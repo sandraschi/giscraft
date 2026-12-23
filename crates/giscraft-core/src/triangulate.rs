@@ -131,6 +131,31 @@ pub fn ring_area(ring: &[(f64, f64)]) -> f64 {
     area.abs() / 2.0
 }
 
+/// Fill of a polygon with holes (outer ring first): vertices and index
+/// triples. Holes and long rings go through `geo`'s earcut; small simple
+/// rings keep the ear clipper above.
+pub fn fill(rings: &[Vec<(f64, f64)>]) -> (Vec<(f64, f64)>, Vec<usize>) {
+    use geo::TriangulateEarcut;
+    let Some((outer, holes)) = rings.split_first() else {
+        return (Vec::new(), Vec::new());
+    };
+    if holes.is_empty() && outer.len() <= 100 {
+        return (outer.clone(), earcut_tris(outer));
+    }
+    let raw = geo::Polygon::new(
+        geo::LineString::from(outer.clone()),
+        holes
+            .iter()
+            .map(|h| geo::LineString::from(h.clone()))
+            .collect(),
+    )
+    .earcut_triangulation();
+    (
+        raw.vertices.iter().map(|c| (c[0], c[1])).collect(),
+        raw.triangle_indices,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,5 +214,18 @@ mod tests {
         let mut closed = open.clone();
         closed.push((0.0, 0.0));
         assert_eq!(earcut_tris(&open), earcut_tris(&closed));
+    }
+
+    #[test]
+    fn a_hole_stays_empty() {
+        let sq = |a: f64, b: f64| vec![(a, a), (b, a), (b, b), (a, b), (a, a)];
+        let (pts, idx) = fill(&[sq(0.0, 10.0), sq(4.0, 6.0)]);
+        let area: f64 = idx
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|t| area2(pts[t[0]], pts[t[1]], pts[t[2]]).abs() / 2.0)
+            .sum();
+        assert!((area - 96.0).abs() < 1e-9, "{area}");
     }
 }

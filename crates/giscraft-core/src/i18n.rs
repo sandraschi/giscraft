@@ -480,8 +480,8 @@ mod tests {
 
     #[test]
     fn no_hardcoded_english_in_widgets() {
-        // Long help prose stays English for now (help_view.rs); every other
-        // label, button, heading and tooltip goes through tr().
+        // Every label, button, heading and tooltip goes through tr(), the
+        // help included (its texts live in help_text.rs).
         let calls = [
             ".button(",
             ".small_button(",
@@ -494,16 +494,14 @@ mod tests {
         ];
         let mut found = Vec::new();
         for (file, body) in app_sources() {
-            if file == "help_view.rs" {
-                continue;
-            }
             for call in calls {
                 let mut from = 0;
                 while let Some(off) = body[from..].find(call) {
                     let at = from + off + call.len();
                     from = at;
                     if let Some(k) = literal_at(&body, at) {
-                        if k.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                        let words = k.trim_start_matches(|c: char| !c.is_alphabetic() && c != '{');
+                        if words.chars().next().is_some_and(|c| c.is_ascii_uppercase())
                             && k.chars().filter(|c| c.is_alphabetic()).count() > 2
                         {
                             found.push(format!("{file}: {call}\"{k}\""));

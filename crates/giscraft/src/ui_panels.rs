@@ -23,10 +23,20 @@ const TOOL_GROUPS: &[(&str, &[Tool])] = &[
     ),
     (
         crate::n_("Find the way"),
-        &[(
-            crate::n_("Directions"),
-            crate::n_("Offline walk, bike or car route to a place (.osm.pbf)"),
-        )],
+        &[
+            (
+                crate::n_("Directions"),
+                crate::n_("Offline walk, bike or car route to a place (.osm.pbf)"),
+            ),
+            (
+                crate::n_("How far can I get?"),
+                crate::n_("The area within 10, 20 or 30 minutes"),
+            ),
+            (
+                crate::n_("Departures nearby"),
+                crate::n_("The next trains and buses around you"),
+            ),
+        ],
     ),
     (
         crate::n_("Edit shapes"),
@@ -106,6 +116,8 @@ impl GisCraftApp {
                 PaletteAction::Directions => {
                     self.open_directions();
                 }
+                PaletteAction::Reach => self.open_reach(),
+                PaletteAction::Departures => self.toggle_departures(),
                 PaletteAction::GoToPlace => {
                     self.dialog = Dialog::ZoomTo {
                         text: String::new(),
@@ -531,7 +543,11 @@ impl GisCraftApp {
                                     }
                                 });
                             }
-                            if let Some(name) = chosen {
+                            if chosen == Some("How far can I get?") {
+                                self.open_reach();
+                            } else if chosen == Some("Departures nearby") {
+                                self.toggle_departures();
+                            } else if let Some(name) = chosen {
                                 open = Some(match name {
                                     "Download OSM features" => Dialog::OsmDownload {
                                         key: "amenity".to_string(),
@@ -672,9 +688,9 @@ impl GisCraftApp {
                 let selected = self.selected.as_ref() == Some(&feat.layer_id);
                 let feature_selected = self.selected_feature == Some(feat_idx);
                 match parse_geom(feat) {
-                    Some(Geom::Poly(ring)) => {
-                        // Ear-clipped fill (concave-safe) + outline.
-                        let tris = triangulate::earcut_tris(&ring);
+                    Some(Geom::Poly(rings)) => {
+                        // Ear-clipped fill (concave-safe, holes left open) + outlines.
+                        let (ring, tris) = triangulate::fill(&rings);
                         let mut mesh = egui::Mesh::default();
                         let fill = egui::Color32::from_rgba_unmultiplied(
                             base.r(),
@@ -682,56 +698,62 @@ impl GisCraftApp {
                             base.b(),
                             (70.0 * sym.opacity).round() as u8,
                         );
-                        for t in tris.as_chunks::<3>().0 {
-                            let [ia, ib, ic] = *t;
-                            for idx in [ia, ib, ic] {
-                                if let Some(&(lng, lat)) = ring.get(idx) {
-                                    mesh.colored_vertex(
-                                        project(
-                                            lng,
-                                            lat,
-                                            self.center_lng,
-                                            self.center_lat,
-                                            self.zoom,
-                                            &rect,
-                                        ),
-                                        fill,
-                                    );
-                                }
-                            }
-                        }
-                        painter.add(mesh);
-                        let pts: Vec<egui::Pos2> = ring
-                            .iter()
-                            .map(|(lng, lat)| {
+                        for &(lng, lat) in &ring {
+                            mesh.colored_vertex(
                                 project(
-                                    *lng,
-                                    *lat,
+                                    lng,
+                                    lat,
                                     self.center_lng,
                                     self.center_lat,
                                     self.zoom,
                                     &rect,
-                                )
-                            })
-                            .collect();
-                        if pts.iter().any(|p| rect.contains(*p)) {
-                            if feature_selected {
+                                ),
+                                fill,
+                            );
+                        }
+                        // Without its triangles a mesh draws nothing.
+                        for t in tris.as_chunks::<3>().0 {
+                            if let [Ok(ia), Ok(ib), Ok(ic)] = t.map(u32::try_from) {
+                                mesh.add_triangle(ia, ib, ic);
+                            }
+                        }
+                        painter.add(mesh);
+                        for ring in &rings {
+                            let pts: Vec<egui::Pos2> = ring
+                                .iter()
+                                .map(|(lng, lat)| {
+                                    project(
+                                        *lng,
+                                        *lat,
+                                        self.center_lng,
+                                        self.center_lat,
+                                        self.zoom,
+                                        &rect,
+                                    )
+                                })
+                                .collect();
+                            if egui::Rect::from_points(&pts).intersects(rect) {
+                                if feature_selected {
+                                    painter.add(egui::Shape::closed_line(
+                                        pts.clone(),
+                                        egui::Stroke::new(
+                                            sym.line_width + 3.0,
+                                            egui::Color32::WHITE,
+                                        ),
+                                    ));
+                                }
                                 painter.add(egui::Shape::closed_line(
                                     pts.clone(),
-                                    egui::Stroke::new(sym.line_width + 3.0, egui::Color32::WHITE),
+                                    egui::Stroke::new(
+                                        sym.line_width + 2.5,
+                                        crate::look::casing(sym.opacity),
+                                    ),
+                                ));
+                                painter.add(egui::Shape::closed_line(
+                                    pts,
+                                    egui::Stroke::new(sym.line_width, color),
                                 ));
                             }
-                            painter.add(egui::Shape::closed_line(
-                                pts.clone(),
-                                egui::Stroke::new(
-                                    sym.line_width + 2.5,
-                                    crate::look::casing(sym.opacity),
-                                ),
-                            ));
-                            painter.add(egui::Shape::closed_line(
-                                pts,
-                                egui::Stroke::new(sym.line_width, color),
-                            ));
                         }
                     }
                     Some(Geom::Line(line)) => {

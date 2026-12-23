@@ -685,6 +685,240 @@ impl TransitNet {
     }
 }
 
+/// One line of a departures board.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Departure {
+    /// Short line name ("U6", "10"), else the long one.
+    pub line: String,
+    /// "#RRGGBB" when the feed gives one.
+    pub color: Option<String>,
+    /// Where it goes: the headsign, else the last stop.
+    pub toward: String,
+    pub stop: String,
+    pub stop_at: (f64, f64),
+    /// Straight-line distance to the stop and the walk there.
+    pub meters: f64,
+    pub walk_s: u32,
+    /// Seconds of the service day.
+    pub depart_s: u32,
+}
+
+/// Does a service run on this date (calendar plus exceptions)?
+fn runs_on(gtfs: &Gtfs, service: &str, date: Date) -> bool {
+    use gtfs_structures::Exception;
+    let day = date.to_string();
+    if let Some(x) = gtfs
+        .calendar_dates
+        .get(service)
+        .and_then(|v| v.iter().find(|x| x.date.to_string() == day))
+    {
+        return x.exception_type == Exception::Added;
+    }
+    gtfs.calendar.get(service).is_some_and(|c| {
+        use jiff::civil::Weekday::{
+            Friday, Monday, Saturday, Sunday, Thursday, Tuesday, Wednesday,
+        };
+        let on = match date.weekday() {
+            Monday => c.monday,
+            Tuesday => c.tuesday,
+            Wednesday => c.wednesday,
+            Thursday => c.thursday,
+            Friday => c.friday,
+            Saturday => c.saturday,
+            Sunday => c.sunday,
+        };
+        on && c.start_date.to_string() <= day && day <= c.end_date.to_string()
+    })
+}
+
+impl TransitNet {
+    /// Every run touching the service day, with the seconds to add to its
+    /// timetable: the day's own trips, yesterday's that go past midnight,
+    /// and frequency-based trips once per run.
+    fn runs(&self) -> Vec<(&gtfs_structures::Trip, i64)> {
+        let mut out = Vec::new();
+        for (date, shift) in [(Ok(self.date), 0i64), (self.date.yesterday(), -86_400)] {
+            let Ok(date) = date else { continue };
+            let mut on: HashMap<&str, bool> = HashMap::new();
+            for t in self.gtfs.trips.values() {
+                let active = *on
+                    .entry(t.service_id.as_str())
+                    .or_insert_with(|| runs_on(&self.gtfs, &t.service_id, date));
+                let Some(first) = t.stop_times.first().and_then(|s| s.departure_time) else {
+                    continue;
+                };
+                if !active {
+                    continue;
+                }
+                if t.frequencies.is_empty() {
+                    let last = t.stop_times.last().and_then(|s| s.arrival_time);
+                    if shift == 0 || last.is_some_and(|l| i64::from(l) + shift >= 0) {
+                        out.push((t, shift));
+                    }
+                }
+                for f in &t.frequencies {
+                    let mut at = f.start_time;
+                    while at < f.end_time {
+                        out.push((t, shift + i64::from(at) - i64::from(first)));
+                        at += f.headway_secs.max(30);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The next departures after `from_s` from stops within `radius_m` of
+    /// `near`, soonest first. A vehicle stopping at several of them is
+    /// listed once, at the nearest.
+    pub fn departures(
+        &self,
+        near: (f64, f64),
+        radius_m: f64,
+        from_s: u32,
+        limit: usize,
+    ) -> Vec<Departure> {
+        let close: HashMap<&str, ((f64, f64), f64)> = self
+            .stops
+            .iter()
+            .map(|(_, id, q)| (id.as_str(), (*q, hav(near, *q))))
+            .filter(|(_, (_, m))| *m <= radius_m)
+            .collect();
+        let mut out = Vec::new();
+        for (trip, shift) in self.runs() {
+            let Some((end, stops)) = trip.stop_times.split_last() else {
+                continue;
+            };
+            let best = stops
+                .iter()
+                .filter(|s| s.pickup_type != gtfs_structures::PickupDropOffType::NotAvailable)
+                .filter_map(|s| {
+                    let (q, m) = close.get(s.stop.id.as_str())?;
+                    let at = u32::try_from(i64::from(s.departure_time?) + shift).ok()?;
+                    (at >= from_s).then_some((s, *q, *m, at))
+                })
+                .min_by(|a, b| a.2.total_cmp(&b.2));
+            let Some((s, q, m, at)) = best else { continue };
+            let route = self.gtfs.routes.get(&trip.route_id);
+            let named = |n: &Option<String>| n.clone().filter(|n| !n.trim().is_empty());
+            out.push(Departure {
+                line: route
+                    .and_then(|r| named(&r.short_name).or_else(|| named(&r.long_name)))
+                    .unwrap_or_else(|| trip.route_id.clone()),
+                color: route
+                    .and_then(|r| r.color)
+                    .map(|c| format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b)),
+                toward: named(&s.stop_headsign)
+                    .or_else(|| named(&trip.trip_headsign))
+                    .or_else(|| named(&end.stop.name))
+                    .unwrap_or_default(),
+                stop: named(&s.stop.name).unwrap_or_else(|| s.stop.id.clone()),
+                stop_at: q,
+                meters: m,
+                walk_s: walk_s(m),
+                depart_s: at,
+            });
+        }
+        out.sort_by(|a, b| (a.depart_s, &a.line, &a.toward).cmp(&(b.depart_s, &b.line, &b.toward)));
+        out.truncate(limit);
+        out
+    }
+
+    /// Earliest arrival at every stop reachable from `from` within
+    /// `limit_s` seconds of leaving at `depart_s`: positions and seconds
+    /// after leaving. Rides and changes on foot, one scan over the
+    /// connections in order of departure.
+    pub fn arrivals(
+        &self,
+        from: (f64, f64),
+        depart_s: u32,
+        limit_s: u32,
+    ) -> Vec<((f64, f64), u32)> {
+        struct Hop {
+            dep: u32,
+            arr: u32,
+            run: usize,
+            a: usize,
+            b: usize,
+            board: bool,
+            alight: bool,
+        }
+        use gtfs_structures::PickupDropOffType::NotAvailable;
+        let end = depart_s.saturating_add(limit_s);
+        let index: HashMap<&str, usize> = self
+            .stops
+            .iter()
+            .enumerate()
+            .map(|(i, (_, id, _))| (id.as_str(), i))
+            .collect();
+        let mut hops = Vec::new();
+        let runs = self.runs();
+        for (run, (trip, shift)) in runs.iter().enumerate() {
+            for w in trip.stop_times.windows(2) {
+                let clock = |t: Option<u32>| u32::try_from(i64::from(t?) + shift).ok();
+                let (Some(dep), Some(arr)) = (clock(w[0].departure_time), clock(w[1].arrival_time))
+                else {
+                    continue;
+                };
+                if dep < depart_s || arr > end {
+                    continue;
+                }
+                if let (Some(&a), Some(&b)) = (
+                    index.get(w[0].stop.id.as_str()),
+                    index.get(w[1].stop.id.as_str()),
+                ) {
+                    hops.push(Hop {
+                        dep,
+                        arr,
+                        run,
+                        a,
+                        b,
+                        board: w[0].pickup_type != NotAvailable,
+                        alight: w[1].drop_off_type != NotAvailable,
+                    });
+                }
+            }
+        }
+        hops.sort_by_key(|h| (h.dep, h.arr));
+        // Stops in metres around the start, for the changes on foot.
+        let kx = 111_320.0 * from.1.to_radians().cos().max(0.05);
+        let flat = |q: (f64, f64)| [q.0 * kx, q.1 * 111_320.0];
+        let tree = rstar::RTree::bulk_load(
+            self.stops
+                .iter()
+                .enumerate()
+                .map(|(i, (_, _, q))| rstar::primitives::GeomWithData::new(flat(*q), i))
+                .collect(),
+        );
+        let mut at = vec![u32::MAX; self.stops.len()];
+        for a in self.access(from, None, true) {
+            if let Some(&i) = index.get(self.tt.stop_id(a.stop)) {
+                at[i] = at[i].min(depart_s + a.secs);
+            }
+        }
+        let mut aboard = vec![false; runs.len()];
+        for h in &hops {
+            if h.board && at[h.a] <= h.dep {
+                aboard[h.run] = true;
+            }
+            if !(aboard[h.run] && h.alight && h.arr < at[h.b]) {
+                continue;
+            }
+            at[h.b] = h.arr;
+            let here = self.stops[h.b].2;
+            for n in tree.locate_within_distance(flat(here), TRANSFER_M * TRANSFER_M) {
+                let t = h.arr + walk_s(hav(here, self.stops[n.data].2));
+                at[n.data] = at[n.data].min(t);
+            }
+        }
+        at.iter()
+            .zip(&self.stops)
+            .filter(|(t, _)| **t <= end)
+            .map(|(t, (_, _, q))| (*q, t - depart_s))
+            .collect()
+    }
+}
+
 /// A walk between a point and a stop.
 #[derive(Debug, Clone)]
 struct Access {
@@ -920,6 +1154,76 @@ mod tests {
         assert!(net
             .plan_with((139.70, 35.70), (139.74, 35.75), 8 * 3600, Some(&nowhere))
             .is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn a_board_lists_the_next_departures_nearby() -> Result<(), GisError> {
+        let dir = feed("board")?;
+        // A night run of the day before: 24:30 is half past midnight today.
+        let add = |name: &str, text: &str| -> Result<(), GisError> {
+            let p = dir.join(name);
+            let old = std::fs::read_to_string(&p).map_err(|e| GisError::Protocol(e.to_string()))?;
+            std::fs::write(&p, old + text).map_err(|e| GisError::Protocol(e.to_string()))
+        };
+        add("trips.txt", "A,all,Night,Night\n")?;
+        add(
+            "stop_times.txt",
+            "Night,24:30:00,24:30:00,S1,1\nNight,24:33:00,24:33:00,S2,2\n",
+        )?;
+        let date = parse_date("2026-12-07").ok_or_else(|| GisError::InvalidInput("date".into()))?;
+        let net = TransitNet::load(&dir, date)?;
+        let near_east = (139.7402, 35.7001);
+        let b = net.departures(near_east, 500.0, 8 * 3600 + 60, 3);
+        // Line A ends at East, so only line B leaves from there.
+        let got: Vec<String> = b
+            .iter()
+            .map(|d| format!("{} {} {} {}", hhmm(d.depart_s), d.line, d.toward, d.stop))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "08:07 B North East",
+                "08:17 B North East",
+                "08:27 B North East"
+            ]
+        );
+        assert_eq!(b[0].color.as_deref(), Some("#0067B0"));
+        assert!(b[0].meters < 50.0 && b[0].walk_s < 60);
+        // The nearest of two stops served by the same train, once.
+        let both = net.departures((139.70, 35.70), 5_000.0, 8 * 3600, 1);
+        assert_eq!(both[0].stop, "West");
+        let night = net.departures((139.70, 35.70), 300.0, 20 * 60, 5);
+        assert_eq!(hhmm(night[0].depart_s), "00:30");
+        assert_eq!(night[0].toward, "Night");
+        // Outside the calendar nothing runs.
+        let next_year =
+            parse_date("2027-06-01").ok_or_else(|| GisError::InvalidInput("date".into()))?;
+        assert!(!runs_on(&net.gtfs, "all", next_year));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn arrivals_agree_with_the_trip_planner() -> Result<(), GisError> {
+        let dir = feed("arrivals")?;
+        let date = parse_date("2026-12-07").ok_or_else(|| GisError::InvalidInput("date".into()))?;
+        let net = TransitNet::load(&dir, date)?;
+        let (from, leave) = ((139.7005, 35.7), 7 * 3600 + 58 * 60);
+        let within = |min: u32| net.arrivals(from, leave, min * 60);
+        // 08:03 Middle, 08:06 East, 08:11 North.
+        assert_eq!(within(4).len(), 1, "only the stop next door");
+        assert_eq!(within(9).len(), 3);
+        let all = within(15);
+        assert_eq!(all.len(), 4);
+        let north = all
+            .iter()
+            .find(|(p, _)| *p == (139.74, 35.72))
+            .map(|(_, t)| *t);
+        assert_eq!(north, Some(13 * 60));
+        let trip = net.plan(from, (139.74, 35.72), leave)?;
+        assert_eq!(trip.arrive_s, leave + 13 * 60, "{}", trip.describe());
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }

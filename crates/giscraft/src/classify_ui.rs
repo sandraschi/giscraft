@@ -11,19 +11,23 @@ pub(crate) enum StyleMode {
     Single,
     Categorized,
     Graduated,
+    /// The data brings its colours (reachable areas).
+    Own,
 }
 
 impl StyleMode {
-    pub(crate) const ALL: [StyleMode; 3] = [
+    pub(crate) const ALL: [StyleMode; 4] = [
         StyleMode::Single,
         StyleMode::Categorized,
         StyleMode::Graduated,
+        StyleMode::Own,
     ];
     pub(crate) fn label(self) -> &'static str {
         match self {
             StyleMode::Single => crate::n_("Single symbol"),
             StyleMode::Categorized => crate::n_("Categorized (one colour per value)"),
             StyleMode::Graduated => crate::n_("Graduated (numeric classes)"),
+            StyleMode::Own => crate::n_("Colours from the data"),
         }
     }
     fn of(c: Option<&Classification>) -> Self {
@@ -31,6 +35,7 @@ impl StyleMode {
             None => StyleMode::Single,
             Some(Classification::Categorized { .. }) => StyleMode::Categorized,
             Some(Classification::Graduated { .. }) => StyleMode::Graduated,
+            Some(Classification::Own { .. }) => StyleMode::Own,
         }
     }
 }
@@ -51,6 +56,10 @@ pub(crate) fn build(
             field: field.to_string(),
             classes,
             method,
+        }),
+        StyleMode::Own => Some(Classification::Own {
+            field: field.to_string(),
+            color: "color".to_string(),
         }),
     }
 }
@@ -75,7 +84,7 @@ impl GisCraftApp {
                 .map(|f| f.props.as_deref()),
         );
         ui.separator();
-        ui.label(egui::RichText::new(tr("Colour by attribute")).strong());
+        let head = ui.label(egui::RichText::new(tr("Colour by attribute")).strong());
         if keys.is_empty() && current.is_none() {
             ui.label(tr("No attributes to colour by. GeoJSON properties, extra CSV columns and OSM tags become attributes on import."));
             return;
@@ -93,12 +102,18 @@ impl GisCraftApp {
             _ => (5, Method::EqualInterval),
         };
         egui::ComboBox::from_id_salt(("classify_mode", id))
-            .selected_text(mode.label())
+            .selected_text(tr(mode.label()))
             .show_ui(ui, |ui| {
+                let has_colors = keys.iter().any(|(k, _)| k == "color");
                 for m in StyleMode::ALL {
+                    if m == StyleMode::Own && !has_colors {
+                        continue;
+                    }
                     ui.selectable_value(&mut mode, m, tr(m.label()));
                 }
-            });
+            })
+            .response
+            .labelled_by(head.id);
         if mode != StyleMode::Single {
             egui::ComboBox::from_id_salt(("classify_field", id))
                 .selected_text(crate::trf(
@@ -109,7 +124,9 @@ impl GisCraftApp {
                     for (k, n) in &keys {
                         ui.selectable_value(&mut field, k.clone(), format!("{k}  ({n})"));
                     }
-                });
+                })
+                .response
+                .labelled_by(head.id);
         }
         if mode == StyleMode::Graduated {
             ui.add(egui::Slider::new(&mut classes, 2..=9).text(crate::tr("Classes")));
@@ -125,7 +142,9 @@ impl GisCraftApp {
                         Method::Quantile,
                         tr("Quantile (equal counts)"),
                     );
-                });
+                })
+                .response
+                .labelled_by(head.id);
         }
         let wanted = build(mode, &field, classes, method);
         if wanted != current {

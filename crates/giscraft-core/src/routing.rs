@@ -102,6 +102,33 @@ fn line_m(pts: &[(f64, f64)]) -> f64 {
     pts.windows(2).map(|w| hav(w[0], w[1])).sum()
 }
 
+/// Points along a line at most `step_m` metres apart, both ends included,
+/// each with its share (0..1) of the line's length.
+fn along(pts: &[(f64, f64)], step_m: f64) -> Vec<((f64, f64), f64)> {
+    let total = line_m(pts).max(1e-9);
+    let mut out = Vec::new();
+    let mut done = 0.0;
+    for w in pts.windows(2) {
+        let len = hav(w[0], w[1]);
+        let n = (len / step_m.max(1.0)).ceil().max(1.0) as usize;
+        for i in 0..n {
+            let f = i as f64 / n as f64;
+            out.push((
+                (
+                    w[0].0 + (w[1].0 - w[0].0) * f,
+                    w[0].1 + (w[1].1 - w[0].1) * f,
+                ),
+                (done + len * f) / total,
+            ));
+        }
+        done += len;
+    }
+    if let Some(l) = pts.last() {
+        out.push((*l, 1.0));
+    }
+    out
+}
+
 /// How a profile may use a way: speed in km/h and the allowed directions.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Usage {
@@ -661,6 +688,110 @@ impl Graph {
         Ok((g, false))
     }
 
+    /// The prepared area (west, south, east, north); None: the whole extract.
+    pub fn bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        self.s.bbox
+    }
+
+    /// Spread out from `starts` (point, seconds already spent) for up to
+    /// `limit_s` seconds. Returns points about every `step_m` metres along
+    /// all streets reached, each with its earliest arrival time in seconds.
+    pub fn spread(
+        &self,
+        starts: &[((f64, f64), f64)],
+        limit_s: f64,
+        step_m: f64,
+    ) -> Vec<((f64, f64), f64)> {
+        use std::cmp::Reverse;
+        let limit = (limit_s * 10.0).max(0.0) as usize;
+        let mut out = Vec::new();
+        let mut best = vec![usize::MAX; self.s.nodes];
+        let mut heap = std::collections::BinaryHeap::new();
+        for &(p, spent) in starts {
+            let Some(s) = self.snap(p).filter(|s| s.off_m <= MAX_SNAP_M) else {
+                continue;
+            };
+            let mut t0 = (spent * 10.0).max(0.0) as usize;
+            if s.off_m > 1.0 {
+                t0 += ticks(s.off_m, WALK_KMH);
+            }
+            if t0 > limit {
+                continue;
+            }
+            out.push((s.q, t0 as f64 / 10.0));
+            let e = &self.s.edges[s.edge];
+            for (line, node, forward) in [
+                (self.toward_a(s), e.a, false),
+                (self.toward_b(s), e.b, true),
+            ] {
+                let Some(t) = self.part(s.edge, line_m(&line), forward) else {
+                    continue;
+                };
+                for (q, share) in along(&line, step_m) {
+                    let at = t0 as f64 + t as f64 * share;
+                    if at <= limit as f64 {
+                        out.push((q, at / 10.0));
+                    }
+                }
+                if t0 + t < best[node] && t0 + t <= limit {
+                    best[node] = t0 + t;
+                    heap.push(Reverse((t0 + t, node)));
+                }
+            }
+        }
+        // Outgoing edges per junction, packed: `to[from[n]..from[n + 1]]`.
+        let mut from = vec![0usize; self.s.nodes + 1];
+        let arcs = || {
+            self.s.edges.iter().flat_map(|e| {
+                [e.fwd.map(|t| (e.a, e.b, t)), e.bwd.map(|t| (e.b, e.a, t))]
+                    .into_iter()
+                    .flatten()
+            })
+        };
+        for (u, _, _) in arcs() {
+            from[u + 1] += 1;
+        }
+        for i in 1..from.len() {
+            from[i] += from[i - 1];
+        }
+        let mut next = from.clone();
+        let mut to = vec![(0usize, 0usize); from.last().copied().unwrap_or(0)];
+        for (u, v, t) in arcs() {
+            to[next[u]] = (v, t);
+            next[u] += 1;
+        }
+        while let Some(Reverse((t, u))) = heap.pop() {
+            if t > best[u] {
+                continue;
+            }
+            for &(v, w) in &to[from[u]..from[u + 1]] {
+                let nt = t + w;
+                if nt <= limit && nt < best[v] {
+                    best[v] = nt;
+                    heap.push(Reverse((nt, v)));
+                }
+            }
+        }
+        for e in &self.s.edges {
+            let a = e.fwd.filter(|_| best[e.a] <= limit);
+            let b = e.bwd.filter(|_| best[e.b] <= limit);
+            if a.is_none() && b.is_none() {
+                continue;
+            }
+            for (q, share) in along(&e.pts, step_m) {
+                let ta = a.map_or(f64::INFINITY, |w| best[e.a] as f64 + w as f64 * share);
+                let tb = b.map_or(f64::INFINITY, |w| {
+                    best[e.b] as f64 + w as f64 * (1.0 - share)
+                });
+                let t = ta.min(tb);
+                if t <= limit as f64 {
+                    out.push((q, t / 10.0));
+                }
+            }
+        }
+        out
+    }
+
     fn snap(&self, p: (f64, f64)) -> Option<Snap> {
         let pp = [p.0 * self.kx, p.1];
         self.index
@@ -1107,6 +1238,54 @@ mod tests {
         let area = area_for(a, b)?;
         assert!(area.min_lng < a.0 && area.max_lat > b.1);
         assert!(hav((area.min_lng, a.1), (a.0.min(b.0), a.1)) > 2_900.0);
+        Ok(())
+    }
+
+    #[test]
+    fn spreading_out_agrees_with_the_router() -> Result<(), GisError> {
+        let f = grid_file("spread")?;
+        for profile in [Profile::Foot, Profile::Car] {
+            let g = Graph::build(&f, None, profile)?;
+            let from = (16.0003, 48.0);
+            let pts = g.spread(&[(from, 0.0)], 3_600.0, 20.0);
+            assert!(pts.len() > 40);
+            for &(q, t) in &pts {
+                if profile == Profile::Car {
+                    // The motorway crosses the middle junction on a bridge:
+                    // one position, two arrival times.
+                    break;
+                }
+                let r = g.route(from, q)?;
+                // Never earlier than the route, and the earliest time listed
+                // within 12 m (9 s) fits it (the start's own street
+                // also lists the long way round).
+                let first = pts
+                    .iter()
+                    .filter(|(p, _)| hav(*p, q) < 12.0)
+                    .map(|(_, t)| *t)
+                    .fold(f64::INFINITY, f64::min);
+                assert!(
+                    t >= r.seconds - 1.0 && first <= r.seconds + 9.0,
+                    "{profile:?} {q:?}: spread {t} s, first {first} s, route {} s",
+                    r.seconds
+                );
+            }
+            // The earliest time at a junction is the route's time.
+            let corner = (16.002, 48.002);
+            let first = pts
+                .iter()
+                .filter(|(q, _)| hav(*q, corner) < 1.0)
+                .map(|(_, t)| *t)
+                .fold(f64::INFINITY, f64::min);
+            let r = g.route(from, corner)?;
+            assert!((first - r.seconds).abs() <= 1.0, "{first} {}", r.seconds);
+            // A short limit stays near; time already spent counts.
+            let near = g.spread(&[(from, 0.0)], 30.0, 20.0);
+            assert!(!near.is_empty() && near.iter().all(|(_, t)| *t <= 30.0));
+            assert!(near.len() < pts.len());
+            assert!(g.spread(&[(from, 40.0)], 30.0, 20.0).is_empty());
+        }
+        let _ = std::fs::remove_file(&f);
         Ok(())
     }
 

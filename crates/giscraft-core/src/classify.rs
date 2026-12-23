@@ -4,7 +4,8 @@
 //! OSM tags). A layer can colour its features by one attribute:
 //! - categorized: one colour per value (the 12 most frequent; the rest "other"),
 //! - graduated: numeric classes (equal interval or quantile) on a ramp from a
-//!   pale tint to the layer colour.
+//!   pale tint to the layer colour,
+//! - own: every feature brings its colour in a second attribute.
 //!
 //! Features without the attribute are grey and counted as "(no value)", never
 //! dropped. Pure logic, no UI: the canvas, the renderer, MCP and the web
@@ -55,14 +56,20 @@ pub enum Classification {
         classes: u8,
         method: Method,
     },
+    /// Colours come with the data: `color` names the "#rrggbb" attribute,
+    /// `field` the one that labels the legend.
+    Own {
+        field: String,
+        color: String,
+    },
 }
 
 impl Classification {
     pub fn field(&self) -> &str {
         match self {
-            Classification::Categorized { field } | Classification::Graduated { field, .. } => {
-                field
-            }
+            Classification::Categorized { field }
+            | Classification::Graduated { field, .. }
+            | Classification::Own { field, .. } => field,
         }
     }
 
@@ -256,6 +263,40 @@ pub fn classify(c: &Classification, props: &[Option<&str>], base: (u8, u8, u8)) 
         note: None,
     };
     match c {
+        Classification::Own { color, .. } => {
+            let mut seen: Vec<LegendEntry> = Vec::new();
+            for (i, p) in props.iter().enumerate() {
+                let own = attr_map(*p)
+                    .get(color)
+                    .and_then(Value::as_str)
+                    .and_then(|s| crate::tiles::parse_layer_color(s).ok().flatten());
+                let Some(rgb) = own else { continue };
+                out.colors[i] = rgb;
+                let Some(label) = values[i].as_ref().map(attr_display) else {
+                    continue;
+                };
+                match seen.iter_mut().find(|e| e.label == label && e.color == rgb) {
+                    Some(e) => e.count += 1,
+                    None => seen.push(LegendEntry {
+                        label,
+                        color: rgb,
+                        count: 1,
+                    }),
+                }
+            }
+            // Numbers in order of size, other labels as they come.
+            seen.sort_by(
+                |a, b| match (a.label.parse::<f64>(), b.label.parse::<f64>()) {
+                    (Ok(x), Ok(y)) => x.total_cmp(&y),
+                    _ => std::cmp::Ordering::Equal,
+                },
+            );
+            if seen.is_empty() {
+                out.note = Some(format!("no feature has a colour in '{color}'"));
+            }
+            out.legend = seen;
+            return out;
+        }
         Classification::Categorized { .. } => {
             let mut counts: std::collections::HashMap<String, usize> =
                 std::collections::HashMap::new();
@@ -554,5 +595,31 @@ mod tests {
         assert_eq!(attr_display(&serde_json::json!(2.5)), "2.5");
         assert_eq!(attr_number(&serde_json::json!(" 12 ")), Some(12.0));
         assert_eq!(attr_number(&serde_json::json!("x")), None);
+    }
+
+    #[test]
+    fn features_can_bring_their_own_colours() {
+        let c = Classification::Own {
+            field: "minutes".to_string(),
+            color: "color".to_string(),
+        };
+        assert_eq!(Classification::from_json(&c.to_json()), Ok(Some(c.clone())));
+        let props = [
+            Some(r##"{"minutes":20,"color":"#0000ff"}"##),
+            Some(r##"{"minutes":20,"color":"#0000ff"}"##),
+            Some(r##"{"minutes":5,"color":"#00ff00"}"##),
+            Some(r##"{"color":"#ff0000"}"##),
+            None,
+        ];
+        let r = classify(&c, &props, (1, 2, 3));
+        assert_eq!(r.colors[1], (0, 0, 255));
+        assert_eq!(r.colors[3], (255, 0, 0), "coloured without a label");
+        assert_eq!(r.colors[4], NO_VALUE);
+        let legend: Vec<(&str, usize)> = r
+            .legend
+            .iter()
+            .map(|e| (e.label.as_str(), e.count))
+            .collect();
+        assert_eq!(legend, [("5", 1), ("20", 2)]);
     }
 }

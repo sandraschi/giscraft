@@ -12,6 +12,7 @@
 
 mod extras;
 mod overlay_ops;
+mod reach_ops;
 mod route_ops;
 
 use clap::{Parser, Subcommand};
@@ -578,6 +579,64 @@ enum Commands {
         layer_id: Option<String>,
         #[arg(long)]
         db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Areas reachable within given times (walk, bike, car or public transport)
+    RouteReach {
+        /// Start: "here" (device position), place name or "lat, lng"
+        #[arg(long, default_value = "here", allow_hyphen_values = true)]
+        from: String,
+        /// Known position as "lat, lng"
+        #[arg(long, allow_hyphen_values = true)]
+        here: Option<String>,
+        /// Time limits in minutes, e.g. "20" or "10,20,30"
+        #[arg(long, default_value = "10,20,30")]
+        minutes: String,
+        /// walk, bike, car or transit
+        #[arg(long, default_value = "walk")]
+        mode: String,
+        /// Extract with the streets (default $GISCRAFT_ROUTING_PBF)
+        #[arg(long)]
+        pbf: Option<String>,
+        /// GTFS zip for transit (default $GISCRAFT_TRANSIT_GTFS)
+        #[arg(long)]
+        gtfs: Option<String>,
+        /// Leave at "HH:MM" (transit; default now in the feed's time zone)
+        #[arg(long)]
+        depart: Option<String>,
+        /// Service date "YYYY-MM-DD" (transit; default today)
+        #[arg(long)]
+        date: Option<String>,
+        #[arg(long)]
+        layer_id: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Departures board: the next trains and buses from stops nearby
+    TransitDepartures {
+        /// "here" (device position), place name or "lat, lng"
+        #[arg(long, default_value = "here", allow_hyphen_values = true)]
+        near: String,
+        /// Known position as "lat, lng"
+        #[arg(long, allow_hyphen_values = true)]
+        here: Option<String>,
+        /// GTFS zip (default $GISCRAFT_TRANSIT_GTFS; several: separate with ';')
+        #[arg(long)]
+        gtfs: Option<String>,
+        /// From "HH:MM" on (default now in the feed's time zone)
+        #[arg(long)]
+        at: Option<String>,
+        /// Service date "YYYY-MM-DD" (default today)
+        #[arg(long)]
+        date: Option<String>,
+        /// Stops up to this far away, metres
+        #[arg(long, default_value = "500")]
+        radius_m: f64,
+        #[arg(long, default_value = "20")]
+        limit: usize,
         #[arg(long)]
         json: bool,
     },
@@ -1185,6 +1244,8 @@ fn tools_list() -> Value {
             {"name": "crs.transform", "description": "Transform coordinates between EPSG systems (e.g. EPSG:4326 to EPSG:31256); geographic systems use degrees, x = longitude", "inputSchema": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}}, "required": ["from", "to", "points"]}},
             {"name": "position.get", "description": "Current device position from the OS location service (Windows: GPS, Wi-Fi or cell; needs location allowed for desktop apps). Returns lng, lat, accuracy_m, source. timeout_s default 15", "inputSchema": {"type": "object", "properties": {"timeout_s": {"type": "integer"}}}},
             {"name": "route.transit", "description": "Public transport trip from GTFS timetables (gtfs: zip or folder, several separated by ';', or $GISCRAFT_TRANSIT_GTFS; Tokyo: the Toei train and Toei bus feeds are public). With pbf (or $GISCRAFT_ROUTING_PBF) the walks follow streets. Saves the trip as a layer", "inputSchema": {"type": "object", "properties": {"to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "gtfs": {"type": "string"}, "pbf": {"type": "string"}, "depart": {"type": "string"}, "date": {"type": "string"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["to"]}},
+            {"name": "route.reach", "description": "How far can one get: areas reachable from a point within given times (minutes, e.g. '20' or '10,20,30', 1 to 120, default 10,20,30), offline. mode walk, bike or car spreads along the streets of an .osm.pbf extract (pbf or $GISCRAFT_ROUTING_PBF); mode transit rides GTFS timetables (gtfs or $GISCRAFT_TRANSIT_GTFS) leaving at depart (HH:MM, default now), with walks along streets when an extract is given. Saves nested polygons as layer layer_id (default reach) and returns the area per time in km2; cut_off=true when the prepared map area ended first", "inputSchema": {"type": "object", "properties": {"from": {"type": "string", "description": "here (default), a place name or 'lat, lng'"}, "here": {"type": "string"}, "minutes": {"type": "string"}, "mode": {"type": "string", "enum": ["walk", "bike", "car", "transit"]}, "pbf": {"type": "string"}, "gtfs": {"type": "string"}, "depart": {"type": "string"}, "date": {"type": "string"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}}},
+            {"name": "transit.departures", "description": "Departures board from GTFS timetables (gtfs or $GISCRAFT_TRANSIT_GTFS): the next trains and buses from stops within radius_m (default 500) of near ('here', a place name or 'lat, lng'), from at (HH:MM, default now) on date (default today), with line, direction, stop, walking minutes and whether it can still be reached on foot. Timetable times, no live delays", "inputSchema": {"type": "object", "properties": {"near": {"type": "string"}, "here": {"type": "string"}, "gtfs": {"type": "string"}, "at": {"type": "string"}, "date": {"type": "string"}, "radius_m": {"type": "number"}, "limit": {"type": "integer"}}}},
             {"name": "route.plan", "description": "Route by mode, offline on an .osm.pbf extract: mode walk (4.8 km/h), bike (15 km/h, one-way streets respected unless signed for bikes, no footways unless allowed) or car (speed per road type or signed limit, one-way streets). Same arguments as route.walk plus mode; each mode keeps its own cached graph (<extract>.<mode>.graph)", "inputSchema": {"type": "object", "properties": {"mode": {"type": "string", "enum": ["walk", "bike", "car"]}, "to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "pbf": {"type": "string"}, "layer_id": {"type": "string"}, "full": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["mode", "to"]}},
             {"name": "route.walk", "description": "Walking route, offline, on an .osm.pbf extract (pbf or $GISCRAFT_ROUTING_PBF; only the area around the trip is prepared, at least 3 km around both ends, cached next to it and reused while it covers later trips; full=true prepares the whole extract). to required: place name (ranked near the start), 'lat, lng' or 'here'; from default 'here' (device position, or the 'here' argument as 'lat, lng'). Stores the line plus start and destination as layer layer_id (default route) and returns the summary (minutes at 4.8 km/h, meters)", "inputSchema": {"type": "object", "properties": {"to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "pbf": {"type": "string"}, "layer_id": {"type": "string"}, "full": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["to"]}},
             {"name": "osm.pbf_import", "description": "Offline bulk import from a local .osm.pbf extract (e.g. a Geofabrik download): filter is key or key=value rules, comma-separated (OR); optional bbox south/west/north/east; ways (default true) adds lines and polygons; max_features default 100000; layer_id, db optional. Relations are not assembled.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "filter": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "ways": {"type": "boolean"}, "max_features": {"type": "integer"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path", "filter"]}},
@@ -1849,6 +1910,56 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 date: date.as_deref(),
                 layer_id: layer.as_deref(),
                 pbf: g("pbf").as_deref(),
+            })
+        }
+        "route.reach" => {
+            let g = |k: &str| str_arg(args, k);
+            // Accept minutes as "10,20", 20 or [10, 20].
+            let minutes = match args.get("minutes") {
+                Some(Value::Array(a)) => a
+                    .iter()
+                    .map(|v| v.to_string())
+                    .collect::<Vec<_>>()
+                    .join(","),
+                Some(Value::Number(n)) => n.to_string(),
+                _ => g("minutes").unwrap_or_else(|| "10,20,30".to_string()),
+            };
+            let (gtfs, depart, date) = (g("gtfs"), g("depart"), g("date"));
+            reach_ops::route_reach(&reach_ops::ReachArgs {
+                db: g("db").as_deref(),
+                from: g("from").as_deref().unwrap_or("here"),
+                here: g("here").as_deref(),
+                minutes: &minutes,
+                mode: g("mode").as_deref().unwrap_or("walk"),
+                pbf: g("pbf").as_deref(),
+                when: reach_ops::When {
+                    gtfs: gtfs.as_deref(),
+                    depart: depart.as_deref(),
+                    date: date.as_deref(),
+                },
+                layer_id: g("layer_id").as_deref(),
+            })
+        }
+        "transit.departures" => {
+            let g = |k: &str| str_arg(args, k);
+            let (gtfs, at, date) = (g("gtfs"), g("at"), g("date"));
+            reach_ops::transit_departures(&reach_ops::BoardArgs {
+                near: g("near").as_deref().unwrap_or("here"),
+                here: g("here").as_deref(),
+                when: reach_ops::When {
+                    gtfs: gtfs.as_deref(),
+                    depart: at.as_deref(),
+                    date: date.as_deref(),
+                },
+                radius_m: args
+                    .get("radius_m")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(500.0),
+                limit: args
+                    .get("limit")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .unwrap_or(20),
             })
         }
         "osm.pbf_import" => {
@@ -2901,6 +3012,60 @@ fn real_main() {
             json,
             "route.transit",
         ),
+        Commands::RouteReach {
+            from,
+            here,
+            minutes,
+            mode,
+            pbf,
+            gtfs,
+            depart,
+            date,
+            layer_id,
+            db,
+            json,
+        } => show(
+            reach_ops::route_reach(&reach_ops::ReachArgs {
+                db: db.as_deref(),
+                from: &from,
+                here: here.as_deref(),
+                minutes: &minutes,
+                mode: &mode,
+                pbf: pbf.as_deref(),
+                when: reach_ops::When {
+                    gtfs: gtfs.as_deref(),
+                    depart: depart.as_deref(),
+                    date: date.as_deref(),
+                },
+                layer_id: layer_id.as_deref(),
+            }),
+            json,
+            "route.reach",
+        ),
+        Commands::TransitDepartures {
+            near,
+            here,
+            gtfs,
+            at,
+            date,
+            radius_m,
+            limit,
+            json,
+        } => show(
+            reach_ops::transit_departures(&reach_ops::BoardArgs {
+                near: &near,
+                here: here.as_deref(),
+                when: reach_ops::When {
+                    gtfs: gtfs.as_deref(),
+                    depart: at.as_deref(),
+                    date: date.as_deref(),
+                },
+                radius_m,
+                limit,
+            }),
+            json,
+            "transit.departures",
+        ),
         Commands::OsmPbfImport {
             path,
             filter,
@@ -3038,7 +3203,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 45);
+        assert_eq!(tools.len(), 47);
     }
 
     #[test]

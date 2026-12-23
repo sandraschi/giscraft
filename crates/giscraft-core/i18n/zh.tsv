@@ -526,3 +526,176 @@
 	Analyse	分析
 	Find places, get directions, load GeoJSON, CSV, GPX, KML and photos, analyse and style them, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	查找地点、规划路线,加载 GeoJSON、CSV、GPX、KML 和照片,分析并设置样式,全部保存在一个项目文件里。同样的命令可以通过菜单、CLI (giscraft-mcp) 以及 Claude 等 MCP 客户端使用。
 	Pick a skin for menus, panels and windows (with a dark skin the map gets a night version too). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	为菜单、面板和窗口选择一个皮肤(使用深色皮肤时,地图也会变成夜间版)。立即生效,之后可在 视图 > 皮肤 或通过太阳/月亮按钮更改。Daylight Studio 是文字对比度至少 7:1 的浅色皮肤。
+	Colours from the data	使用数据自带的颜色
+	No position yet: use Locate me, the map centre, or type a place.	尚无当前位置:请使用“定位我”、地图中心,或输入地点。
+	Departures nearby	附近发车
+	Near (here, a place, or lat, lng):	位置(here、地点或 纬度, 经度):
+	Stops within:	站点距离不超过:
+	Timetable	时刻表
+	Choose a timetable (GTFS zip) to see departures.	请选择时刻表(GTFS zip)以查看发车信息。
+	Looking up departures...	正在查询发车信息...
+	Nothing you can reach leaves soon. Try a wider distance or another place.	近期没有步行赶得上的班次。请扩大距离或换个地点。
+	now	即将发车
+	in {n} min	{n} 分钟后
+	{n} min walk	步行 {n} 分钟
+	Timetable times, without live delays.	按时刻表显示,不含实时晚点。
+	GISCraft is a map workbench that runs on your own computer: find places, plan routes, load and analyse map data. Written in pure Rust.	GISCraft 是运行在您自己电脑上的地图工作台:查找地点、规划路线、加载并分析地图数据。纯 Rust 编写。
+	One project, one file: layers, shapes, styles and coordinate systems live in one SQLite file (giscraft.db).	一个项目一个文件:图层、图形、样式和坐标系都在一个 SQLite 文件(giscraft.db)中。
+	Open data without keys: place search (Photon), OpenStreetMap data (Overpass) and map tiles.	无需密钥的开放数据:地点搜索(Photon)、OpenStreetMap 数据(Overpass)和地图瓦片。
+	The same commands everywhere: this window, the command line (--json) and AI agents (MCP) use the same core.	处处相同的命令:本窗口、命令行(--json)和 AI 代理(MCP)使用同一核心。
+	Start: the start page (F2) has a place search, your recent projects, language and look. An empty project opens with the OpenStreetMap base map.	开始:起始页(F2)提供地点搜索、最近的项目、语言和外观。空项目会以 OpenStreetMap 底图打开。
+	Go somewhere: Ctrl+G jumps to an address, a city or coordinates (lat, lng).	前往某地:Ctrl+G 可跳转到地址、城市或坐标(纬度, 经度)。
+	Get data: F3 finds cafes, pharmacies and more in the visible map, the toolbox downloads any OpenStreetMap tag, and the Layer menu reads GeoJSON, CSV, GPX and KML files.	获取数据:F3 在可见地图中查找咖啡馆、药店等,工具箱可下载任意 OpenStreetMap 标签,图层菜单可读取 GeoJSON、CSV、GPX 和 KML 文件。
+	Look closer: buffers, grids and nearest neighbours are in the toolbox (F8). F6 opens the attribute table; a click on a row highlights it on the map. Ctrl+J opens the AI advisor.	仔细查看:缓冲区、网格和最近邻在工具箱(F8)中。F6 打开属性表,点击一行即可在地图上高亮。Ctrl+J 打开 AI 顾问。
+	Share: export the selected layer as GeoJSON, or the map view as a picture with Ctrl+E.	分享:将所选图层导出为 GeoJSON,或用 Ctrl+E 将地图视图导出为图片。
+	Finding Your Way	找路
+	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	定位我(Ctrl+L)显示您的位置;跟随我(Ctrl+Shift+L)让位置保持在视野内,并显示剩余路线。
+	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	路线(Ctrl+D)可离线规划步行、骑行或驾车路线(使用 OpenStreetMap 提取文件 .osm.pbf),或根据时刻表(GTFS zip)规划火车和公交行程。
+	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	我能走多远(Ctrl+R)为 10、20 或 30 分钟内可到达的区域着色:步行、骑行、驾车或乘坐火车和公交。
+	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot.	附近发车(Ctrl+Shift+D)列出步行仍赶得上的下一班火车和公交。
+	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	各国的提取文件见 download.geofabrik.de。在新区域首次规划路线时需准备道路数据,约一分钟;之后即时完成。
+	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core:引擎(坐标系、图形、GeoJSON、CSV、WKT、OpenStreetMap 查询、地点搜索、缓冲区、网格、路线、时刻表、多普勒定位、翻译)。
+	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store:SQLite 项目文件(图层、绘制顺序、颜色、要素)。
+	giscraft-mcp: command line (--json) and MCP server (stdio, version 2026-07-28); --connect PORT drives the running app.	giscraft-mcp:命令行(--json)和 MCP 服务器(stdio,版本 2026-07-28);--connect PORT 可操控运行中的应用。
+	giscraft: this desktop app (egui 0.37) with a background tile loader and the AI chat dock (Ctrl+J).	giscraft:本桌面应用(egui 0.37),后台加载瓦片,带 AI 聊天(Ctrl+J)。
+	giscraft-web: an early web server (axum) on the same core and store.	giscraft-web:基于同一核心和存储的早期网页服务器(axum)。
+	Place search (geocode.search): 15 cities offline, everything else through Photon.	地点搜索(geocode.search):15 个城市可离线使用,其余通过 Photon。
+	OpenStreetMap (overpass.query, map.forge): safe tag queries, shown first and run only on request, at most 100 results.	OpenStreetMap(overpass.query, map.forge):安全的标签查询,先显示,仅在要求时执行,最多 100 个结果。
+	Distances on the globe: buffers (processing.buffer), square and hex grids (processing.grid), nearest neighbours (processing.nearest), true circles, ellipses and lines (processing.geodesic).	地球上的距离:缓冲区(processing.buffer)、方形和六边形网格(processing.grid)、最近邻(processing.nearest)、真实的圆、椭圆和线(processing.geodesic)。
+	WKT shapes (wkt.show), and locating a transmitter from its Doppler curve with ADS-B tracks (doppler.locate).	WKT 图形(wkt.show),以及利用 ADS-B 航迹和多普勒曲线定位发射源(doppler.locate)。
+	Routes (route.plan, route.transit), reachable areas (route.reach) and departures (transit.departures), all offline.	路线(route.plan, route.transit)、可达区域(route.reach)和发车信息(transit.departures),全部离线。
+	Drag to move the map, turn the wheel to zoom at the cursor. Ctrl+wheel makes the whole window larger or smaller, Ctrl+0 fits everything, F5 reloads the project.	拖动可移动地图,滚轮在光标处缩放。Ctrl+滚轮放大或缩小整个窗口,Ctrl+0 显示全部,F5 重新加载项目。
+	F6 opens the attribute table; a click on a row highlights the feature on the map.	F6 打开属性表;点击一行即可在地图上高亮该要素。
+	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J 打开 AI 顾问;更改任何内容前都会先询问。
+	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	不使用应用:giscraft-mcp mcp 直接处理项目文件($GISCRAFT_DB 或 ./giscraft.db)。
+	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	配合应用:先启动 giscraft --control 19250,再运行 giscraft-mcp mcp --connect 19250。每次更改都会立即显示在地图上,且只有一个程序写入文件。
+	There are 47 tools; the full list is in docs/TOOLS.md. Among them:	共有 47 个工具;完整列表见 docs/TOOLS.md。其中包括:
+	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	先看查询:overpass.query 和 map.forge 只显示查询内容;在设置 live 之前不会访问网络。
+	Watch an agent work: with --control and --connect its edits appear in this window.	观看代理工作:使用 --control 和 --connect 时,其更改会出现在本窗口中。
+	No network? Ctrl+G still knows 15 major cities.	没有网络?Ctrl+G 仍认识 15 个主要城市。
+	Readable overlays: pick a strong layer colour, and hex grids instead of square ones over a street map.	清晰的叠加:选择鲜明的图层颜色,在街道图上用六边形网格代替方形网格。
+	Other servers: set GISCRAFT_DB, GISCRAFT_TILES_URL, GISCRAFT_PHOTON_URL or GISCRAFT_OVERPASS_URL before the start. GISCRAFT_ROUTING_PBF and GISCRAFT_TRANSIT_GTFS fill in the files for routes.	其他服务器:启动前设置 GISCRAFT_DB、GISCRAFT_TILES_URL、GISCRAFT_PHOTON_URL 或 GISCRAFT_OVERPASS_URL。GISCRAFT_ROUTING_PBF 和 GISCRAFT_TRANSIT_GTFS 会自动填入路线所需的文件。
+	1. Coordinate systems (EPSG)	1. 坐标系(EPSG)
+	GISCraft stores WGS84 degrees (EPSG:4326) and draws in Web Mercator (EPSG:3857), up to 85.05 degrees north and south.	GISCraft 以 WGS84 度(EPSG:4326)存储,以 Web 墨卡托(EPSG:3857)绘制,范围至南北纬 85.05 度。
+	Files in metres (UTM, EPSG:3857) need their EPSG code: the CRS field in the import dialog, or --crs. Without it the import stops with a hint.	以米为单位的文件(UTM、EPSG:3857)需要 EPSG 代码:导入对话框中的 CRS 栏,或 --crs。缺少时导入会停止并给出提示。
+	2. Latitude or longitude first?	2. 纬度在前还是经度在前?
+	People, GPS devices and Ctrl+G write latitude first: 48.2082, 16.3738.	人、GPS 设备和 Ctrl+G 先写纬度:48.2082, 16.3738。
+	GeoJSON and WKT write longitude first: POINT(16.3738 48.2082).	GeoJSON 和 WKT 先写经度:POINT(16.3738 48.2082)。
+	Swapped, a place in Europe lands in the Indian Ocean or is refused.	写反时,欧洲的地点会落到印度洋,或被拒绝。
+	3. Limits	3. 限制
+	Esri shapefiles (.shp) are not read; convert them to GeoJSON first.	不读取 Esri shapefile(.shp);请先转换为 GeoJSON。
+	GeoJSON and CSV files: 10,000 features each.	GeoJSON 和 CSV 文件:每个最多 10,000 个要素。
+	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	网格:10,000 个单元。最近邻:1,000,000 对。测地线:20,000 km。
+	Live OpenStreetMap query: 100 results. Feature list: 500.	实时 OpenStreetMap 查询:100 个结果。要素列表:500 个。
+	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	--control 连接只监听本机(127.0.0.1):每行 4 MiB,16 个连接。
+	Departures and trips use timetable times; delays are not known.	发车信息和行程按时刻表计算;无法获知晚点。
+	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	已完成:带标题、指北针、比例尺、图例和署名的地图图片(export.png)。
+	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	已完成:基于 Esri ASCII 栅格的带雾效山体阴影和高程剖面(processing.hillshade, processing.profile)。
+	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	已完成:GPX 和 KML 轨迹、GPX 导出、带 GPS 位置的照片、离线 MBTiles 地图。
+	Done: OpenStreetMap extracts (.osm.pbf) in pure Rust, without GDAL.	已完成:以纯 Rust 读取 OpenStreetMap 提取文件(.osm.pbf),无需 GDAL。
+	Planned: GeoPackage (.gpkg).	计划中:GeoPackage(.gpkg)。
+	Planned: a bridge to TravelCraft's historic maps, and a web console (giscraft-web, ports 11253 and 11254).	计划中:与 TravelCraft 历史地图的衔接,以及网页控制台(giscraft-web,端口 11253 和 11254)。
+	travelcraft takes places, routes and historic map layers from GISCraft.	travelcraft 使用来自 GISCraft 的地点、路线和历史地图图层。
+	cadcraft draws exact plans in millimetres, where GISCraft works in degrees on the globe.	cadcraft 以毫米绘制精确图纸,而 GISCraft 在地球上以度为单位工作。
+	vectorcraft turns exported map outlines into SVG maps for print.	vectorcraft 将导出的地图轮廓制成可印刷的 SVG 地图。
+	celcraft and anicraft share the same menu bar and help center.	celcraft 和 anicraft 使用相同的菜单栏和帮助中心。
+	democraft runs giscraft-mcp for repeatable demos.	democraft 驱动 giscraft-mcp 进行可重复的演示。
+	Licence: MIT or Apache-2.0, your choice.	许可证:MIT 或 Apache-2.0,任选其一。
+	No crashes by design: all crates forbid unwrap, expect, panic, unimplemented and todo.	设计上避免崩溃:所有 crate 都禁用 unwrap、expect、panic、unimplemented 和 todo。
+	Clean-room: no GPL, LGPL or AGPL code is included or needed.	净室开发:不包含也不需要 GPL、LGPL 或 AGPL 代码。
+	OpenStreetMap tiles and data: (c) OpenStreetMap contributors, Open Database License (ODbL).	OpenStreetMap 瓦片和数据:(c) OpenStreetMap contributors,Open Database License (ODbL)。
+	Place search: Photon by Komoot on OpenStreetMap data, no key needed.	地点搜索:Komoot 的 Photon,基于 OpenStreetMap 数据,无需密钥。
+	New project file (with the default basemap)	新建项目文件(带默认底图)
+	Open a project file (File > Open Recent lists the last 8)	打开项目文件(文件 > 打开最近 列出最近 8 个)
+	Save the project as a copy and work on the copy	将项目另存为副本并在副本上继续工作
+	Export the current map view as PNG	将当前地图视图导出为 PNG
+	Preferences	首选项
+	Undo the last layer edit (show/hide, color, style, remove, add)	撤销上一次图层编辑(显示/隐藏、颜色、样式、移除、添加)
+	Redo	重做
+	Drop files	拖放文件
+	GeoJSON / CSV become layers, a .db project opens	GeoJSON / CSV 成为图层,.db 项目会被打开
+	Go to place (geocoder / lat, lng)	前往地点(地点搜索 / 纬度, 经度)
+	Show my position	显示我的位置
+	Follow my position (on/off)	跟随我的位置(开/关)
+	How far can I get?	我能走多远?
+	Find places in the visible map area	在可见地图范围内查找地点
+	Left-drag	左键拖动
+	Pan map canvas	移动地图
+	Mouse wheel	鼠标滚轮
+	Zoom centered at cursor	在光标处缩放
+	Zoom in	放大
+	Zoom out	缩小
+	Fit all visible data to window	使所有可见数据适合窗口
+	Refresh layers & features from DB	从文件重新加载图层和要素
+	Start page	起始页
+	Toggle Attribute Table dock	显示/隐藏属性表
+	Toggle Layers panel (left sidebar)	显示/隐藏图层面板(左侧)
+	Toggle Styling & Toolbox (right sidebar)	显示/隐藏样式和工具箱(右侧)
+	Toggle Project Board (kanban in the project file)	显示/隐藏项目看板(保存在项目文件中)
+	Remove selected layer	移除所选图层
+	Toggle AI Spatial Advisor dock	显示/隐藏 AI 顾问
+	Open Command Palette	打开命令面板
+	Open Keyboard Shortcuts	打开键盘快捷键
+	Get Started	入门
+	Functions	功能
+	Usage	使用方法
+	Tips & Tricks	提示与技巧
+	Pitfalls & Safety	常见问题与安全
+	Planned Extensions	计划中的功能
+	Other Crafts	其他 Craft
+	Bundled Skills	内置技能
+	Project Files & Docs	项目文件与文档
+	Comprehensive GISCraft Manual & Spatial Intelligence Handbook	GISCraft 完整手册
+	Project overview, install, preview, and crate status	概述、安装、预览和各 crate 状态
+	Reference for all MCP tools and matching CLI subcommands	所有 MCP 工具及对应 CLI 命令参考
+	Product Requirements Document	产品需求文档(PRD)
+	Tiered implementation plan across L1/L2/L3	L1/L2/L3 分级实施计划
+	Data sources, OSM/GeoJSON/CRS standards, and output targets	数据来源、OSM/GeoJSON/CRS 标准和输出格式
+	L1/L2/L3 architecture, command bus, and SQLite project store	L1/L2/L3 架构、命令总线和 SQLite 项目存储
+	Clean-room desktop GIS reference scope and boundary	净室桌面 GIS 参考的范围与边界
+	Help: Getting Started	帮助:入门
+	Help: Functions & Crates	帮助:功能与 crate
+	Help: Usage (GUI, CLI & MCP)	帮助:使用方法(GUI、CLI 和 MCP)
+	Help: Tips & Tricks	帮助:提示与技巧
+	Help: Common Pitfalls & Safety	帮助:常见问题与安全
+	Help: Planned Extensions	帮助:计划中的功能
+	Help: Bundled Skills	帮助:内置技能
+	Help: Project Files & Docs	帮助:项目文件与文档
+	Help: Keyboard Shortcuts	帮助:键盘快捷键
+	Help: Licenses & Notices	帮助:许可证与声明
+	Help: About GISCraft	帮助:关于 GISCraft
+	Project: Refresh Layers & Features	项目:刷新图层和要素
+	View: Zoom In	视图:放大
+	View: Zoom Out	视图:缩小
+	View: Fit Data to Window	视图:使数据适合窗口
+	View: Go to Place...	视图:前往地点...
+	View: Locate Me	视图:定位我
+	View: Follow Me (on/off)	视图:跟随我(开/关)
+	View: Directions (walk, bike, car)...	视图:路线(步行、骑行、驾车)...
+	View: How Far Can I Get...	视图:我能走多远...
+	View: Departures Nearby	视图:附近发车
+	View: Toggle Attribute Table	视图:显示/隐藏属性表
+	View: Toggle Layers Panel (Left Sidebar)	视图:显示/隐藏图层面板(左侧)
+	View: Toggle Styling & Toolbox (Right Sidebar)	视图:显示/隐藏样式和工具箱(右侧)
+	Find places (cafes, pharmacies, playgrounds...)	查找地点(咖啡馆、药店、游乐场...)
+	View: Project Board	视图:项目看板
+	View: Toggle Daylight / dark skin	视图:切换浅色 / 深色外观
+	Help: First-run Setup...	帮助:首次设置...
+	View: Reset Canvas to Vienna	视图:将地图重置到维也纳
+	AI: Toggle Spatial Chat Dock	AI:显示/隐藏聊天
+	Layer: Show All Layers	图层:全部显示
+	Layer: Hide All Layers	图层:全部隐藏
+	Layer: Remove Selected Layer	图层:移除所选图层
+	Layer: Zoom to Selected Layer	图层:缩放到所选图层
+	Processing: Download OSM Features (Overpass)...	处理:下载 OSM 要素(Overpass)...
+	Processing: Geocode Places to Layer...	处理:搜索地点并生成图层...
+	Plugins: Show WKT Geometry...	插件:显示 WKT 图形...
+	Settings: Configuration...	设置:配置...
+	Settings: LLM & Chat Settings...	设置:LLM 与聊天...
+	How Far Can I Get... (Ctrl+R)	我能走多远...(Ctrl+R)
+	Departures Nearby (Ctrl+Shift+D)	附近发车(Ctrl+Shift+D)
+	Minutes (one time, or several like 10, 20, 30):	分钟(一个时间,或多个,如 10, 20, 30):
+	Map data for the walks (.osm.pbf, optional):	步行段的地图数据(.osm.pbf,可选):
+	Show the area	显示区域
+	The area within 10, 20 or 30 minutes	10、20 或 30 分钟内的区域
+	The next trains and buses around you	您周围的下一班火车和公交

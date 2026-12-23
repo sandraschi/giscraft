@@ -526,3 +526,176 @@
 	Analyse	分析
 	Find places, get directions, load GeoJSON, CSV, GPX, KML and photos, analyse and style them, and keep it all in one project file. The same commands work from the menus, the CLI (giscraft-mcp) and MCP clients such as Claude.	場所を探し、経路を調べ、GeoJSON、CSV、GPX、KML、写真を読み込み、分析してスタイルを付け、すべてを 1 つのプロジェクトファイルにまとめます。同じコマンドがメニュー、CLI (giscraft-mcp)、Claude などの MCP クライアントから使えます。
 	Pick a skin for menus, panels and windows (with a dark skin the map gets a night version too). It applies at once and can be changed later under View > Skin or with the Sun/Moon button. Daylight Studio is the light skin with at least 7:1 text contrast.	メニュー、パネル、ウィンドウのスキンを選んでください(ダークスキンでは地図も夜間表示になります)。すぐに反映され、後から 表示 > スキン や太陽/月ボタンで変更できます。Daylight Studio は文字のコントラスト比 7:1 以上のライトスキンです。
+	Colours from the data	データの色を使う
+	No position yet: use Locate me, the map centre, or type a place.	現在地がまだありません。「現在地を取得」か地図の中心を使うか、場所を入力してください。
+	Departures nearby	近くの発車案内
+	Near (here, a place, or lat, lng):	場所 (here、地名、または 緯度, 経度):
+	Stops within:	停留所までの距離:
+	Timetable	時刻表
+	Choose a timetable (GTFS zip) to see departures.	発車案内を見るには時刻表 (GTFS の zip) を選んでください。
+	Looking up departures...	発車時刻を調べています...
+	Nothing you can reach leaves soon. Try a wider distance or another place.	まもなく出る便で間に合うものはありません。距離を広げるか、別の場所をお試しください。
+	now	まもなく
+	in {n} min	あと {n} 分
+	{n} min walk	徒歩 {n} 分
+	Timetable times, without live delays.	時刻表どおりの時刻です。遅れは反映されません。
+	GISCraft is a map workbench that runs on your own computer: find places, plan routes, load and analyse map data. Written in pure Rust.	GISCraft は自分のコンピュータで動く地図の作業台です。場所を探し、経路を調べ、地図データを読み込んで分析できます。すべて Rust で書かれています。
+	One project, one file: layers, shapes, styles and coordinate systems live in one SQLite file (giscraft.db).	1 プロジェクト = 1 ファイル。レイヤ、図形、スタイル、座標系は 1 つの SQLite ファイル (giscraft.db) に入ります。
+	Open data without keys: place search (Photon), OpenStreetMap data (Overpass) and map tiles.	キー不要のオープンデータ: 場所検索 (Photon)、OpenStreetMap のデータ (Overpass)、地図タイル。
+	The same commands everywhere: this window, the command line (--json) and AI agents (MCP) use the same core.	どこでも同じコマンド: このウィンドウ、コマンドライン (--json)、AI エージェント (MCP) が同じコアを使います。
+	Start: the start page (F2) has a place search, your recent projects, language and look. An empty project opens with the OpenStreetMap base map.	はじめに: スタートページ (F2) には場所検索、最近のプロジェクト、言語、外観があります。空のプロジェクトは OpenStreetMap の背景地図で開きます。
+	Go somewhere: Ctrl+G jumps to an address, a city or coordinates (lat, lng).	移動する: Ctrl+G で住所、都市、座標 (緯度, 経度) に移動します。
+	Get data: F3 finds cafes, pharmacies and more in the visible map, the toolbox downloads any OpenStreetMap tag, and the Layer menu reads GeoJSON, CSV, GPX and KML files.	データを集める: F3 で表示範囲のカフェや薬局などを探せます。ツールボックスは OpenStreetMap のどのタグでもダウンロードでき、レイヤメニューは GeoJSON、CSV、GPX、KML を読み込みます。
+	Look closer: buffers, grids and nearest neighbours are in the toolbox (F8). F6 opens the attribute table; a click on a row highlights it on the map. Ctrl+J opens the AI advisor.	詳しく見る: バッファ、グリッド、最近傍はツールボックス (F8) にあります。F6 で属性テーブルを開き、行をクリックすると地図上で強調表示されます。Ctrl+J で AI アドバイザーを開きます。
+	Share: export the selected layer as GeoJSON, or the map view as a picture with Ctrl+E.	共有する: 選択したレイヤを GeoJSON で、地図の表示を Ctrl+E で画像として書き出せます。
+	Finding Your Way	道を調べる
+	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	現在地を取得 (Ctrl+L) で自分の位置を表示します。現在地を追従 (Ctrl+Shift+L) は位置を画面内に保ち、経路の残りを示します。
+	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	経路 (Ctrl+D) は、OpenStreetMap の抽出データ (.osm.pbf) から徒歩、自転車、車の経路を、時刻表 (GTFS の zip) から電車とバスの乗り継ぎをオフラインで調べます。
+	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	どこまで行ける (Ctrl+R) は、10 分、20 分、30 分で行ける範囲を色分けします。徒歩、自転車、車、電車とバスに対応します。
+	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot.	近くの発車案内 (Ctrl+Shift+D) は、歩いて間に合う次の電車とバスを表示します。
+	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	各国の抽出データは download.geofabrik.de にあります。新しい地域の最初の経路では道路の準備に 1 分ほどかかり、その後はすぐに表示されます。
+	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core: エンジン (座標系、図形、GeoJSON、CSV、WKT、OpenStreetMap の検索、場所検索、バッファ、グリッド、経路、時刻表、ドップラー測位、翻訳)。
+	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store: SQLite のプロジェクトファイル (レイヤ、描画順、色、地物)。
+	giscraft-mcp: command line (--json) and MCP server (stdio, version 2026-07-28); --connect PORT drives the running app.	giscraft-mcp: コマンドライン (--json) と MCP サーバー (stdio、バージョン 2026-07-28)。--connect PORT で実行中のアプリを操作します。
+	giscraft: this desktop app (egui 0.37) with a background tile loader and the AI chat dock (Ctrl+J).	giscraft: このデスクトップアプリ (egui 0.37)。タイルを裏で読み込み、AI チャット (Ctrl+J) を備えます。
+	giscraft-web: an early web server (axum) on the same core and store.	giscraft-web: 同じコアとストアを使う初期段階の Web サーバー (axum)。
+	Place search (geocode.search): 15 cities offline, everything else through Photon.	場所検索 (geocode.search): 15 都市はオフライン、それ以外は Photon を使います。
+	OpenStreetMap (overpass.query, map.forge): safe tag queries, shown first and run only on request, at most 100 results.	OpenStreetMap (overpass.query, map.forge): 安全なタグ検索。まず内容を表示し、指示したときだけ実行します。結果は最大 100 件です。
+	Distances on the globe: buffers (processing.buffer), square and hex grids (processing.grid), nearest neighbours (processing.nearest), true circles, ellipses and lines (processing.geodesic).	地球上の距離: バッファ (processing.buffer)、正方形と六角形のグリッド (processing.grid)、最近傍 (processing.nearest)、正確な円、楕円、線 (processing.geodesic)。
+	WKT shapes (wkt.show), and locating a transmitter from its Doppler curve with ADS-B tracks (doppler.locate).	WKT の図形 (wkt.show) と、ADS-B の航跡とドップラー曲線による送信機の測位 (doppler.locate)。
+	Routes (route.plan, route.transit), reachable areas (route.reach) and departures (transit.departures), all offline.	経路 (route.plan, route.transit)、到達範囲 (route.reach)、発車案内 (transit.departures)。すべてオフラインです。
+	Drag to move the map, turn the wheel to zoom at the cursor. Ctrl+wheel makes the whole window larger or smaller, Ctrl+0 fits everything, F5 reloads the project.	ドラッグで地図を動かし、ホイールでカーソル位置を拡大縮小します。Ctrl+ホイールで画面全体の大きさを変え、Ctrl+0 で全体を表示し、F5 でプロジェクトを読み直します。
+	F6 opens the attribute table; a click on a row highlights the feature on the map.	F6 で属性テーブルを開きます。行をクリックすると地図上で地物が強調表示されます。
+	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J で AI アドバイザーを開きます。何かを変更する前に確認します。
+	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	アプリなし: giscraft-mcp mcp がプロジェクトファイル ($GISCRAFT_DB または ./giscraft.db) を直接扱います。
+	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	アプリと連携: giscraft --control 19250 を起動し、giscraft-mcp mcp --connect 19250 を実行します。変更はすぐ地図に反映され、ファイルに書き込むプログラムは 1 つだけです。
+	There are 47 tools; the full list is in docs/TOOLS.md. Among them:	ツールは 47 個あります。全一覧は docs/TOOLS.md にあります。主なもの:
+	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	まず検索内容を確認: overpass.query と map.forge は内容を表示するだけで、live を指定するまで通信しません。
+	Watch an agent work: with --control and --connect its edits appear in this window.	エージェントの作業を見る: --control と --connect を使うと、変更がこのウィンドウに現れます。
+	No network? Ctrl+G still knows 15 major cities.	ネットワークがないとき: Ctrl+G は 15 の大都市なら移動できます。
+	Readable overlays: pick a strong layer colour, and hex grids instead of square ones over a street map.	見やすい重ね合わせ: はっきりしたレイヤ色を選び、市街図の上では正方形より六角形のグリッドを使います。
+	Other servers: set GISCRAFT_DB, GISCRAFT_TILES_URL, GISCRAFT_PHOTON_URL or GISCRAFT_OVERPASS_URL before the start. GISCRAFT_ROUTING_PBF and GISCRAFT_TRANSIT_GTFS fill in the files for routes.	別のサーバー: 起動前に GISCRAFT_DB、GISCRAFT_TILES_URL、GISCRAFT_PHOTON_URL、GISCRAFT_OVERPASS_URL を設定します。GISCRAFT_ROUTING_PBF と GISCRAFT_TRANSIT_GTFS は経路用のファイルを自動で入力します。
+	1. Coordinate systems (EPSG)	1. 座標系 (EPSG)
+	GISCraft stores WGS84 degrees (EPSG:4326) and draws in Web Mercator (EPSG:3857), up to 85.05 degrees north and south.	GISCraft は WGS84 の度 (EPSG:4326) で保存し、Web メルカトル (EPSG:3857) で描画します。範囲は北緯、南緯とも 85.05 度までです。
+	Files in metres (UTM, EPSG:3857) need their EPSG code: the CRS field in the import dialog, or --crs. Without it the import stops with a hint.	メートル単位のファイル (UTM、EPSG:3857) には EPSG コードが必要です。インポート画面の CRS 欄か --crs で指定します。ないと、ヒントを表示して中止します。
+	2. Latitude or longitude first?	2. 緯度と経度、どちらが先?
+	People, GPS devices and Ctrl+G write latitude first: 48.2082, 16.3738.	人、GPS 機器、Ctrl+G は緯度を先に書きます: 48.2082, 16.3738。
+	GeoJSON and WKT write longitude first: POINT(16.3738 48.2082).	GeoJSON と WKT は経度を先に書きます: POINT(16.3738 48.2082)。
+	Swapped, a place in Europe lands in the Indian Ocean or is refused.	逆にすると、ヨーロッパの場所がインド洋に移るか、拒否されます。
+	3. Limits	3. 上限
+	Esri shapefiles (.shp) are not read; convert them to GeoJSON first.	Esri シェープファイル (.shp) は読み込めません。先に GeoJSON に変換してください。
+	GeoJSON and CSV files: 10,000 features each.	GeoJSON と CSV: 1 ファイル 10,000 地物まで。
+	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	グリッド: 10,000 セル。最近傍: 1,000,000 組。測地線: 20,000 km。
+	Live OpenStreetMap query: 100 results. Feature list: 500.	OpenStreetMap への直接検索: 100 件。地物の一覧: 500 件。
+	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	--control の接続口はこのコンピュータ (127.0.0.1) だけに開きます。1 行 4 MiB、16 接続まで。
+	Departures and trips use timetable times; delays are not known.	発車案内と乗り継ぎは時刻表の時刻です。遅れは分かりません。
+	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	完了: タイトル、方位記号、縮尺、凡例、出典付きの地図画像 (export.png)。
+	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	完了: Esri ASCII グリッドからの陰影起伏 (もや付き) と標高断面図 (processing.hillshade, processing.profile)。
+	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	完了: GPX と KML の軌跡、GPX の書き出し、GPS 位置付きの写真、オフラインの MBTiles 地図。
+	Done: OpenStreetMap extracts (.osm.pbf) in pure Rust, without GDAL.	完了: OpenStreetMap の抽出データ (.osm.pbf) を GDAL なし、Rust だけで読み込み。
+	Planned: GeoPackage (.gpkg).	予定: GeoPackage (.gpkg)。
+	Planned: a bridge to TravelCraft's historic maps, and a web console (giscraft-web, ports 11253 and 11254).	予定: TravelCraft の歴史地図との連携と、Web コンソール (giscraft-web、ポート 11253 と 11254)。
+	travelcraft takes places, routes and historic map layers from GISCraft.	travelcraft は GISCraft の場所、経路、歴史地図のレイヤを利用します。
+	cadcraft draws exact plans in millimetres, where GISCraft works in degrees on the globe.	cadcraft はミリメートル単位の正確な図面を描きます。GISCraft は地球上の度で扱います。
+	vectorcraft turns exported map outlines into SVG maps for print.	vectorcraft は書き出した地図の輪郭を印刷用の SVG 地図にします。
+	celcraft and anicraft share the same menu bar and help center.	celcraft と anicraft は同じメニューバーとヘルプを使っています。
+	democraft runs giscraft-mcp for repeatable demos.	democraft は giscraft-mcp を動かして、同じデモを何度でも再現します。
+	Licence: MIT or Apache-2.0, your choice.	ライセンス: MIT か Apache-2.0 を選べます。
+	No crashes by design: all crates forbid unwrap, expect, panic, unimplemented and todo.	落ちない設計: すべてのクレートで unwrap、expect、panic、unimplemented、todo を禁止しています。
+	Clean-room: no GPL, LGPL or AGPL code is included or needed.	クリーンルーム: GPL、LGPL、AGPL のコードは含まれず、必要もありません。
+	OpenStreetMap tiles and data: (c) OpenStreetMap contributors, Open Database License (ODbL).	OpenStreetMap のタイルとデータ: (c) OpenStreetMap contributors、Open Database License (ODbL)。
+	Place search: Photon by Komoot on OpenStreetMap data, no key needed.	場所検索: Komoot の Photon (OpenStreetMap のデータ)。キーは不要です。
+	New project file (with the default basemap)	新しいプロジェクトファイル (標準の背景地図付き)
+	Open a project file (File > Open Recent lists the last 8)	プロジェクトファイルを開く (ファイル > 最近使ったファイル に直近の 8 件)
+	Save the project as a copy and work on the copy	プロジェクトのコピーを保存し、コピーで作業を続ける
+	Export the current map view as PNG	現在の地図表示を PNG で書き出す
+	Preferences	設定
+	Undo the last layer edit (show/hide, color, style, remove, add)	直前のレイヤ編集を元に戻す (表示/非表示、色、スタイル、削除、追加)
+	Redo	やり直す
+	Drop files	ファイルをドロップ
+	GeoJSON / CSV become layers, a .db project opens	GeoJSON / CSV はレイヤになり、.db はプロジェクトとして開きます
+	Go to place (geocoder / lat, lng)	場所へ移動 (地名検索 / 緯度, 経度)
+	Show my position	現在地を表示
+	Follow my position (on/off)	現在地を追従 (オン/オフ)
+	How far can I get?	どこまで行ける?
+	Find places in the visible map area	表示範囲の場所を探す
+	Left-drag	左ドラッグ
+	Pan map canvas	地図を動かす
+	Mouse wheel	マウスホイール
+	Zoom centered at cursor	カーソル位置で拡大縮小
+	Zoom in	拡大
+	Zoom out	縮小
+	Fit all visible data to window	表示中の全データを画面に合わせる
+	Refresh layers & features from DB	レイヤと地物をファイルから読み直す
+	Start page	スタートページ
+	Toggle Attribute Table dock	属性テーブルの表示切り替え
+	Toggle Layers panel (left sidebar)	レイヤパネルの表示切り替え (左)
+	Toggle Styling & Toolbox (right sidebar)	スタイルとツールボックスの表示切り替え (右)
+	Toggle Project Board (kanban in the project file)	プロジェクトボードの表示切り替え (プロジェクトファイル内のカンバン)
+	Remove selected layer	選択したレイヤを削除
+	Toggle AI Spatial Advisor dock	AI アドバイザーの表示切り替え
+	Open Command Palette	コマンドパレットを開く
+	Open Keyboard Shortcuts	キーボードショートカットを開く
+	Get Started	はじめに
+	Functions	機能
+	Usage	使い方
+	Tips & Tricks	ヒントとコツ
+	Pitfalls & Safety	注意点と安全
+	Planned Extensions	今後の予定
+	Other Crafts	ほかの Craft
+	Bundled Skills	付属スキル
+	Project Files & Docs	プロジェクトのファイルと文書
+	Comprehensive GISCraft Manual & Spatial Intelligence Handbook	GISCraft の総合マニュアル
+	Project overview, install, preview, and crate status	概要、インストール、プレビュー、各クレートの状況
+	Reference for all MCP tools and matching CLI subcommands	すべての MCP ツールと対応する CLI コマンドの一覧
+	Product Requirements Document	製品要件書 (PRD)
+	Tiered implementation plan across L1/L2/L3	L1/L2/L3 の段階的な実装計画
+	Data sources, OSM/GeoJSON/CRS standards, and output targets	データの出典、OSM/GeoJSON/CRS の標準、出力形式
+	L1/L2/L3 architecture, command bus, and SQLite project store	L1/L2/L3 の構成、コマンドバス、SQLite プロジェクトストア
+	Clean-room desktop GIS reference scope and boundary	クリーンルームで参照したデスクトップ GIS の範囲と境界
+	Help: Getting Started	ヘルプ: はじめに
+	Help: Functions & Crates	ヘルプ: 機能とクレート
+	Help: Usage (GUI, CLI & MCP)	ヘルプ: 使い方 (GUI、CLI、MCP)
+	Help: Tips & Tricks	ヘルプ: ヒントとコツ
+	Help: Common Pitfalls & Safety	ヘルプ: よくある注意点と安全
+	Help: Planned Extensions	ヘルプ: 今後の予定
+	Help: Bundled Skills	ヘルプ: 付属スキル
+	Help: Project Files & Docs	ヘルプ: プロジェクトのファイルと文書
+	Help: Keyboard Shortcuts	ヘルプ: キーボードショートカット
+	Help: Licenses & Notices	ヘルプ: ライセンスと表示
+	Help: About GISCraft	ヘルプ: GISCraft について
+	Project: Refresh Layers & Features	プロジェクト: レイヤと地物を読み直す
+	View: Zoom In	表示: 拡大
+	View: Zoom Out	表示: 縮小
+	View: Fit Data to Window	表示: データを画面に合わせる
+	View: Go to Place...	表示: 場所へ移動...
+	View: Locate Me	表示: 現在地を取得
+	View: Follow Me (on/off)	表示: 現在地を追従 (オン/オフ)
+	View: Directions (walk, bike, car)...	表示: 経路 (徒歩、自転車、車)...
+	View: How Far Can I Get...	表示: どこまで行ける...
+	View: Departures Nearby	表示: 近くの発車案内
+	View: Toggle Attribute Table	表示: 属性テーブルの切り替え
+	View: Toggle Layers Panel (Left Sidebar)	表示: レイヤパネルの切り替え (左)
+	View: Toggle Styling & Toolbox (Right Sidebar)	表示: スタイルとツールボックスの切り替え (右)
+	Find places (cafes, pharmacies, playgrounds...)	場所を探す (カフェ、薬局、遊び場...)
+	View: Project Board	表示: プロジェクトボード
+	View: Toggle Daylight / dark skin	表示: 明るい / 暗い外観の切り替え
+	Help: First-run Setup...	ヘルプ: 初回セットアップ...
+	View: Reset Canvas to Vienna	表示: 地図をウィーンに戻す
+	AI: Toggle Spatial Chat Dock	AI: チャットの表示切り替え
+	Layer: Show All Layers	レイヤ: すべて表示
+	Layer: Hide All Layers	レイヤ: すべて隠す
+	Layer: Remove Selected Layer	レイヤ: 選択したレイヤを削除
+	Layer: Zoom to Selected Layer	レイヤ: 選択したレイヤに合わせる
+	Processing: Download OSM Features (Overpass)...	処理: OSM の地物をダウンロード (Overpass)...
+	Processing: Geocode Places to Layer...	処理: 場所を検索してレイヤにする...
+	Plugins: Show WKT Geometry...	プラグイン: WKT の図形を表示...
+	Settings: Configuration...	設定: 構成...
+	Settings: LLM & Chat Settings...	設定: LLM とチャット...
+	How Far Can I Get... (Ctrl+R)	どこまで行ける... (Ctrl+R)
+	Departures Nearby (Ctrl+Shift+D)	近くの発車案内 (Ctrl+Shift+D)
+	Minutes (one time, or several like 10, 20, 30):	分 (1 つ、または 10, 20, 30 のように複数):
+	Map data for the walks (.osm.pbf, optional):	徒歩区間の地図データ (.osm.pbf、省略可):
+	Show the area	範囲を表示
+	The area within 10, 20 or 30 minutes	10 分、20 分、30 分で行ける範囲
+	The next trains and buses around you	周辺の次の電車とバス

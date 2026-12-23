@@ -92,6 +92,8 @@ pub(crate) enum Dialog {
         /// Departure "HH:MM" for public transport; empty: now.
         depart: String,
     },
+    /// How far can I get in so many minutes.
+    Reach(crate::reach_ui::Ask),
     /// Offline import from a local .osm.pbf extract.
     PbfImport {
         path: String,
@@ -797,6 +799,9 @@ impl GisCraftApp {
                 } else if cancel {
                     keep = false;
                 }
+            }
+            Dialog::Reach(ask) => {
+                keep = self.reach_dialog(ui.ctx(), ask);
             }
             Dialog::PbfImport {
                 path,

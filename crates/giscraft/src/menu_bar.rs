@@ -266,6 +266,20 @@ impl GisCraftApp {
                             self.open_directions();
                             ui.close();
                         }
+                        if ui.button(tr("How Far Can I Get... (Ctrl+R)")).clicked() {
+                            self.open_reach();
+                            ui.close();
+                        }
+                        if ui
+                            .selectable_label(
+                                self.departures.open,
+                                tr("Departures Nearby (Ctrl+Shift+D)"),
+                            )
+                            .clicked()
+                        {
+                            self.toggle_departures();
+                            ui.close();
+                        }
                         if ui.button(tr("Go to place... (Ctrl+G)")).clicked() {
                             self.dialog = Dialog::ZoomTo {
                                 text: String::new(),
