@@ -11,7 +11,7 @@
 ## 1. What GISCraft Is & Does + Get Started
 
 ### What GISCraft Is
-**GISCraft** is a local-first, clean-room 1:1 **QGIS** shell and spatial processing engine written in pure Rust. Traditional QGIS is a large C++ / Qt / Python suite (GDAL, PROJ, GEOS, SpatiaLite) that is heavy to embed and awkward for headless AI automation. GISCraft preserves QGIS muscle memory—menus, shortcuts (`F5`, `F6`, `Ctrl+G`, `Ctrl+0`), Browser & Layers docks, and interactive map canvas—while unifying the desktop app, CLI, and MCP `stdio` server on a single typed command bus backed by a self-contained SQLite project database (`giscraft.db`).
+**GISCraft** is a local-first, clean-room 1:1 **QGIS** shell and spatial processing engine written in pure Rust. Traditional QGIS is a large C++ / Qt / Python suite (GDAL, PROJ, GEOS, SpatiaLite) that is heavy to embed and awkward for headless AI automation. GISCraft preserves QGIS muscle memory - menus, shortcuts (`F5`, `F6`, `Ctrl+G`, `Ctrl+0`), Browser & Layers docks, and interactive map canvas - while unifying the desktop app, CLI, and MCP `stdio` server on a single typed command bus backed by a self-contained SQLite project database (`giscraft.db`).
 
 All workspace crates enforce `#![deny(clippy::unwrap_used)]`, `#![deny(clippy::expect_used)]`, and `#![deny(clippy::panic)]`, and require zero API keys or accounts (Photon geocoding, Overpass API, and OSM XYZ basemap tiles are keyless).
 
@@ -21,7 +21,7 @@ All workspace crates enforce `#![deny(clippy::unwrap_used)]`, `#![deny(clippy::e
 3. **Ingest or Import Data**:
    - **Live OSM**: Open **Processing -> Download OSM features...**, enter a tag pair such as `amenity` = `pharmacy`, and ingest features within the current viewport bounding box.
    - **Local Files**: Use **Layer -> Add Vector Layer...** (`.geojson`) or **Layer -> Add Delimited Text Layer...** (`.csv` with `lng`/`lat` columns).
-4. **Analyze & Inspect (`F6`, Processing, `Ctrl+J`)**: Run geodesic buffers, rectangular/hex grids, nearest-neighbor hub lines, or WKT previews. Press `F6` to open the **Attribute Table** dock—clicking any row highlights that feature on the canvas. Press `Ctrl+J` to open the built-in **AI Spatial Advisor** chat dock.
+4. **Analyze & Inspect (`F6`, Processing, `Ctrl+J`)**: Run geodesic buffers, rectangular/hex grids, nearest-neighbor hub lines, or WKT previews. Press `F6` to open the **Attribute Table** dock - clicking any row highlights that feature on the canvas. Press `Ctrl+J` to open the built-in **AI Spatial Advisor** chat dock.
 5. **Export & Share**: Select a vector layer in the Layers dock and choose **Vector -> Export Layer as GeoJSON...** to export RFC 7946 GeoJSON for uMap, GitHub, QGIS, or downstream tools.
 
 ---
@@ -108,7 +108,7 @@ Configure your MCP client (Claude Desktop, Cursor, Antigravity) to launch `giscr
 
 - **Always Dry-Run Overpass & Forge First**: `overpass.query` and `map.forge` default to `live: false`, returning the generated Overpass QL without touching the network. Verify your bounding box and tag filter before passing `--live --ingest`.
 - **Use `--connect PORT` for Interactive Agent Sessions**: Instead of closing the GUI to let an agent edit `giscraft.db`, launch `giscraft -- --control 19250` and attach `giscraft-mcp mcp --connect 19250`. Every `layer.add`, `processing.*`, and `layer.color` call renders immediately on screen.
-- **Instant Offline City Jumps**: `Ctrl+G` and `geocode.search` resolve 15 major world cities offline with zero latency—ideal for demos, air-gapped environments, and smoke tests.
+- **Instant Offline City Jumps**: `Ctrl+G` and `geocode.search` resolve 15 major world cities offline with zero latency - ideal for demos, air-gapped environments, and smoke tests.
 - **Row-Click Feature Highlighting**: Press `F6` to open the Attribute Table, then click any row to highlight that feature on the map canvas and verify its coordinates/kind.
 - **Custom XYZ Basemaps**: Use **Web** presets for one-click basemap switching (OSM Standard, CartoDB, etc.) or **Raster -> Add XYZ Tile Layer...** for custom `{z}/{x}/{y}` tile servers.
 - **Environment Overrides**: Set `GISCRAFT_DB`, `GISCRAFT_TILES_URL`, `GISCRAFT_PHOTON_URL`, or `GISCRAFT_OVERPASS_URL` before launch to point at local tile caches or self-hosted Overpass/Photon instances.
@@ -118,7 +118,7 @@ Configure your MCP client (Claude Desktop, Cursor, Antigravity) to launch `giscr
 ## 5. Common Pitfalls & Safety
 
 ### 1. CRS / EPSG Projection Mismatches
-- **The Pitfall**: GISCraft stores all project coordinates in **WGS84 (`EPSG:4326`)** angular degrees and projects on-the-fly to **Web Mercator (`EPSG:3857`)** for tile and vector rendering (clamped at `±85.0511°` latitude). If you import a GeoJSON or CSV exported in a projected CRS (such as `EPSG:3857` meters or UTM Zone 33N `EPSG:32633`, where coordinates look like `1822740, 6141550`), coordinates will exceed `[-180..180]` / `[-90..90]` and fail validation—or worse, if small, plot at Null Island `(0, 0)`.
+- **The Pitfall**: GISCraft stores all project coordinates in **WGS84 (`EPSG:4326`)** angular degrees and projects on-the-fly to **Web Mercator (`EPSG:3857`)** for tile and vector rendering (clamped at `±85.0511°` latitude). If you import a GeoJSON or CSV exported in a projected CRS (such as `EPSG:3857` meters or UTM Zone 33N `EPSG:32633`, where coordinates look like `1822740, 6141550`), coordinates will exceed `[-180..180]` / `[-90..90]` and fail validation - or worse, if small, plot at Null Island `(0, 0)`.
 - **Safety Gate**: `giscraft-core::import` and `geo::require_lon_lat` reject `NaN`, `±inf`, `|lat| > 90`, and `|lng| > 180` with typed `invalid input` errors. Always reproject external files to `EPSG:4326` (e.g., `ogr2ogr -f GeoJSON -t_srs EPSG:4326 out.geojson in.shp`) before importing.
 
 ### 2. WGS84 `lat, lng` vs. GeoJSON / WKT `[lng, lat]` Order
@@ -136,7 +136,7 @@ Configure your MCP client (Claude Desktop, Cursor, Antigravity) to launch `giscr
   - **Control Socket (`--control`)**: Localhost `127.0.0.1` only, **`4 MiB`** max line length, **`16`** max concurrent connections.
 
 ### 4. Licensing, Attribution & Single-Writer Discipline
-- **ODbL & Tile Etiquette**: OpenStreetMap data and tiles are licensed under **ODbL** (`(c) OpenStreetMap contributors`). Never copy proprietary map data (e.g., Google Maps) into OSM. Avoid hammering public Overpass endpoints—use dry-run mode and tight bounding boxes.
+- **ODbL & Tile Etiquette**: OpenStreetMap data and tiles are licensed under **ODbL** (`(c) OpenStreetMap contributors`). Never copy proprietary map data (e.g., Google Maps) into OSM. Avoid hammering public Overpass endpoints - use dry-run mode and tight bounding boxes.
 - **Single-Writer SQLite**: Never run a headless `giscraft-mcp` write command against `giscraft.db` while the desktop GUI has the same file open without `--connect PORT`; use the `--control` bridge so the GUI remains the sole SQLite writer.
 
 ---
