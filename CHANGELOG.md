@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Start Page 3D Vienna Alsergrund (9. Bezirk) hero (`alsergrund_3d.rs`): interactive pure-Rust perspective cityscape with drag-to-orbit camera, gentle idle turntable, Donaukanal, Liechtensteinpark, Sigmund-Freud-Park, extruded Gruenderzeit blocks, and 6 clickable landmarks (Votivkirche twin spires, AKH twin towers, Palais Liechtenstein, Volksoper, Servitenkirche copper dome, Franz-Josefs-Bahnhof) that jump the 2D map straight to those WGS84 coordinates.
+- Start Page quick-launch button for `Project Board (F9)` and live quick search/filter bar on the Kanban board toolbar.
+
 ## 0.6.1 - 2026-12-23
 
 - How far can I get (Ctrl+R, View menu, toolbox): the area reachable in one or several times (1 to 120 minutes), on foot, by bike, by car or by train and bus. It spreads along the streets of an `.osm.pbf` extract from every stop reached in time; without an extract the walks from stops are circles. One colour per time with a legend, lakes and fenced grounds stay open. MCP `route.reach`, CLI `route-reach`; `giscraft_core::reach`, `Graph::spread`, `TransitNet::arrivals`. Borders are drawn by the `contour` crate (marching squares).

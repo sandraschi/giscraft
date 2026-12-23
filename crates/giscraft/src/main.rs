@@ -26,6 +26,7 @@ pub(crate) const fn n_(english: &'static str) -> &'static str {
     english
 }
 
+mod alsergrund_3d;
 mod attribute_table;
 mod board_ui;
 mod canvas_tiles;
@@ -135,6 +136,8 @@ struct GisCraftApp {
     show_start: bool,
     /// Place search typed on the start page.
     start_query: String,
+    /// Interactive 3D Vienna Alsergrund hero camera on the start page.
+    alsergrund: alsergrund_3d::AlsergrundView,
     /// No finished first-run setup yet: the start page offers it.
     first_run: bool,
     /// CJK faces were moved onto the Latin line (`look::level_cjk_fonts`).
@@ -263,6 +266,7 @@ impl GisCraftApp {
             tiles_dark: false,
             show_start: false,
             start_query: String::new(),
+            alsergrund: alsergrund_3d::AlsergrundView::default(),
             first_run: false,
             fonts_levelled: false,
             layers: Vec::new(),
@@ -1503,6 +1507,7 @@ mod tests {
             tiles_dark: false,
             show_start: false,
             start_query: String::new(),
+            alsergrund: alsergrund_3d::AlsergrundView::default(),
             first_run: false,
             fonts_levelled: false,
             layers: vec![LayerRow {

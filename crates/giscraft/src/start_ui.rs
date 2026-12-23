@@ -31,9 +31,11 @@ enum Icon {
 #[derive(Debug, Clone, PartialEq)]
 enum Action {
     Go(String),
+    JumpLandmark(super::alsergrund_3d::LandmarkHit),
     Find,
     Directions,
     OpenData,
+    Board,
     Map,
     Setup,
     Recent(String),
@@ -229,18 +231,23 @@ impl super::GisCraftApp {
             });
     }
 
-    /// Title, tagline and place search over a small painted map.
+    /// Title, tagline and place search beside an interactive 3D Vienna Alsergrund cityscape.
     fn hero(&mut self, ui: &mut egui::Ui, pal: &SkinPalette, action: &mut Option<Action>) {
         skins::skin_card(ui, pal, |ui| {
             let width = ui.available_width();
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 168.0), Sense::hover());
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 212.0), Sense::hover());
+            let art_w = (width * 0.50).min(500.0);
             let art = Rect::from_min_max(
-                Pos2::new(rect.right() - (width * 0.42).min(420.0), rect.top()),
+                Pos2::new(rect.right() - art_w, rect.top()),
                 rect.right_bottom(),
             );
-            map_art(&ui.painter().with_clip_rect(art), art, pal);
+            if let Some(hit) =
+                super::alsergrund_3d::show_alsergrund_3d(ui, art, &mut self.alsergrund, pal)
+            {
+                *action = Some(Action::JumpLandmark(hit));
+            }
             let text = Rect::from_min_max(
-                rect.min + Vec2::new(12.0, 10.0),
+                rect.min + Vec2::new(12.0, 18.0),
                 Pos2::new(art.left() - 16.0, rect.bottom()),
             );
             ui.scope_builder(egui::UiBuilder::new().max_rect(text), |ui| {
@@ -307,6 +314,10 @@ impl super::GisCraftApp {
                 ],
             ));
             ui.add_space(4.0);
+            if ui.button(tr("Project Board (F9)")).clicked() {
+                *action = Some(Action::Board);
+            }
+            ui.add_space(4.0);
             ui.label(RichText::new(tr("Recent projects")).strong());
             let current = std::path::Path::new(&self.db_path);
             let others: Vec<&String> = self
@@ -357,6 +368,19 @@ impl super::GisCraftApp {
             Action::Go(text) => {
                 self.go_to(&text);
                 self.start_query.clear();
+                self.show_start = false;
+            }
+            Action::JumpLandmark(hit) => {
+                self.center_lng = hit.lng;
+                self.center_lat = hit.lat;
+                self.zoom = 16.0;
+                self.show_start = false;
+                self.push_log(format!("{} ({:.4}, {:.4})", hit.name, hit.lat, hit.lng));
+            }
+            Action::Board => {
+                if !self.board.open {
+                    self.board.toggle();
+                }
                 self.show_start = false;
             }
             Action::Find => {
@@ -616,72 +640,4 @@ fn pin(painter: &egui::Painter, tip: Pos2, r: f32, color: Color32, hole: Color32
     ));
     painter.circle_filled(head, r, color);
     painter.circle_filled(head, r * 0.42, hole);
-}
-
-/// The hero picture: an invented town with a river, a park and a route,
-/// painted in the colours of the skin.
-fn map_art(painter: &egui::Painter, r: Rect, pal: &SkinPalette) {
-    let at = |x: f32, y: f32| Pos2::new(r.left() + r.width() * x, r.top() + r.height() * y);
-    let (water, park) = if pal.is_light {
-        (
-            Color32::from_rgb(0xa9, 0xd3, 0xe8),
-            Color32::from_rgb(0xc3, 0xe3, 0xb4),
-        )
-    } else {
-        (
-            Color32::from_rgb(0x1d, 0x42, 0x58),
-            Color32::from_rgb(0x1f, 0x45, 0x2c),
-        )
-    };
-    painter.rect_filled(r, CornerRadius::same(8), pal.canvas);
-    let street = soft(pal.text_secondary, 0.35);
-    for i in 0..9 {
-        let x = 0.04 + i as f32 * 0.13;
-        painter.line_segment([at(x, -0.05), at(x - 0.10, 1.05)], Stroke::new(1.5, street));
-    }
-    for i in 0..6 {
-        let y = 0.06 + i as f32 * 0.19;
-        painter.line_segment([at(-0.02, y), at(1.02, y + 0.10)], Stroke::new(1.5, street));
-    }
-    painter.add(egui::Shape::convex_polygon(
-        vec![
-            at(0.62, 0.10),
-            at(0.88, 0.14),
-            at(0.85, 0.42),
-            at(0.58, 0.38),
-        ],
-        park,
-        Stroke::NONE,
-    ));
-    let river: Vec<Pos2> = (0..=24)
-        .map(|i| {
-            let t = i as f32 / 24.0;
-            at(t * 1.1 - 0.05, 0.74 + 0.10 * (t * 6.0).sin() - 0.12 * t)
-        })
-        .collect();
-    painter.add(egui::Shape::line(river, Stroke::new(17.0, water)));
-    let main = soft(pal.text_secondary, 0.6);
-    painter.line_segment([at(0.44, -0.05), at(0.34, 1.05)], Stroke::new(4.0, main));
-    let route = vec![
-        at(0.14, 0.88),
-        at(0.17, 0.55),
-        at(0.39, 0.60),
-        at(0.43, 0.24),
-        at(0.72, 0.30),
-    ];
-    painter.add(egui::Shape::line(
-        route.clone(),
-        Stroke::new(8.0, soft(pal.canvas, 0.9)),
-    ));
-    for p in &route {
-        painter.circle_filled(*p, 2.5, pal.accent_a);
-    }
-    painter.add(egui::Shape::line(route, Stroke::new(5.0, pal.accent_a)));
-    painter.circle(
-        at(0.14, 0.88),
-        6.0,
-        Color32::WHITE,
-        Stroke::new(3.0, pal.accent_a),
-    );
-    pin(painter, at(0.72, 0.30), 11.0, pal.accent_b, Color32::WHITE);
 }

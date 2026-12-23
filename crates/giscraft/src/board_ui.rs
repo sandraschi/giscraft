@@ -149,6 +149,7 @@ pub struct ProjectBoardUi {
     undo: Vec<Undo>,
     add: Option<AddDraft>,
     note_draft: String,
+    filter: String,
 }
 
 fn tone(column: &str) -> Tone {
@@ -182,6 +183,7 @@ impl ProjectBoardUi {
             undo: Vec::new(),
             add: None,
             note_draft: String::new(),
+            filter: String::new(),
         }
     }
 
@@ -420,8 +422,24 @@ impl ProjectBoardUi {
     }
 
     fn cards(&self, layers: &[(String, String)]) -> Vec<Card> {
+        let needle = self.filter.trim().to_lowercase();
         self.tasks
             .iter()
+            .filter(|t| {
+                if needle.is_empty() {
+                    return true;
+                }
+                let layer_name = t.layer_id.as_deref().map(|l| {
+                    layers
+                        .iter()
+                        .find(|(id, _)| id == l)
+                        .map(|(_, n)| n.as_str())
+                        .unwrap_or(l)
+                });
+                t.title.to_lowercase().contains(&needle)
+                    || t.note.to_lowercase().contains(&needle)
+                    || layer_name.is_some_and(|n| n.to_lowercase().contains(&needle))
+            })
             .map(|t| {
                 let mut tags = Vec::new();
                 if let Some(l) = &t.layer_id {
@@ -498,6 +516,17 @@ impl ProjectBoardUi {
                     if ui.button(tr("Reload")).clicked() {
                         self.reload();
                     }
+                    ui.separator();
+                    ui.label(tr("Filter:"));
+                    let f =
+                        ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(140.0));
+                    f.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::TextInput, true, tr("Filter:"))
+                    });
+                    if !self.filter.is_empty() && ui.button(tr("Clear")).clicked() {
+                        self.filter.clear();
+                    }
+                    ui.separator();
                     for (id, title) in TASK_COLUMNS {
                         let n = self.tasks.iter().filter(|t| t.column == id).count();
                         ui.label(format!("{title}: {n}"));
