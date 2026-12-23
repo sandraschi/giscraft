@@ -1,3 +1,29 @@
+# GisCraft v0.6.2
+
+Interactive 3D Vienna Alsergrund on the Start Page, plus faster Kanban filtering.
+
+- **3D Vienna Alsergrund (9. Bezirk) Start Page hero**: pure-Rust perspective
+  cityscape with drag-to-orbit camera, gentle idle turntable, Donaukanal,
+  Liechtensteinpark, Sigmund-Freud-Park, extruded Gruenderzeit blocks, and 6
+  clickable landmarks (Votivkirche twin spires, AKH twin towers, Palais
+  Liechtenstein, Volksoper, Servitenkirche copper dome, Franz-Josefs-Bahnhof)
+  that jump the 2D map straight to those coordinates.
+- **Project Board (Kanban)**: one-click `Project Board (F9)` launch button on
+  the Start Page and a live `Filter:` / `Clear` search bar across card titles,
+  notes, and linked layers.
+- Includes everything from 0.6.1: offline reach areas (`Ctrl+R`), departures
+  nearby (`Ctrl+Shift+D`), and fully translated 7-language help. Details in
+  CHANGELOG.md.
+
+## Install
+
+Download the per-user `giscraft-0.6.2-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The exes are unsigned: Windows
+SmartScreen may ask, choose "More info" then "Run anyway".
+
+---
+
 # GisCraft v0.6.1
 
 How far can I get, and what leaves next?

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.2 - 2026-12-23
+
 - Start Page 3D Vienna Alsergrund (9. Bezirk) hero (`alsergrund_3d.rs`): interactive pure-Rust perspective cityscape with drag-to-orbit camera, gentle idle turntable, Donaukanal, Liechtensteinpark, Sigmund-Freud-Park, extruded Gruenderzeit blocks, and 6 clickable landmarks (Votivkirche twin spires, AKH twin towers, Palais Liechtenstein, Volksoper, Servitenkirche copper dome, Franz-Josefs-Bahnhof) that jump the 2D map straight to those WGS84 coordinates.
 - Start Page quick-launch button for `Project Board (F9)` and live quick search/filter bar on the Kanban board toolbar.
 
