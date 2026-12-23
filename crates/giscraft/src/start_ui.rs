@@ -398,7 +398,7 @@ impl super::GisCraftApp {
                     .add_filter(
                         tr("Maps, data and projects"),
                         &[
-                            "geojson", "json", "csv", "gpx", "kml", "gpkg", "jpg", "jpeg",
+                            "geojson", "json", "csv", "xlsx", "gpx", "kml", "gpkg", "jpg", "jpeg",
                             "mbtiles", "pbf", "db",
                         ],
                     )

@@ -346,6 +346,20 @@ impl GisCraftApp {
         self.persist_batch(&layer_id, &info.table_name, "gpkg", geom, &feats);
     }
 
+    /// Import point rows from an Excel (`.xlsx`) spreadsheet.
+    pub(crate) fn import_xlsx_file(&mut self, path: &std::path::Path) {
+        let feats = match giscraft_core::xlsx::read_xlsx(path, None, None) {
+            Ok(f) => f,
+            Err(e) => return self.push_log(format!("xlsx import failed: {e}")),
+        };
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "spreadsheet".to_string());
+        let layer_id = slug(&stem);
+        self.persist_batch(&layer_id, &stem, "xlsx", "point", &feats);
+    }
+
     /// Raster > Add XYZ Tile Layer (validated template).
     pub(crate) fn add_xyz_layer(&mut self, name: &str, url: &str) {
         if name.trim().is_empty() {

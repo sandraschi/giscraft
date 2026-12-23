@@ -976,6 +976,93 @@ pub fn gpkg_export(db: Option<&str>, id: &str, path: &str, table: Option<&str>) 
     }
 }
 
+/// Import point features from an Excel `.xlsx` spreadsheet into the project DB.
+pub fn xlsx_import(
+    db: Option<&str>,
+    path: &str,
+    sheet: Option<usize>,
+    crs: Option<&str>,
+    layer_id: Option<&str>,
+) -> Value {
+    let op = "xlsx.import";
+    let p = path.trim();
+    if p.is_empty() {
+        return fail(op, "invalid input: path must not be empty");
+    }
+    let epsg = match crs.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(c) => match giscraft_core::crs::parse_code(c) {
+            Ok(code) => Some(code),
+            Err(e) => return fail(op, e),
+        },
+        None => None,
+    };
+    let feats = match giscraft_core::xlsx::read_xlsx(std::path::Path::new(p), sheet, epsg) {
+        Ok(f) => f,
+        Err(e) => return fail(op, e),
+    };
+    let stem = std::path::Path::new(p)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "spreadsheet".to_string());
+    let id = layer_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            let s: String = stem
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '-'
+                    }
+                })
+                .collect();
+            if s.is_empty() {
+                "xlsx-layer".to_string()
+            } else {
+                s
+            }
+        });
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    let layer = store::StoredLayer::new(
+        id.clone(),
+        stem,
+        Some(format!("xlsx:{p}")),
+        Some("point".to_string()),
+        Some("EPSG:4326".to_string()),
+    );
+    if let Err(e) = store::add_layer(&conn, &layer) {
+        return fail(op, e);
+    }
+    let stored: Vec<store::StoredFeature> = feats
+        .iter()
+        .map(|f| store::StoredFeature {
+            layer_id: id.clone(),
+            name: f.name.clone(),
+            kind: f.kind.clone(),
+            lng: f.lng,
+            lat: f.lat,
+            geom_json: f.geom_json.clone(),
+            props: f.props.clone(),
+        })
+        .collect();
+    let count = match store::replace_features(&conn, &id, &stored) {
+        Ok(n) => n,
+        Err(e) => return fail(op, e),
+    };
+    json!({
+        "layer_id": id,
+        "path": p,
+        "features": count,
+        "format": "xlsx",
+    })
+}
+
 /// Transform points between two EPSG systems.
 pub fn crs_transform(from: &str, to: &str, points: &[(f64, f64)]) -> Value {
     let op = "crs.transform";
@@ -1540,6 +1627,12 @@ mod tests {
         let _ = std::fs::remove_file(&db);
         let _ = std::fs::remove_file(&gpkg);
         Ok(())
+    }
+
+    #[test]
+    fn xlsx_import_rejects_missing_file() {
+        let r = xlsx_import(None, "no-such-sheet.xlsx", None, None, None);
+        assert!(r.get("error").is_some(), "{r}");
     }
 
     #[test]

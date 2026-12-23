@@ -191,6 +191,21 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Import point features from an Excel (.xlsx) spreadsheet into the project DB
+    XlsxImport {
+        #[arg(long)]
+        path: String,
+        #[arg(long)]
+        sheet: Option<usize>,
+        #[arg(long)]
+        crs: Option<String>,
+        #[arg(long)]
+        layer_id: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a layer by id (SQLite project DB)
     LayerRemove {
         #[arg(long)]
@@ -1260,6 +1275,7 @@ fn tools_list() -> Value {
             {"name": "processing.profile", "description": "Sample an elevation profile across an Esri ASCII (.asc) DEM transect (gain/loss/min/max) and optionally render a dark-slate alpine PNG chart", "inputSchema": {"type": "object", "properties": {"dem": {"type": "string", "description": "Path to .asc DEM file"}, "output": {"type": "string", "description": "Optional .png chart output path"}, "x0": {"type": "number", "description": "Start X normalized 0..1 (default 0.0)"}, "y0": {"type": "number", "description": "Start Y normalized 0..1 (default 0.5)"}, "x1": {"type": "number", "description": "End X normalized 0..1 (default 1.0)"}, "y1": {"type": "number", "description": "End Y normalized 0..1 (default 0.5)"}, "samples": {"type": "integer", "description": "Sample count 2..2000 (default 64)"}, "title": {"type": "string", "description": "Optional chart title"}}, "required": ["dem"]}},
             {"name": "gpkg.import", "description": "Import a vector feature table from an OGC GeoPackage (.gpkg) into the project DB", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to .gpkg file"}, "table": {"type": "string", "description": "Feature table name (default first)"}, "layer_id": {"type": "string", "description": "Target layer id"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "gpkg.export", "description": "Export a stored layer to an OGC GeoPackage (.gpkg) file", "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "description": "Layer id"}, "path": {"type": "string", "description": "Output .gpkg file path"}, "table": {"type": "string", "description": "Table name (default layer id)"}, "db": {"type": "string"}}, "required": ["id", "path"]}},
+            {"name": "xlsx.import", "description": "Import point features from an Excel (.xlsx) spreadsheet into the project DB (auto-detects lat/lng or x/y columns)", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to .xlsx file"}, "sheet": {"type": "integer", "description": "1-based worksheet index (default 1)"}, "crs": {"type": "string", "description": "Optional EPSG code if x/y are projected"}, "layer_id": {"type": "string", "description": "Target layer id"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "layer.add", "description": "Add a layer: id, name required; source, geom_type, crs, visible, db optional", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}, "geom_type": {"type": "string"}, "crs": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "name"]}},
             {"name": "layer.list", "description": "List layers in draw order (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"db": {"type": "string"}}}},
             {"name": "layer.remove", "description": "Remove a layer by id (db optional)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "db": {"type": "string"}}, "required": ["id"]}},
@@ -1414,6 +1430,15 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
             str_arg(args, "id").unwrap_or_default().as_str(),
             str_arg(args, "path").unwrap_or_default().as_str(),
             str_arg(args, "table").as_deref(),
+        ),
+        "xlsx.import" => extras::xlsx_import(
+            str_arg(args, "db").as_deref(),
+            str_arg(args, "path").unwrap_or_default().as_str(),
+            args.get("sheet")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize),
+            str_arg(args, "crs").as_deref(),
+            str_arg(args, "layer_id").as_deref(),
         ),
         "layer.add" => {
             let db = str_arg(args, "db");
@@ -2417,6 +2442,26 @@ fn real_main() {
                 "gpkg.export",
             );
         }
+        Commands::XlsxImport {
+            path,
+            sheet,
+            crs,
+            layer_id,
+            db,
+            json,
+        } => {
+            show(
+                extras::xlsx_import(
+                    db.as_deref(),
+                    &path,
+                    sheet,
+                    crs.as_deref(),
+                    layer_id.as_deref(),
+                ),
+                json,
+                "xlsx.import",
+            );
+        }
         Commands::LayerRemove { id, db, json } => {
             show(layer_remove(db.as_deref(), &id), json, "layer.remove");
         }
@@ -3269,20 +3314,28 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 49);
+        assert_eq!(tools.len(), 50);
     }
 
     #[test]
     fn cli_version_flag_displays_package_version() {
-        let err = Cli::try_parse_from(["giscraft-mcp", "--version"]).err();
-        assert_eq!(
-            err.as_ref().map(clap::Error::kind),
-            Some(clap::error::ErrorKind::DisplayVersion)
-        );
-        assert!(err
-            .map(|e| e.to_string())
-            .unwrap_or_default()
-            .contains(env!("CARGO_PKG_VERSION")));
+        // 50+ clap subcommands allocate a large debug stack frame; run on an 8 MiB thread.
+        let handle = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let err = Cli::try_parse_from(["giscraft-mcp", "--version"]).err();
+                (
+                    err.as_ref().map(clap::Error::kind),
+                    err.map(|e| e.to_string()).unwrap_or_default(),
+                )
+            });
+        assert!(handle.is_ok());
+        if let Ok(h) = handle {
+            if let Ok((kind, text)) = h.join() {
+                assert_eq!(kind, Some(clap::error::ErrorKind::DisplayVersion));
+                assert!(text.contains(env!("CARGO_PKG_VERSION")));
+            }
+        }
     }
 
     #[test]

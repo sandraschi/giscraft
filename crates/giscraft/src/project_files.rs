@@ -346,6 +346,8 @@ pub(crate) enum DropAction {
     MbTiles,
     /// OGC GeoPackage vector archive.
     Gpkg,
+    /// Excel spreadsheet (.xlsx) with lat/lng columns.
+    Xlsx,
     /// Geotagged JPEG photo (EXIF GPS).
     Photo,
     OpenProject,
@@ -366,6 +368,7 @@ pub(crate) fn drop_action(path: &Path) -> DropAction {
         "pbf" => DropAction::OsmPbf,
         "mbtiles" => DropAction::MbTiles,
         "gpkg" => DropAction::Gpkg,
+        "xlsx" => DropAction::Xlsx,
         "jpg" | "jpeg" => DropAction::Photo,
         _ => DropAction::Unsupported,
     }
@@ -406,6 +409,7 @@ impl GisCraftApp {
                 }
                 DropAction::MbTiles => self.add_mbtiles_file(&path),
                 DropAction::Gpkg => self.import_gpkg_file(&path),
+                DropAction::Xlsx => self.import_xlsx_file(&path),
                 DropAction::Photo => self.import_photos_path(&path),
                 DropAction::OpenProject => {
                     if let Some(prev) = project.replace(path) {
@@ -492,6 +496,7 @@ mod tests {
             DropAction::MbTiles
         );
         assert_eq!(drop_action(Path::new("vienna.gpkg")), DropAction::Gpkg);
+        assert_eq!(drop_action(Path::new("pois.xlsx")), DropAction::Xlsx);
         assert_eq!(drop_action(Path::new("IMG_001.JPG")), DropAction::Photo);
         assert_eq!(drop_action(Path::new("photo.png")), DropAction::Unsupported);
         assert_eq!(drop_action(Path::new("noext")), DropAction::Unsupported);

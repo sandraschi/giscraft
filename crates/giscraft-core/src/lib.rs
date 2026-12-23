@@ -47,6 +47,7 @@ pub mod tiles;
 pub mod transit;
 pub mod triangulate;
 pub mod wkt;
+pub mod xlsx;
 
 use error::GisError;
 use serde_json::{json, Value};
