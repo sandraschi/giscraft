@@ -344,6 +344,8 @@ pub(crate) enum DropAction {
     OsmPbf,
     /// Offline MBTiles raster tile archive.
     MbTiles,
+    /// OGC GeoPackage vector archive.
+    Gpkg,
     /// Geotagged JPEG photo (EXIF GPS).
     Photo,
     OpenProject,
@@ -363,6 +365,7 @@ pub(crate) fn drop_action(path: &Path) -> DropAction {
         "db" | "giscraft" => DropAction::OpenProject,
         "pbf" => DropAction::OsmPbf,
         "mbtiles" => DropAction::MbTiles,
+        "gpkg" => DropAction::Gpkg,
         "jpg" | "jpeg" => DropAction::Photo,
         _ => DropAction::Unsupported,
     }
@@ -402,6 +405,7 @@ impl GisCraftApp {
                     };
                 }
                 DropAction::MbTiles => self.add_mbtiles_file(&path),
+                DropAction::Gpkg => self.import_gpkg_file(&path),
                 DropAction::Photo => self.import_photos_path(&path),
                 DropAction::OpenProject => {
                     if let Some(prev) = project.replace(path) {
@@ -487,6 +491,7 @@ mod tests {
             drop_action(Path::new("vienna.mbtiles")),
             DropAction::MbTiles
         );
+        assert_eq!(drop_action(Path::new("vienna.gpkg")), DropAction::Gpkg);
         assert_eq!(drop_action(Path::new("IMG_001.JPG")), DropAction::Photo);
         assert_eq!(drop_action(Path::new("photo.png")), DropAction::Unsupported);
         assert_eq!(drop_action(Path::new("noext")), DropAction::Unsupported);

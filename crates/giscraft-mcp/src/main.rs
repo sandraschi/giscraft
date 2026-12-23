@@ -165,6 +165,32 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Import a feature table from an OGC GeoPackage (.gpkg) into the project DB
+    GpkgImport {
+        #[arg(long)]
+        path: String,
+        #[arg(long)]
+        table: Option<String>,
+        #[arg(long)]
+        layer_id: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Export a stored layer to an OGC GeoPackage (.gpkg) file
+    GpkgExport {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        path: String,
+        #[arg(long)]
+        table: Option<String>,
+        #[arg(long)]
+        db: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a layer by id (SQLite project DB)
     LayerRemove {
         #[arg(long)]
@@ -1232,6 +1258,8 @@ fn tools_list() -> Value {
             {"name": "processing.hillshade", "description": "Render an Esri ASCII Grid (.asc) DEM to a 2D Horn hillshade + exponential valley-haze RGBA PNG", "inputSchema": {"type": "object", "properties": {"dem": {"type": "string", "description": "Path to .asc DEM file"}, "output": {"type": "string", "description": "Output .png path (default temp folder)"}, "azimuth": {"type": "number", "description": "Sun azimuth deg clockwise from N (default 315)"}, "altitude": {"type": "number", "description": "Sun altitude deg 0..90 (default 45)"}, "z_factor": {"type": "number", "description": "Vertical exaggeration (default 1.0)"}, "haze": {"type": "number", "description": "Valley haze strength 0..1 (default 0.35)"}}, "required": ["dem"]}},
             {"name": "export.gpx", "description": "Export a stored layer to GPX 1.1 XML (.gpx waypoints and tracks, WGS84)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "description": "Layer id"}, "path": {"type": "string", "description": "Output .gpx file path"}, "db": {"type": "string"}}, "required": ["id", "path"]}},
             {"name": "processing.profile", "description": "Sample an elevation profile across an Esri ASCII (.asc) DEM transect (gain/loss/min/max) and optionally render a dark-slate alpine PNG chart", "inputSchema": {"type": "object", "properties": {"dem": {"type": "string", "description": "Path to .asc DEM file"}, "output": {"type": "string", "description": "Optional .png chart output path"}, "x0": {"type": "number", "description": "Start X normalized 0..1 (default 0.0)"}, "y0": {"type": "number", "description": "Start Y normalized 0..1 (default 0.5)"}, "x1": {"type": "number", "description": "End X normalized 0..1 (default 1.0)"}, "y1": {"type": "number", "description": "End Y normalized 0..1 (default 0.5)"}, "samples": {"type": "integer", "description": "Sample count 2..2000 (default 64)"}, "title": {"type": "string", "description": "Optional chart title"}}, "required": ["dem"]}},
+            {"name": "gpkg.import", "description": "Import a vector feature table from an OGC GeoPackage (.gpkg) into the project DB", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to .gpkg file"}, "table": {"type": "string", "description": "Feature table name (default first)"}, "layer_id": {"type": "string", "description": "Target layer id"}, "db": {"type": "string"}}, "required": ["path"]}},
+            {"name": "gpkg.export", "description": "Export a stored layer to an OGC GeoPackage (.gpkg) file", "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "description": "Layer id"}, "path": {"type": "string", "description": "Output .gpkg file path"}, "table": {"type": "string", "description": "Table name (default layer id)"}, "db": {"type": "string"}}, "required": ["id", "path"]}},
             {"name": "layer.add", "description": "Add a layer: id, name required; source, geom_type, crs, visible, db optional", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"}, "geom_type": {"type": "string"}, "crs": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "name"]}},
             {"name": "layer.list", "description": "List layers in draw order (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"db": {"type": "string"}}}},
             {"name": "layer.remove", "description": "Remove a layer by id (db optional)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "db": {"type": "string"}}, "required": ["id"]}},
@@ -1375,6 +1403,18 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 str_arg(args, "title").as_deref(),
             )
         }
+        "gpkg.import" => extras::gpkg_import(
+            str_arg(args, "db").as_deref(),
+            str_arg(args, "path").unwrap_or_default().as_str(),
+            str_arg(args, "table").as_deref(),
+            str_arg(args, "layer_id").as_deref(),
+        ),
+        "gpkg.export" => extras::gpkg_export(
+            str_arg(args, "db").as_deref(),
+            str_arg(args, "id").unwrap_or_default().as_str(),
+            str_arg(args, "path").unwrap_or_default().as_str(),
+            str_arg(args, "table").as_deref(),
+        ),
         "layer.add" => {
             let db = str_arg(args, "db");
             layer_add(
@@ -2351,6 +2391,32 @@ fn real_main() {
                 "processing.profile",
             );
         }
+        Commands::GpkgImport {
+            path,
+            table,
+            layer_id,
+            db,
+            json,
+        } => {
+            show(
+                extras::gpkg_import(db.as_deref(), &path, table.as_deref(), layer_id.as_deref()),
+                json,
+                "gpkg.import",
+            );
+        }
+        Commands::GpkgExport {
+            id,
+            path,
+            table,
+            db,
+            json,
+        } => {
+            show(
+                extras::gpkg_export(db.as_deref(), &id, &path, table.as_deref()),
+                json,
+                "gpkg.export",
+            );
+        }
         Commands::LayerRemove { id, db, json } => {
             show(layer_remove(db.as_deref(), &id), json, "layer.remove");
         }
@@ -3203,7 +3269,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 47);
+        assert_eq!(tools.len(), 49);
     }
 
     #[test]

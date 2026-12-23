@@ -847,6 +847,135 @@ pub fn export_gpx(db: Option<&str>, id: &str, path: &str) -> Value {
     }
 }
 
+/// Import a feature table from an OGC GeoPackage (`.gpkg`) into the project DB.
+pub fn gpkg_import(
+    db: Option<&str>,
+    path: &str,
+    table: Option<&str>,
+    layer_id: Option<&str>,
+) -> Value {
+    let op = "gpkg.import";
+    let p = path.trim();
+    if p.is_empty() {
+        return fail(op, "invalid input: path must not be empty");
+    }
+    let (info, feats) = match giscraft_core::gpkg::read_gpkg(
+        std::path::Path::new(p),
+        table,
+        giscraft_core::gpkg::MAX_GPKG_FEATURES,
+    ) {
+        Ok(r) => r,
+        Err(e) => return fail(op, e),
+    };
+    let id = layer_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            let s: String = info
+                .table_name
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '-'
+                    }
+                })
+                .collect();
+            if s.is_empty() {
+                "gpkg-layer".to_string()
+            } else {
+                s
+            }
+        });
+    let geom_type = giscraft_core::formats::geom_type_of(&feats);
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    let layer = store::StoredLayer::new(
+        id.clone(),
+        info.table_name.clone(),
+        Some(format!("gpkg:{p}")),
+        Some(geom_type.to_string()),
+        Some("EPSG:4326".to_string()),
+    );
+    if let Err(e) = store::add_layer(&conn, &layer) {
+        return fail(op, e);
+    }
+    let stored: Vec<store::StoredFeature> = feats
+        .iter()
+        .map(|f| store::StoredFeature {
+            layer_id: id.clone(),
+            name: f.name.clone(),
+            kind: f.kind.clone(),
+            lng: f.lng,
+            lat: f.lat,
+            geom_json: f.geom_json.clone(),
+            props: f.props.clone(),
+        })
+        .collect();
+    let count = match store::replace_features(&conn, &id, &stored) {
+        Ok(n) => n,
+        Err(e) => return fail(op, e),
+    };
+    json!({
+        "layer_id": id,
+        "table": info.table_name,
+        "srs_id": info.srs_id,
+        "geom_type": geom_type,
+        "features": count,
+    })
+}
+
+/// Export one stored layer to an OGC GeoPackage (`.gpkg`) file.
+pub fn gpkg_export(db: Option<&str>, id: &str, path: &str, table: Option<&str>) -> Value {
+    let op = "gpkg.export";
+    let id = id.trim();
+    let p = path.trim();
+    if id.is_empty() || p.is_empty() {
+        return fail(op, "invalid input: id and path must not be empty");
+    }
+    let conn = match store::open_at(db) {
+        Ok(c) => c,
+        Err(e) => return fail(op, e),
+    };
+    match store::list_layers(&conn) {
+        Ok(l) if l.iter().any(|l| l.id == id) => {}
+        Ok(_) => return fail(op, format!("invalid input: no layer with id '{id}'")),
+        Err(e) => return fail(op, e),
+    }
+    let feats = match store::list_features_all(&conn, Some(id)) {
+        Ok(f) => f,
+        Err(e) => return fail(op, e),
+    };
+    let rows: Vec<giscraft_core::import::ExportRow<'_>> = feats
+        .iter()
+        .map(|f| {
+            (
+                f.name.as_str(),
+                f.kind.as_str(),
+                f.lng,
+                f.lat,
+                f.geom_json.as_deref(),
+                f.props.as_deref(),
+            )
+        })
+        .collect();
+    let tbl = table.map(str::trim).filter(|s| !s.is_empty()).unwrap_or(id);
+    match giscraft_core::gpkg::write_gpkg(std::path::Path::new(p), tbl, &rows) {
+        Ok(n) => json!({
+            "id": id,
+            "table": tbl,
+            "path": p,
+            "features": n,
+            "format": "gpkg",
+        }),
+        Err(e) => fail(op, e),
+    }
+}
+
 /// Transform points between two EPSG systems.
 pub fn crs_transform(from: &str, to: &str, points: &[(f64, f64)]) -> Value {
     let op = "crs.transform";
@@ -1390,6 +1519,26 @@ mod tests {
         );
         let _ = std::fs::remove_file(&db);
         let _ = std::fs::remove_file(&out);
+        Ok(())
+    }
+
+    #[test]
+    fn gpkg_export_and_import_roundtrip_in_temp_db() -> Result<(), String> {
+        let db = temp_db("gpkg-rt");
+        seed(&db)?;
+        let gpkg = std::env::temp_dir().join(format!("gis-rt-{}.gpkg", std::process::id()));
+        let exp = gpkg_export(Some(&db), "sq", gpkg.to_string_lossy().as_ref(), None);
+        assert!(exp.get("error").is_none(), "{exp}");
+        let imp = gpkg_import(
+            Some(&db),
+            gpkg.to_string_lossy().as_ref(),
+            None,
+            Some("sq-back"),
+        );
+        assert!(imp.get("error").is_none(), "{imp}");
+        assert_eq!(imp.get("features").and_then(Value::as_u64), Some(1));
+        let _ = std::fs::remove_file(&db);
+        let _ = std::fs::remove_file(&gpkg);
         Ok(())
     }
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pure-Rust OGC GeoPackage (`.gpkg`) vector reader and writer (`giscraft_core::gpkg`, MCP `gpkg.import` / `gpkg.export`, CLI `gpkg-import` / `gpkg-export`, 49 MCP tools total) using bundled SQLite and GP+WKB Point/LineString/Polygon/Multi* codec, plus GUI drag-and-drop and Start Page `Open data` support.
+
 ## 0.6.2 - 2026-12-23
 
 - Start Page 3D Vienna Alsergrund (9. Bezirk) hero (`alsergrund_3d.rs`): interactive pure-Rust perspective cityscape with drag-to-orbit camera, gentle idle turntable, Donaukanal, Liechtensteinpark, Sigmund-Freud-Park, extruded Gruenderzeit blocks, and 6 clickable landmarks (Votivkirche twin spires, AKH twin towers, Palais Liechtenstein, Volksoper, Servitenkirche copper dome, Franz-Josefs-Bahnhof) that jump the 2D map straight to those WGS84 coordinates.

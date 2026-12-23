@@ -20,6 +20,7 @@ pub mod error;
 pub mod formats;
 pub mod geo;
 pub mod geocode;
+pub mod gpkg;
 pub mod hillshade;
 pub mod i18n;
 pub mod import;

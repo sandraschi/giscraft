@@ -331,6 +331,21 @@ impl GisCraftApp {
         ));
     }
 
+    /// Import the first feature table from an OGC GeoPackage (`.gpkg`).
+    pub(crate) fn import_gpkg_file(&mut self, path: &std::path::Path) {
+        let (info, feats) = match giscraft_core::gpkg::read_gpkg(
+            path,
+            None,
+            giscraft_core::gpkg::MAX_GPKG_FEATURES,
+        ) {
+            Ok(r) => r,
+            Err(e) => return self.push_log(format!("gpkg import failed: {e}")),
+        };
+        let layer_id = slug(&info.table_name);
+        let geom = giscraft_core::formats::geom_type_of(&feats);
+        self.persist_batch(&layer_id, &info.table_name, "gpkg", geom, &feats);
+    }
+
     /// Raster > Add XYZ Tile Layer (validated template).
     pub(crate) fn add_xyz_layer(&mut self, name: &str, url: &str) {
         if name.trim().is_empty() {

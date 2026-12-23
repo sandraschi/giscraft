@@ -398,8 +398,8 @@ impl super::GisCraftApp {
                     .add_filter(
                         tr("Maps, data and projects"),
                         &[
-                            "geojson", "json", "csv", "gpx", "kml", "jpg", "jpeg", "mbtiles",
-                            "pbf", "db",
+                            "geojson", "json", "csv", "gpx", "kml", "gpkg", "jpg", "jpeg",
+                            "mbtiles", "pbf", "db",
                         ],
                     )
                     .pick_files();
