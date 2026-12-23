@@ -2174,6 +2174,7 @@ dependencies = [
  "osmpbf",
  "postcard",
  "proj4rs",
+ "quick-xml",
  "reqwest",
  "rstar 0.14.0",
  "rusqlite",
@@ -2182,6 +2183,7 @@ dependencies = [
  "tokio",
  "vulture",
  "windows",
+ "zip",
 ]
 
 [[package]]

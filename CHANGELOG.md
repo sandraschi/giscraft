@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- OSM PBF multipolygon / boundary relation assembly (`giscraft_core::pbf`): chains open outer/inner way segments into closed `Polygon` / `MultiPolygon` rings during offline `.osm.pbf` imports.
 - Pure-Rust Excel (`.xlsx`) spreadsheet point layer import (`giscraft_core::xlsx`, MCP `xlsx.import`, CLI `xlsx-import`, **50 MCP tools** total) using cached `zip` + `quick-xml`, plus GUI drag-and-drop and Start Page `Open data` support.
 - Pure-Rust OGC GeoPackage (`.gpkg`) vector reader and writer (`giscraft_core::gpkg`, MCP `gpkg.import` / `gpkg.export`, CLI `gpkg-import` / `gpkg-export`, 49 MCP tools total) using bundled SQLite and GP+WKB Point/LineString/Polygon/Multi* codec, plus GUI drag-and-drop and Start Page `Open data` support.
 

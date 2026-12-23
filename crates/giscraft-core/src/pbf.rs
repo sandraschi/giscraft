@@ -1,14 +1,16 @@
 //! Offline bulk import from an OpenStreetMap `.osm.pbf` extract (`osmpbf`).
 //!
-//! Two passes over the file: the first keeps tagged nodes and ways that match
-//! the tag filter, the second collects the coordinates of the nodes those
-//! ways reference. Closed ways become polygons unless they are linear
-//! features (highway, barrier, `area=no`); `area=yes` forces a polygon.
-//! Relations (multipolygons, routes) are not assembled yet.
+//! Two passes over the file (plus a third only when matching multipolygon
+//! relations reference extra way nodes): the first keeps tagged nodes, ways,
+//! and `type=multipolygon`/`boundary` relations that match the tag filter; the
+//! following pass collects referenced way node chains and coordinates. Closed
+//! ways become polygons unless they are linear features (highway, barrier,
+//! `area=no`); `area=yes` forces a polygon. Multipolygon relations chain open
+//! outer/inner way segments into closed `Polygon` / `MultiPolygon` rings.
 use crate::error::GisError;
 use crate::geo::Bbox;
 use crate::import::RawFeature;
-use osmpbf::{Element, ElementReader};
+use osmpbf::{Element, ElementReader, RelMemberType};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -67,6 +69,8 @@ pub struct PbfLoad {
     pub features: Vec<RawFeature>,
     pub nodes: usize,
     pub ways: usize,
+    /// Assembled multipolygon / boundary relations.
+    pub relations: usize,
     /// Matching ways dropped because referenced nodes were missing.
     pub incomplete_ways: usize,
     /// True when `max_features` cut the result short.
@@ -116,6 +120,79 @@ struct PendingWay {
     refs: Vec<i64>,
 }
 
+struct PendingRelation {
+    tags: Vec<(String, String)>,
+    outers: Vec<i64>,
+    inners: Vec<i64>,
+}
+
+fn same_pt(a: (f64, f64), b: (f64, f64)) -> bool {
+    (a.0 - b.0).abs() <= 1e-9 && (a.1 - b.1).abs() <= 1e-9
+}
+
+/// Chain open way segments end-to-end into closed polygon rings.
+pub(crate) fn stitch_rings(segments: &[Vec<(f64, f64)>]) -> Vec<Vec<(f64, f64)>> {
+    let mut rings = Vec::new();
+    let mut open: Vec<Vec<(f64, f64)>> = Vec::new();
+    for seg in segments {
+        if seg.len() < 2 {
+            continue;
+        }
+        if seg.len() >= 4
+            && seg
+                .first()
+                .zip(seg.last())
+                .is_some_and(|(a, b)| same_pt(*a, *b))
+        {
+            rings.push(seg.clone());
+        } else {
+            open.push(seg.clone());
+        }
+    }
+    while let Some(mut cur) = open.pop() {
+        let mut progressed = true;
+        while progressed {
+            progressed = false;
+            if cur.len() >= 4
+                && cur
+                    .first()
+                    .zip(cur.last())
+                    .is_some_and(|(a, b)| same_pt(*a, *b))
+            {
+                rings.push(cur);
+                cur = Vec::new();
+                break;
+            }
+            let Some(&tail) = cur.last() else {
+                break;
+            };
+            let found = open.iter().position(|cand| {
+                cand.first().is_some_and(|&f| same_pt(tail, f))
+                    || cand.last().is_some_and(|&l| same_pt(tail, l))
+            });
+            if let Some(idx) = found {
+                let mut next = open.swap_remove(idx);
+                if next.last().is_some_and(|&l| same_pt(tail, l))
+                    && !next.first().is_some_and(|&f| same_pt(tail, f))
+                {
+                    next.reverse();
+                }
+                cur.extend(next.into_iter().skip(1));
+                progressed = true;
+            }
+        }
+        if cur.len() >= 4
+            && cur
+                .first()
+                .zip(cur.last())
+                .is_some_and(|(a, b)| same_pt(*a, *b))
+        {
+            rings.push(cur);
+        }
+    }
+    rings
+}
+
 fn owned<'a>(tags: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<(String, String)> {
     tags.map(|(k, v)| (k.to_string(), v.to_string())).collect()
 }
@@ -133,6 +210,7 @@ pub fn load(path: &Path, opts: &PbfOptions) -> Result<PbfLoad, GisError> {
     }
     let mut out = PbfLoad::default();
     let mut ways: Vec<PendingWay> = Vec::new();
+    let mut relations: Vec<PendingRelation> = Vec::new();
     let point = |tags: Vec<(String, String)>, lng: f64, lat: f64, out: &mut PbfLoad| {
         if !in_bbox(opts.bbox.as_ref(), lng, lat) {
             return;
@@ -167,13 +245,44 @@ pub fn load(path: &Path, opts: &PbfOptions) -> Result<PbfLoad, GisError> {
                     refs: w.refs().collect(),
                 })
             }
+            Element::Relation(r)
+                if opts.ways
+                    && opts.filter.matches(r.tags())
+                    && r.tags()
+                        .any(|(k, v)| k == "type" && (v == "multipolygon" || v == "boundary")) =>
+            {
+                let mut outers = Vec::new();
+                let mut inners = Vec::new();
+                for m in r.members() {
+                    if m.member_type == RelMemberType::Way {
+                        let role = m.role().unwrap_or("");
+                        if role == "inner" {
+                            inners.push(m.member_id);
+                        } else if role.is_empty() || role == "outer" {
+                            outers.push(m.member_id);
+                        }
+                    }
+                }
+                if !outers.is_empty() {
+                    relations.push(PendingRelation {
+                        tags: owned(r.tags()),
+                        outers,
+                        inners,
+                    });
+                }
+            }
             _ => {}
         })
         .map_err(err)?;
-    if ways.is_empty() {
+    if ways.is_empty() && relations.is_empty() {
         return Ok(out);
     }
-    let needed: HashSet<i64> = ways.iter().flat_map(|w| w.refs.iter().copied()).collect();
+    let needed_ways: HashSet<i64> = relations
+        .iter()
+        .flat_map(|r| r.outers.iter().chain(r.inners.iter()).copied())
+        .collect();
+    let mut needed: HashSet<i64> = ways.iter().flat_map(|w| w.refs.iter().copied()).collect();
+    let mut rel_way_refs: HashMap<i64, Vec<i64>> = HashMap::with_capacity(needed_ways.len());
     let mut coords: HashMap<i64, (f64, f64)> = HashMap::with_capacity(needed.len());
     ElementReader::from_path(path)
         .map_err(err)?
@@ -184,9 +293,34 @@ pub fn load(path: &Path, opts: &PbfOptions) -> Result<PbfLoad, GisError> {
             Element::DenseNode(n) if needed.contains(&n.id()) => {
                 coords.insert(n.id(), (n.lon(), n.lat()));
             }
+            Element::Way(w) if needed_ways.contains(&w.id()) => {
+                rel_way_refs.insert(w.id(), w.refs().collect());
+            }
             _ => {}
         })
         .map_err(err)?;
+    if !rel_way_refs.is_empty() {
+        let extra_nodes: HashSet<i64> = rel_way_refs
+            .values()
+            .flat_map(|refs| refs.iter().copied())
+            .filter(|id| !coords.contains_key(id))
+            .collect();
+        if !extra_nodes.is_empty() {
+            needed.extend(extra_nodes.iter().copied());
+            ElementReader::from_path(path)
+                .map_err(err)?
+                .for_each(|el| match el {
+                    Element::Node(n) if extra_nodes.contains(&n.id()) => {
+                        coords.insert(n.id(), (n.lon(), n.lat()));
+                    }
+                    Element::DenseNode(n) if extra_nodes.contains(&n.id()) => {
+                        coords.insert(n.id(), (n.lon(), n.lat()));
+                    }
+                    _ => {}
+                })
+                .map_err(err)?;
+        }
+    }
     for w in ways {
         let pts: Option<Vec<(f64, f64)>> = w.refs.iter().map(|r| coords.get(r).copied()).collect();
         let Some(pts) = pts.filter(|p| p.len() >= 2) else {
@@ -220,6 +354,74 @@ pub fn load(path: &Path, opts: &PbfOptions) -> Result<PbfLoad, GisError> {
             props,
         });
         out.ways += 1;
+    }
+    for rel in relations {
+        if out.features.len() >= opts.max_features {
+            out.truncated = true;
+            break;
+        }
+        let resolve = |way_ids: &[i64]| -> Vec<Vec<(f64, f64)>> {
+            way_ids
+                .iter()
+                .filter_map(|wid| rel_way_refs.get(wid))
+                .filter_map(|refs| {
+                    refs.iter()
+                        .map(|nid| coords.get(nid).copied())
+                        .collect::<Option<Vec<_>>>()
+                })
+                .collect()
+        };
+        let outer_rings = stitch_rings(&resolve(&rel.outers));
+        if outer_rings.is_empty() {
+            out.incomplete_ways += 1;
+            continue;
+        }
+        let inner_rings = stitch_rings(&resolve(&rel.inners));
+        let all_outer_pts: Vec<(f64, f64)> =
+            outer_rings.iter().flat_map(|r| r.iter().copied()).collect();
+        if !all_outer_pts
+            .iter()
+            .any(|&(x, y)| in_bbox(opts.bbox.as_ref(), x, y))
+        {
+            continue;
+        }
+        let ring_json = |r: &[(f64, f64)]| -> serde_json::Value {
+            serde_json::Value::Array(r.iter().map(|(x, y)| serde_json::json!([x, y])).collect())
+        };
+        let geom = if outer_rings.len() == 1 {
+            let mut rings = Vec::with_capacity(1 + inner_rings.len());
+            rings.push(ring_json(&outer_rings[0]));
+            for hole in &inner_rings {
+                rings.push(ring_json(hole));
+            }
+            serde_json::json!({"type": "Polygon", "coordinates": rings})
+        } else {
+            let mut polys = Vec::with_capacity(outer_rings.len());
+            for (idx, outer) in outer_rings.iter().enumerate() {
+                let mut rings = vec![ring_json(outer)];
+                if idx == 0 {
+                    for hole in &inner_rings {
+                        rings.push(ring_json(hole));
+                    }
+                }
+                polys.push(serde_json::Value::Array(rings));
+            }
+            serde_json::json!({"type": "MultiPolygon", "coordinates": polys})
+        };
+        let n = all_outer_pts.len().max(1) as f64;
+        let (sx, sy) = all_outer_pts
+            .iter()
+            .fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
+        let (name, props) = props_and_name(&rel.tags, &opts.filter);
+        out.features.push(RawFeature {
+            name,
+            kind: "polygon".to_string(),
+            lng: sx / n,
+            lat: sy / n,
+            geom_json: Some(geom.to_string()),
+            props,
+        });
+        out.relations += 1;
     }
     Ok(out)
 }
@@ -432,5 +634,16 @@ mod tests {
         assert!(load(&p, &no_ways)?.features.is_empty());
         let _ = std::fs::remove_file(&p);
         Ok(())
+    }
+
+    #[test]
+    fn stitch_rings_chains_open_and_reversed_multipolygon_ways() {
+        let seg1 = vec![(16.30, 48.20), (16.32, 48.20), (16.32, 48.22)];
+        // Reversed second half completing the outer square
+        let seg2 = vec![(16.30, 48.20), (16.30, 48.22), (16.32, 48.22)];
+        let rings = stitch_rings(&[seg1, seg2]);
+        assert_eq!(rings.len(), 1);
+        assert_eq!(rings[0].len(), 5);
+        assert_eq!(rings[0].first(), rings[0].last());
     }
 }
