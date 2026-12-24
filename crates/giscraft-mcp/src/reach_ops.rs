@@ -5,7 +5,9 @@ use giscraft_core::navigate::{self, Resolved};
 use giscraft_core::position::{self, Fix};
 use giscraft_core::reach;
 use giscraft_core::routing::{Graph, Profile};
+use giscraft_core::timetable::Timetable;
 use giscraft_core::transit::{self, TransitNet};
+use giscraft_core::{feeds, live};
 use giscraft_store as store;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -58,9 +60,8 @@ fn timetable(w: When<'_>) -> Result<(TransitNet, u32), String> {
     let gtfs = transit_gtfs(w.gtfs).ok_or(
         "invalid input: no timetable; pass gtfs (a GTFS zip, e.g. Toei-Train-GTFS.zip) or set GISCRAFT_TRANSIT_GTFS",
     )?;
-    let feed = transit::read_feeds(&transit::split_feeds(&gtfs)).map_err(|e| e.to_string())?;
-    let (today, now_s) =
-        transit::now_in(&transit::feed_timezone(&feed)).map_err(|e| e.to_string())?;
+    let (table, _) = Timetable::open(&transit::split_feeds(&gtfs)).map_err(|e| e.to_string())?;
+    let (today, now_s) = transit::now_in(table.timezone()).map_err(|e| e.to_string())?;
     let date = match given(w.date) {
         None => today,
         Some(d) => transit::parse_date(d)
@@ -71,7 +72,7 @@ fn timetable(w: When<'_>) -> Result<(TransitNet, u32), String> {
         Some(t) => transit::parse_hhmm(t)
             .ok_or_else(|| format!("invalid input: depart must be HH:MM, got '{t}'"))?,
     };
-    let net = TransitNet::from_feed(feed, date).map_err(|e| e.to_string())?;
+    let net = table.net(date).map_err(|e| e.to_string())?;
     Ok((net, depart_s))
 }
 
@@ -158,6 +159,8 @@ pub struct BoardArgs<'a> {
     pub when: When<'a>,
     pub radius_m: f64,
     pub limit: usize,
+    /// Live times where they exist (Vienna), when asked for now.
+    pub live: bool,
 }
 
 fn board(a: &BoardArgs<'_>) -> Result<Value, String> {
@@ -166,19 +169,25 @@ fn board(a: &BoardArgs<'_>) -> Result<Value, String> {
     }
     let near = place(a.near, a.here)?;
     let (net, from_s) = timetable(a.when)?;
-    let rows: Vec<Value> = net
-        .departures(
-            (near.lng, near.lat),
-            a.radius_m,
-            from_s,
-            a.limit.clamp(1, 200),
-        )
+    // Live times exist for now only.
+    let now = given(a.when.depart).is_none() && given(a.when.date).is_none();
+    let b = live::departures(
+        &net,
+        (near.lng, near.lat),
+        a.radius_m,
+        from_s,
+        a.limit.clamp(1, 200),
+        now && a.live,
+    );
+    let rows: Vec<Value> = b
+        .rows
         .iter()
         .map(|d| {
             let wait_s = d.depart_s.saturating_sub(from_s);
             json!({"time": transit::hhmm(d.depart_s), "in_min": wait_s / 60, "line": d.line,
                 "color": d.color, "toward": d.toward, "stop": d.stop, "meters": d.meters.round(),
-                "walk_min": d.walk_s.div_ceil(60), "reachable": d.walk_s <= wait_s})
+                "walk_min": d.walk_s.div_ceil(60), "reachable": d.walk_s <= wait_s,
+                "delay_s": d.delay_s})
         })
         .collect();
     Ok(json!({
@@ -187,11 +196,45 @@ fn board(a: &BoardArgs<'_>) -> Result<Value, String> {
         "from": transit::hhmm(from_s),
         "time_zone": net.timezone(),
         "departures": rows,
+        "live": b.live.then_some(live::CREDIT),
+        "live_error": b.trouble,
+        "warning": net.day_note().map(|n| n.to_string()),
     }))
 }
 
 pub fn transit_departures(a: &BoardArgs<'_>) -> Value {
     board(a).unwrap_or_else(|e| json!({"error": e, "op": "transit.departures"}))
+}
+
+fn timetables(id: Option<&str>) -> Result<Value, String> {
+    let (list, fleet) = feeds::sources();
+    let Some(id) = given(id) else {
+        return Ok(json!({
+            "sources": list,
+            "gtfs_mcp": fleet,
+            "folder": feeds::folder().display().to_string(),
+        }));
+    };
+    let s = list
+        .iter()
+        .find(|s| s.id.eq_ignore_ascii_case(id))
+        .ok_or_else(|| format!("not found: no timetable source '{id}'"))?;
+    let path = feeds::download(s, |_, _| {}).map_err(|e| e.to_string())?;
+    let (table, _) = Timetable::open(std::slice::from_ref(&path)).map_err(|e| e.to_string())?;
+    let days = table.coverage();
+    Ok(json!({
+        "id": s.id,
+        "city": s.city,
+        "gtfs": path.display().to_string(),
+        "first_day": days.map(|d| d.0.to_string()),
+        "last_day": days.map(|d| d.1.to_string()),
+        "time_zone": table.timezone(),
+    }))
+}
+
+/// `transit.timetables`: the sources, or download one and prepare it.
+pub fn transit_timetables(id: Option<&str>) -> Value {
+    timetables(id).unwrap_or_else(|e| json!({"error": e, "op": "transit.timetables"}))
 }
 
 #[cfg(test)]
@@ -234,6 +277,7 @@ mod tests {
             when: NEVER,
             radius_m: 1.0,
             limit: 5,
+            live: false,
         });
         assert!(v["error"].as_str().is_some_and(|e| e.contains("radius_m")));
     }

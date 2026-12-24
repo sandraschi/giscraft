@@ -532,7 +532,6 @@
 	Near (here, a place, or lat, lng):	位置(here、地点或 纬度, 经度):
 	Stops within:	站点距离不超过:
 	Timetable	时刻表
-	Choose a timetable (GTFS zip) to see departures.	请选择时刻表(GTFS zip)以查看发车信息。
 	Looking up departures...	正在查询发车信息...
 	Nothing you can reach leaves soon. Try a wider distance or another place.	近期没有步行赶得上的班次。请扩大距离或换个地点。
 	now	即将发车
@@ -552,7 +551,6 @@
 	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	定位我(Ctrl+L)显示您的位置;跟随我(Ctrl+Shift+L)让位置保持在视野内,并显示剩余路线。
 	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	路线(Ctrl+D)可离线规划步行、骑行或驾车路线(使用 OpenStreetMap 提取文件 .osm.pbf),或根据时刻表(GTFS zip)规划火车和公交行程。
 	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	我能走多远(Ctrl+R)为 10、20 或 30 分钟内可到达的区域着色:步行、骑行、驾车或乘坐火车和公交。
-	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot.	附近发车(Ctrl+Shift+D)列出步行仍赶得上的下一班火车和公交。
 	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	各国的提取文件见 download.geofabrik.de。在新区域首次规划路线时需准备道路数据,约一分钟;之后即时完成。
 	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core:引擎(坐标系、图形、GeoJSON、CSV、WKT、OpenStreetMap 查询、地点搜索、缓冲区、网格、路线、时刻表、多普勒定位、翻译)。
 	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store:SQLite 项目文件(图层、绘制顺序、颜色、要素)。
@@ -569,7 +567,6 @@
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J 打开 AI 顾问;更改任何内容前都会先询问。
 	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	不使用应用:giscraft-mcp mcp 直接处理项目文件($GISCRAFT_DB 或 ./giscraft.db)。
 	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	配合应用:先启动 giscraft --control 19250,再运行 giscraft-mcp mcp --connect 19250。每次更改都会立即显示在地图上,且只有一个程序写入文件。
-	There are 47 tools; the full list is in docs/TOOLS.md. Among them:	共有 47 个工具;完整列表见 docs/TOOLS.md。其中包括:
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	先看查询:overpass.query 和 map.forge 只显示查询内容;在设置 live 之前不会访问网络。
 	Watch an agent work: with --control and --connect its edits appear in this window.	观看代理工作:使用 --control 和 --connect 时,其更改会出现在本窗口中。
 	No network? Ctrl+G still knows 15 major cities.	没有网络?Ctrl+G 仍认识 15 个主要城市。
@@ -588,7 +585,6 @@
 	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	网格:10,000 个单元。最近邻:1,000,000 对。测地线:20,000 km。
 	Live OpenStreetMap query: 100 results. Feature list: 500.	实时 OpenStreetMap 查询:100 个结果。要素列表:500 个。
 	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	--control 连接只监听本机(127.0.0.1):每行 4 MiB,16 个连接。
-	Departures and trips use timetable times; delays are not known.	发车信息和行程按时刻表计算;无法获知晚点。
 	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	已完成:带标题、指北针、比例尺、图例和署名的地图图片(export.png)。
 	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	已完成:基于 Esri ASCII 栅格的带雾效山体阴影和高程剖面(processing.hillshade, processing.profile)。
 	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	已完成:GPX 和 KML 轨迹、GPX 导出、带 GPS 位置的照片、离线 MBTiles 地图。
@@ -699,3 +695,20 @@
 	Show the area	显示区域
 	The area within 10, 20 or 30 minutes	10、20 或 30 分钟内的区域
 	The next trains and buses around you	您周围的下一班火车和公交
+	Timetable time	时刻表时间
+	{n} min late	晚点 {n} 分钟
+	{n} min early	提前 {n} 分钟
+	on time	准点
+	Live times from the internet (Vienna)	来自互联网的实时信息（维也纳）
+	Choose or download a timetable to see departures.	选择或下载时刻表即可查看发车信息。
+	This timetable ended on {date}. Get the current one under Timetable.	此时刻表已于 {date} 结束。请在“时刻表”中获取最新版本。
+	This timetable only starts on {date}.	此时刻表从 {date} 才开始生效。
+	This timetable has no departures at all.	此时刻表中没有任何班次。
+	Live times: {source}	实时信息：{source}
+	Live times cannot be reached; these are timetable times.	无法获取实时信息；这些是时刻表时间。
+	{name} (link not checked)	{name}（链接未核实）
+	Downloading {city}: {mb} MB	正在下载 {city}：{mb} MB
+	Or download one:	或者下载：
+	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.	附近发车 (Ctrl+Shift+D) 列出您步行仍能赶上的下一班列车和公交车。在“时刻表”中可以下载最新时刻表；在维也纳还会显示实时晚点。
+	There are 51 tools; the full list is in docs/TOOLS.md. Among them:	共有 51 个工具；完整列表见 docs/TOOLS.md。其中包括：
+	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.	只有维也纳的发车信息板提供实时晚点；其他功能都使用时刻表时间。

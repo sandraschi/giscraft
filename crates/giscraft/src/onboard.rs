@@ -43,7 +43,7 @@ impl Step {
 
 pub enum Outcome {
     None,
-    Finished(GisSetup),
+    Finished(Box<GisSetup>),
     Skipped,
 }
 
@@ -299,7 +299,7 @@ impl Onboarding {
                                 match done.save(&setup::setup_path()) {
                                     Ok(()) => {
                                         self.open = false;
-                                        outcome = Outcome::Finished(done);
+                                        outcome = Outcome::Finished(Box::new(done));
                                     }
                                     Err(e) => self.error = Some(e.to_string()),
                                 }

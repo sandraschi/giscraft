@@ -1,10 +1,11 @@
 //! Departures nearby (Ctrl+Shift+D): the next trains and buses from stops
-//! around a place, counting down. Times are timetable times; the board
-//! leaves out what can no longer be reached on foot.
+//! around a place, counting down. Vienna has live times (when online),
+//! elsewhere the board shows timetable times. It leaves out what can no
+//! longer be reached on foot.
 use super::GisCraftApp;
 use crate::{tr, trf};
 use eframe::egui::{self, Color32, RichText};
-use giscraft_core::transit::{self, Departure};
+use giscraft_core::transit::{self, DayNote, Departure};
 use std::time::{Duration, Instant};
 
 /// The board looks up the timetable again this often.
@@ -22,6 +23,12 @@ pub(crate) struct Fresh {
     pub now_s: u32,
     pub asof: Instant,
     pub rows: Vec<Departure>,
+    /// The timetable does not cover today.
+    pub note: Option<DayNote>,
+    /// Some rows carry live times.
+    pub live: bool,
+    /// Live times exist here but could not be fetched.
+    pub no_live: bool,
 }
 
 type Lookup = Result<Fresh, String>;
@@ -31,6 +38,8 @@ pub(crate) struct Board {
     pub place: String,
     pub radius_m: f64,
     pub fresh: Option<Fresh>,
+    /// Ask for live times where they exist.
+    pub want_live: bool,
     error: Option<String>,
     rx: Option<std::sync::mpsc::Receiver<Lookup>>,
 }
@@ -42,6 +51,7 @@ impl Default for Board {
             place: String::new(),
             radius_m: 500.0,
             fresh: None,
+            want_live: true,
             error: None,
             rx: None,
         }
@@ -77,6 +87,16 @@ fn ink(bg: Color32) -> Color32 {
         Color32::BLACK
     } else {
         Color32::WHITE
+    }
+}
+
+/// "2 min late", or that only the timetable time is known.
+fn punctual(d: &Departure) -> String {
+    match d.delay_s {
+        None => tr("Timetable time"),
+        Some(s) if s >= 60 => trf("{n} min late", &[("n", (s / 60).to_string().as_str())]),
+        Some(s) if s <= -60 => trf("{n} min early", &[("n", (-s / 60).to_string().as_str())]),
+        Some(_) => tr("on time"),
     }
 }
 
@@ -137,6 +157,7 @@ impl GisCraftApp {
             .map(|f| (f.at, f.label.clone()));
         let here = self.here.clone();
         let radius_m = self.departures.radius_m;
+        let live = self.departures.want_live;
         let slot = self.transit_net.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         self.departures.rx = Some(rx);
@@ -155,8 +176,12 @@ impl GisCraftApp {
                         ((r.lng, r.lat), r.label)
                     }
                 };
+                let b = giscraft_core::live::departures(&net, at, radius_m, now_s, FETCH, live);
                 Ok(Fresh {
-                    rows: net.departures(at, radius_m, now_s, FETCH),
+                    note: net.day_note(),
+                    live: b.live,
+                    no_live: b.trouble.is_some(),
+                    rows: b.rows,
                     label,
                     at,
                     now_s,
@@ -181,6 +206,7 @@ impl GisCraftApp {
             Some(Ok(f)) => {
                 self.departures.rx = None;
                 self.departures.fresh = Some(f);
+                self.remember_files();
             }
             Some(Err(e)) => {
                 self.departures.rx = None;
@@ -283,10 +309,21 @@ impl GisCraftApp {
                         }
                     }
                 });
+                if self.timetable_download(ui) {
+                    *act = Some(Act::Look);
+                }
+                let mut live = self.departures.want_live;
+                if ui
+                    .checkbox(&mut live, tr("Live times from the internet (Vienna)"))
+                    .changed()
+                {
+                    self.departures.want_live = live;
+                    *act = Some(Act::Look);
+                }
             });
         ui.separator();
         if no_feed {
-            ui.label(tr("Choose a timetable (GTFS zip) to see departures."));
+            ui.label(tr("Choose or download a timetable to see departures."));
             return;
         }
         if let Some(e) = &self.departures.error {
@@ -313,7 +350,28 @@ impl GisCraftApp {
             );
             ui.label(RichText::new(&f.label).strong());
         });
+        if let Some(n) = &f.note {
+            let text = match n {
+                DayNote::Ended(d) => trf(
+                    "This timetable ended on {date}. Get the current one under Timetable.",
+                    &[("date", d.to_string().as_str())],
+                ),
+                DayNote::Starts(d) => trf(
+                    "This timetable only starts on {date}.",
+                    &[("date", d.to_string().as_str())],
+                ),
+                DayNote::Empty => tr("This timetable has no departures at all."),
+            };
+            ui.label(
+                RichText::new(text)
+                    .strong()
+                    .color(ui.visuals().warn_fg_color),
+            );
+        }
         let rows = coming(f, now_s);
+        if rows.is_empty() && f.note.is_some() {
+            return;
+        }
         if rows.is_empty() {
             ui.label(tr(
                 "Nothing you can reach leaves soon. Try a wider distance or another place.",
@@ -334,9 +392,19 @@ impl GisCraftApp {
                     ui.label(
                         RichText::new(format!("{}  {wait}", transit::hhmm(d.depart_s % 86_400)))
                             .strong(),
-                    );
+                    )
+                    .on_hover_text(punctual(d));
                     line_badge(ui, d);
-                    ui.label(&d.toward);
+                    ui.horizontal(|ui| {
+                        ui.label(&d.toward);
+                        if d.delay_s.is_some_and(|s| s >= 60) {
+                            ui.label(
+                                RichText::new(punctual(d))
+                                    .strong()
+                                    .color(ui.visuals().warn_fg_color),
+                            );
+                        }
+                    });
                     ui.horizontal(|ui| {
                         if ui
                             .link(&d.stop)
@@ -354,7 +422,18 @@ impl GisCraftApp {
                 }
             });
         ui.add_space(4.0);
-        ui.label(tr("Timetable times, without live delays."));
+        if f.live {
+            ui.label(trf(
+                "Live times: {source}",
+                &[("source", giscraft_core::live::CREDIT)],
+            ));
+        } else if f.no_live {
+            ui.label(tr(
+                "Live times cannot be reached; these are timetable times.",
+            ));
+        } else {
+            ui.label(tr("Timetable times, without live delays."));
+        }
     }
 }
 
@@ -368,10 +447,12 @@ mod tests {
             color: None,
             toward: String::new(),
             stop: String::new(),
+            stop_id: String::new(),
             stop_at: (0.0, 0.0),
             meters: 0.0,
             walk_s,
             depart_s,
+            delay_s: None,
         }
     }
 
@@ -379,6 +460,9 @@ mod tests {
     fn only_what_can_still_be_caught() {
         let f = Fresh {
             label: String::new(),
+            note: None,
+            live: false,
+            no_live: false,
             at: (0.0, 0.0),
             now_s: 1000,
             asof: Instant::now(),
@@ -394,6 +478,19 @@ mod tests {
             .map(|(d, m)| (d.line.as_str(), *m))
             .collect();
         assert_eq!(got, [("now", 0), ("later", 10)]);
+    }
+
+    #[test]
+    fn delays_in_words() {
+        let mut d = dep("U6", 1000, 0);
+        let mut say = |s| {
+            d.delay_s = s;
+            punctual(&d)
+        };
+        assert_eq!(say(None), "Timetable time");
+        assert_eq!(say(Some(150)), "2 min late");
+        assert_eq!(say(Some(-59)), "on time");
+        assert_eq!(say(Some(-130)), "2 min early");
     }
 
     #[test]

@@ -169,6 +169,7 @@ impl GisCraftApp {
         if ask.transit {
             self.transit_gtfs = gtfs.clone();
         }
+        self.remember_files();
         let here = self.here.clone();
         let graphs = self.walk_graph.clone();
         let nets = self.transit_net.clone();

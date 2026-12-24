@@ -532,7 +532,6 @@
 	Near (here, a place, or lat, lng):	場所 (here、地名、または 緯度, 経度):
 	Stops within:	停留所までの距離:
 	Timetable	時刻表
-	Choose a timetable (GTFS zip) to see departures.	発車案内を見るには時刻表 (GTFS の zip) を選んでください。
 	Looking up departures...	発車時刻を調べています...
 	Nothing you can reach leaves soon. Try a wider distance or another place.	まもなく出る便で間に合うものはありません。距離を広げるか、別の場所をお試しください。
 	now	まもなく
@@ -552,7 +551,6 @@
 	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	現在地を取得 (Ctrl+L) で自分の位置を表示します。現在地を追従 (Ctrl+Shift+L) は位置を画面内に保ち、経路の残りを示します。
 	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	経路 (Ctrl+D) は、OpenStreetMap の抽出データ (.osm.pbf) から徒歩、自転車、車の経路を、時刻表 (GTFS の zip) から電車とバスの乗り継ぎをオフラインで調べます。
 	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	どこまで行ける (Ctrl+R) は、10 分、20 分、30 分で行ける範囲を色分けします。徒歩、自転車、車、電車とバスに対応します。
-	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot.	近くの発車案内 (Ctrl+Shift+D) は、歩いて間に合う次の電車とバスを表示します。
 	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	各国の抽出データは download.geofabrik.de にあります。新しい地域の最初の経路では道路の準備に 1 分ほどかかり、その後はすぐに表示されます。
 	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core: エンジン (座標系、図形、GeoJSON、CSV、WKT、OpenStreetMap の検索、場所検索、バッファ、グリッド、経路、時刻表、ドップラー測位、翻訳)。
 	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store: SQLite のプロジェクトファイル (レイヤ、描画順、色、地物)。
@@ -569,7 +567,6 @@
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J で AI アドバイザーを開きます。何かを変更する前に確認します。
 	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	アプリなし: giscraft-mcp mcp がプロジェクトファイル ($GISCRAFT_DB または ./giscraft.db) を直接扱います。
 	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	アプリと連携: giscraft --control 19250 を起動し、giscraft-mcp mcp --connect 19250 を実行します。変更はすぐ地図に反映され、ファイルに書き込むプログラムは 1 つだけです。
-	There are 47 tools; the full list is in docs/TOOLS.md. Among them:	ツールは 47 個あります。全一覧は docs/TOOLS.md にあります。主なもの:
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	まず検索内容を確認: overpass.query と map.forge は内容を表示するだけで、live を指定するまで通信しません。
 	Watch an agent work: with --control and --connect its edits appear in this window.	エージェントの作業を見る: --control と --connect を使うと、変更がこのウィンドウに現れます。
 	No network? Ctrl+G still knows 15 major cities.	ネットワークがないとき: Ctrl+G は 15 の大都市なら移動できます。
@@ -588,7 +585,6 @@
 	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	グリッド: 10,000 セル。最近傍: 1,000,000 組。測地線: 20,000 km。
 	Live OpenStreetMap query: 100 results. Feature list: 500.	OpenStreetMap への直接検索: 100 件。地物の一覧: 500 件。
 	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	--control の接続口はこのコンピュータ (127.0.0.1) だけに開きます。1 行 4 MiB、16 接続まで。
-	Departures and trips use timetable times; delays are not known.	発車案内と乗り継ぎは時刻表の時刻です。遅れは分かりません。
 	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	完了: タイトル、方位記号、縮尺、凡例、出典付きの地図画像 (export.png)。
 	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	完了: Esri ASCII グリッドからの陰影起伏 (もや付き) と標高断面図 (processing.hillshade, processing.profile)。
 	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	完了: GPX と KML の軌跡、GPX の書き出し、GPS 位置付きの写真、オフラインの MBTiles 地図。
@@ -699,3 +695,20 @@
 	Show the area	範囲を表示
 	The area within 10, 20 or 30 minutes	10 分、20 分、30 分で行ける範囲
 	The next trains and buses around you	周辺の次の電車とバス
+	Timetable time	時刻表の時刻
+	{n} min late	{n} 分遅れ
+	{n} min early	{n} 分早い
+	on time	定刻
+	Live times from the internet (Vienna)	インターネットのリアルタイム情報（ウィーン）
+	Choose or download a timetable to see departures.	時刻表を選ぶかダウンロードすると、発車案内が表示されます。
+	This timetable ended on {date}. Get the current one under Timetable.	この時刻表は {date} で終了しました。「時刻表」から最新版を入手してください。
+	This timetable only starts on {date}.	この時刻表は {date} から有効です。
+	This timetable has no departures at all.	この時刻表には発車が一つもありません。
+	Live times: {source}	リアルタイム情報: {source}
+	Live times cannot be reached; these are timetable times.	リアルタイム情報に接続できません。表示は時刻表の時刻です。
+	{name} (link not checked)	{name}（リンク未確認）
+	Downloading {city}: {mb} MB	{city} をダウンロード中: {mb} MB
+	Or download one:	またはダウンロード:
+	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.	近くの発車案内 (Ctrl+Shift+D) は、歩いてまだ間に合う次の電車とバスを表示します。「時刻表」から最新の時刻表をダウンロードできます。ウィーンでは現在の遅れも表示します。
+	There are 51 tools; the full list is in docs/TOOLS.md. Among them:	ツールは 51 個あります。全リストは docs/TOOLS.md にあります。主なもの:
+	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.	現在の遅れがわかるのはウィーンの発車案内だけです。ほかはすべて時刻表の時刻を使います。

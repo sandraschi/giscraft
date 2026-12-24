@@ -171,6 +171,10 @@ pub fn transit_stops(
     minutes: &[u32],
 ) -> Result<(StopsReached, Option<Bbox>), GisError> {
     let limit = limit_s(minutes)?;
+    // Without this the area would silently be a walk.
+    if let Some(n) = net.day_note() {
+        return Err(GisError::InvalidInput(n.to_string()));
+    }
     let stops = net.arrivals(from, depart_s, limit as u32);
     let walk = |left_s: f64| left_s * WALK_KMH / 3.6;
     let mut need = around(from, walk(limit))?;

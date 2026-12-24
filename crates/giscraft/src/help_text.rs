@@ -34,7 +34,7 @@ pub(crate) const WAY: Section = (
         n_("Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route."),
         n_("Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip)."),
         n_("How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus."),
-        n_("Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot."),
+        n_("Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays."),
         n_("Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant."),
     ],
 );
@@ -84,11 +84,11 @@ pub(crate) const USAGE_MCP: Section = (
     &[
         n_("Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db)."),
         n_("With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file."),
-        n_("There are 47 tools; the full list is in docs/TOOLS.md. Among them:"),
+        n_("There are 51 tools; the full list is in docs/TOOLS.md. Among them:"),
     ],
 );
 
-pub(crate) const TOOL_NAMES: &str = "status, project.status, project.context, layer.add, layer.list, layer.import, layer.remove, layer.color, layer.style, layer.export, features.list, geocode.search, overpass.query, osm.pbf_import, processing.buffer, processing.grid, processing.nearest, processing.geodesic, processing.clip, processing.dissolve, processing.hillshade, processing.profile, map.forge, wkt.show, doppler.locate, export.png, export.gpx, crs.transform, photos.import, mbtiles.add, position.get, route.walk, route.plan, route.transit, route.reach, transit.departures";
+pub(crate) const TOOL_NAMES: &str = "status, project.status, project.context, layer.add, layer.list, layer.import, layer.remove, layer.color, layer.style, layer.export, features.list, geocode.search, overpass.query, osm.pbf_import, processing.buffer, processing.grid, processing.nearest, processing.geodesic, processing.clip, processing.dissolve, processing.hillshade, processing.profile, map.forge, wkt.show, doppler.locate, export.png, export.gpx, crs.transform, photos.import, mbtiles.add, position.get, route.walk, route.plan, route.transit, route.reach, transit.departures, transit.timetables";
 
 pub(crate) const TIPS: Section = (
     n_("Practical Workflow Tips"),
@@ -125,7 +125,7 @@ pub(crate) const PITFALLS: &[Section] = &[
             n_("Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km."),
             n_("Live OpenStreetMap query: 100 results. Feature list: 500."),
             n_("The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections."),
-            n_("Departures and trips use timetable times; delays are not known."),
+            n_("Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times."),
         ],
     ),
 ];

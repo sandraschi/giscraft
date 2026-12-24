@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Timetables that have ended or start later say so, with the date, on the departures board, in reach areas, trips and the tools (`warning`). Before, the board was just empty.
+- Download a timetable in the app (Departures nearby > Timetable) or with `transit.timetables` / `transit-timetables --id vienna`: Vienna and Tokyo (Toei) are built in; when gtfs-mcp runs on the same computer its other sources are listed too. The timetable and map extract used last are remembered.
+- Live delays on the departures board in Vienna, from the open data of Wiener Linien (Data source: City of Vienna, data.wien.gv.at, CC BY 4.0). Offline, or with live times switched off, the board shows timetable times; with an ended timetable it shows the live times alone.
+- Big timetables open much faster: the first time writes a prepared copy next to the feed (`.timetable`), later ones read that. A changed feed is prepared again.
 - OSM PBF multipolygon / boundary relation assembly (`giscraft_core::pbf`): chains open outer/inner way segments into closed `Polygon` / `MultiPolygon` rings during offline `.osm.pbf` imports.
 - Pure-Rust Excel (`.xlsx`) spreadsheet point layer import (`giscraft_core::xlsx`, MCP `xlsx.import`, CLI `xlsx-import`, **50 MCP tools** total) using cached `zip` + `quick-xml`, plus GUI drag-and-drop and Start Page `Open data` support.
 - Pure-Rust OGC GeoPackage (`.gpkg`) vector reader and writer (`giscraft_core::gpkg`, MCP `gpkg.import` / `gpkg.export`, CLI `gpkg-import` / `gpkg-export`, 49 MCP tools total) using bundled SQLite and GP+WKB Point/LineString/Polygon/Multi* codec, plus GUI drag-and-drop and Start Page `Open data` support.

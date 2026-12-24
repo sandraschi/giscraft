@@ -678,6 +678,17 @@ enum Commands {
         radius_m: f64,
         #[arg(long, default_value = "20")]
         limit: usize,
+        /// Timetable times only, even where live times exist (Vienna)
+        #[arg(long)]
+        no_live: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List public timetables, or download one into the app's data folder
+    TransitTimetables {
+        /// Source to download, e.g. vienna; empty: list the sources
+        #[arg(long)]
+        id: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -1289,7 +1300,8 @@ fn tools_list() -> Value {
             {"name": "position.get", "description": "Current device position from the OS location service (Windows: GPS, Wi-Fi or cell; needs location allowed for desktop apps). Returns lng, lat, accuracy_m, source. timeout_s default 15", "inputSchema": {"type": "object", "properties": {"timeout_s": {"type": "integer"}}}},
             {"name": "route.transit", "description": "Public transport trip from GTFS timetables (gtfs: zip or folder, several separated by ';', or $GISCRAFT_TRANSIT_GTFS; Tokyo: the Toei train and Toei bus feeds are public). With pbf (or $GISCRAFT_ROUTING_PBF) the walks follow streets. Saves the trip as a layer", "inputSchema": {"type": "object", "properties": {"to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "gtfs": {"type": "string"}, "pbf": {"type": "string"}, "depart": {"type": "string"}, "date": {"type": "string"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["to"]}},
             {"name": "route.reach", "description": "How far can one get: areas reachable from a point within given times (minutes, e.g. '20' or '10,20,30', 1 to 120, default 10,20,30), offline. mode walk, bike or car spreads along the streets of an .osm.pbf extract (pbf or $GISCRAFT_ROUTING_PBF); mode transit rides GTFS timetables (gtfs or $GISCRAFT_TRANSIT_GTFS) leaving at depart (HH:MM, default now), with walks along streets when an extract is given. Saves nested polygons as layer layer_id (default reach) and returns the area per time in km2; cut_off=true when the prepared map area ended first", "inputSchema": {"type": "object", "properties": {"from": {"type": "string", "description": "here (default), a place name or 'lat, lng'"}, "here": {"type": "string"}, "minutes": {"type": "string"}, "mode": {"type": "string", "enum": ["walk", "bike", "car", "transit"]}, "pbf": {"type": "string"}, "gtfs": {"type": "string"}, "depart": {"type": "string"}, "date": {"type": "string"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}}},
-            {"name": "transit.departures", "description": "Departures board from GTFS timetables (gtfs or $GISCRAFT_TRANSIT_GTFS): the next trains and buses from stops within radius_m (default 500) of near ('here', a place name or 'lat, lng'), from at (HH:MM, default now) on date (default today), with line, direction, stop, walking minutes and whether it can still be reached on foot. Timetable times, no live delays", "inputSchema": {"type": "object", "properties": {"near": {"type": "string"}, "here": {"type": "string"}, "gtfs": {"type": "string"}, "at": {"type": "string"}, "date": {"type": "string"}, "radius_m": {"type": "number"}, "limit": {"type": "integer"}}}},
+            {"name": "transit.departures", "description": "Departures board from GTFS timetables (gtfs or $GISCRAFT_TRANSIT_GTFS): the next trains and buses from stops within radius_m (default 500) of near ('here', a place name or 'lat, lng'), from at (HH:MM, default now) on date (default today), with line, direction, stop, walking minutes and whether it can still be reached on foot. Asked for now, stops in Vienna get live times (delay_s in seconds, null: timetable time; live names the source); warning tells when the timetable has ended", "inputSchema": {"type": "object", "properties": {"near": {"type": "string"}, "here": {"type": "string"}, "gtfs": {"type": "string"}, "at": {"type": "string"}, "date": {"type": "string"}, "radius_m": {"type": "number"}, "limit": {"type": "integer"}, "live": {"type": "boolean"}}}},
+        {"name": "transit.timetables", "description": "Public timetables (GTFS): without id the list of sources (Vienna, Tokyo Toei; more when gtfs-mcp runs on this computer), with id download the current one into the app's data folder, prepare it and return its path (gtfs) for the other tools with its first and last day", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}}},
             {"name": "route.plan", "description": "Route by mode, offline on an .osm.pbf extract: mode walk (4.8 km/h), bike (15 km/h, one-way streets respected unless signed for bikes, no footways unless allowed) or car (speed per road type or signed limit, one-way streets). Same arguments as route.walk plus mode; each mode keeps its own cached graph (<extract>.<mode>.graph)", "inputSchema": {"type": "object", "properties": {"mode": {"type": "string", "enum": ["walk", "bike", "car"]}, "to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "pbf": {"type": "string"}, "layer_id": {"type": "string"}, "full": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["mode", "to"]}},
             {"name": "route.walk", "description": "Walking route, offline, on an .osm.pbf extract (pbf or $GISCRAFT_ROUTING_PBF; only the area around the trip is prepared, at least 3 km around both ends, cached next to it and reused while it covers later trips; full=true prepares the whole extract). to required: place name (ranked near the start), 'lat, lng' or 'here'; from default 'here' (device position, or the 'here' argument as 'lat, lng'). Stores the line plus start and destination as layer layer_id (default route) and returns the summary (minutes at 4.8 km/h, meters)", "inputSchema": {"type": "object", "properties": {"to": {"type": "string"}, "from": {"type": "string"}, "here": {"type": "string"}, "pbf": {"type": "string"}, "layer_id": {"type": "string"}, "full": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["to"]}},
             {"name": "osm.pbf_import", "description": "Offline bulk import from a local .osm.pbf extract (e.g. a Geofabrik download): filter is key or key=value rules, comma-separated (OR); optional bbox south/west/north/east; ways (default true) adds lines and polygons; max_features default 100000; layer_id, db optional. Relations are not assembled.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "filter": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "ways": {"type": "boolean"}, "max_features": {"type": "integer"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path", "filter"]}},
@@ -2025,8 +2037,10 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                     .and_then(Value::as_u64)
                     .and_then(|n| usize::try_from(n).ok())
                     .unwrap_or(20),
+                live: args.get("live").and_then(Value::as_bool).unwrap_or(true),
             })
         }
+        "transit.timetables" => reach_ops::transit_timetables(str_arg(args, "id").as_deref()),
         "osm.pbf_import" => {
             let f = |k: &str| args.get(k).and_then(|v| v.as_f64());
             match pbf_bbox(f("south"), f("west"), f("north"), f("east")) {
@@ -3161,6 +3175,7 @@ fn real_main() {
             date,
             radius_m,
             limit,
+            no_live,
             json,
         } => show(
             reach_ops::transit_departures(&reach_ops::BoardArgs {
@@ -3173,9 +3188,15 @@ fn real_main() {
                 },
                 radius_m,
                 limit,
+                live: !no_live,
             }),
             json,
             "transit.departures",
+        ),
+        Commands::TransitTimetables { id, json } => show(
+            reach_ops::transit_timetables(id.as_deref()),
+            json,
+            "transit.timetables",
         ),
         Commands::OsmPbfImport {
             path,
@@ -3314,7 +3335,7 @@ mod tests {
             .and_then(|t| t.as_array())
             .cloned()
             .unwrap_or_default();
-        assert_eq!(tools.len(), 50);
+        assert_eq!(tools.len(), 51);
     }
 
     #[test]

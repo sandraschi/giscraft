@@ -532,7 +532,6 @@
 	Near (here, a place, or lat, lng):	기준 위치 (here, 장소 또는 위도, 경도):
 	Stops within:	정류장까지 거리:
 	Timetable	시간표
-	Choose a timetable (GTFS zip) to see departures.	출발 안내를 보려면 시간표(GTFS zip)를 선택하세요.
 	Looking up departures...	출발 시각을 찾는 중...
 	Nothing you can reach leaves soon. Try a wider distance or another place.	곧 출발하는 편 중 걸어서 탈 수 있는 것이 없습니다. 거리를 넓히거나 다른 장소를 시도하세요.
 	now	지금
@@ -552,7 +551,6 @@
 	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	내 위치 찾기(Ctrl+L)는 현재 위치를 보여 주고, 나를 따라가기(Ctrl+Shift+L)는 위치를 화면에 유지하며 남은 경로를 보여 줍니다.
 	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	길찾기(Ctrl+D)는 OpenStreetMap 추출 파일(.osm.pbf)로 도보, 자전거, 자동차 경로를, 시간표(GTFS zip)로 기차와 버스 여정을 오프라인으로 계획합니다.
 	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	어디까지 갈 수 있나(Ctrl+R)는 10분, 20분, 30분 안에 갈 수 있는 지역을 색으로 보여 줍니다: 도보, 자전거, 자동차, 기차와 버스.
-	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot.	주변 출발 안내(Ctrl+Shift+D)는 걸어가서 탈 수 있는 다음 기차와 버스를 보여 줍니다.
 	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	나라별 추출 파일은 download.geofabrik.de에 있습니다. 새 지역의 첫 경로는 도로를 준비하느라 1분쯤 걸리고, 그다음부터는 바로 나옵니다.
 	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core: 엔진(좌표계, 도형, GeoJSON, CSV, WKT, OpenStreetMap 질의, 장소 검색, 버퍼, 격자, 경로, 시간표, 도플러 위치 추정, 번역).
 	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store: SQLite 프로젝트 파일(레이어, 그리기 순서, 색, 피처).
@@ -569,7 +567,6 @@
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J는 AI 도우미를 엽니다. 무엇이든 바꾸기 전에 먼저 묻습니다.
 	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	앱 없이: giscraft-mcp mcp가 프로젝트 파일($GISCRAFT_DB 또는 ./giscraft.db)을 다룹니다.
 	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	앱과 함께: giscraft --control 19250을 시작한 뒤 giscraft-mcp mcp --connect 19250을 실행하세요. 변경은 바로 지도에 나타나고, 파일은 한 프로그램만 씁니다.
-	There are 47 tools; the full list is in docs/TOOLS.md. Among them:	도구는 47개이며 전체 목록은 docs/TOOLS.md에 있습니다. 예:
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	질의를 먼저 확인: overpass.query와 map.forge는 보여 주기만 하며, live를 켜기 전에는 네트워크로 나가지 않습니다.
 	Watch an agent work: with --control and --connect its edits appear in this window.	에이전트의 작업 지켜보기: --control과 --connect를 쓰면 변경이 이 창에 나타납니다.
 	No network? Ctrl+G still knows 15 major cities.	네트워크가 없어도 Ctrl+G는 주요 도시 15곳을 압니다.
@@ -588,7 +585,6 @@
 	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	격자: 10,000칸. 최근접 이웃: 1,000,000쌍. 측지선: 20,000 km.
 	Live OpenStreetMap query: 100 results. Feature list: 500.	실시간 OpenStreetMap 질의: 결과 100개. 피처 목록: 500개.
 	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	--control 연결은 이 컴퓨터(127.0.0.1)에서만 받습니다: 한 줄 4 MiB, 연결 16개.
-	Departures and trips use timetable times; delays are not known.	출발 안내와 여정은 시간표 시각을 씁니다. 지연은 알 수 없습니다.
 	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	완료: 제목, 방위표, 축척, 범례, 출처가 있는 지도 그림(export.png).
 	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	완료: Esri ASCII 격자에서 안개 효과가 있는 음영기복과 고도 단면(processing.hillshade, processing.profile).
 	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	완료: GPX와 KML 궤적, GPX 내보내기, GPS 위치가 있는 사진, 오프라인 MBTiles 지도.
@@ -699,3 +695,20 @@
 	Show the area	지역 보기
 	The area within 10, 20 or 30 minutes	10분, 20분, 30분 안에 갈 수 있는 지역
 	The next trains and buses around you	주변의 다음 기차와 버스
+	Timetable time	시간표 시각
+	{n} min late	{n}분 지연
+	{n} min early	{n}분 빠름
+	on time	정시
+	Live times from the internet (Vienna)	인터넷 실시간 정보(빈)
+	Choose or download a timetable to see departures.	시간표를 선택하거나 다운로드하면 출발 정보가 표시됩니다.
+	This timetable ended on {date}. Get the current one under Timetable.	이 시간표는 {date}에 끝났습니다. 시간표 항목에서 최신 시간표를 받으세요.
+	This timetable only starts on {date}.	이 시간표는 {date}부터 시작합니다.
+	This timetable has no departures at all.	이 시간표에는 출발편이 전혀 없습니다.
+	Live times: {source}	실시간 정보: {source}
+	Live times cannot be reached; these are timetable times.	실시간 정보에 연결할 수 없습니다. 표시된 시각은 시간표 시각입니다.
+	{name} (link not checked)	{name} (링크 미확인)
+	Downloading {city}: {mb} MB	{city} 다운로드 중: {mb} MB
+	Or download one:	또는 다운로드:
+	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.	주변 출발 안내(Ctrl+Shift+D)는 걸어서 아직 탈 수 있는 다음 열차와 버스를 보여 줍니다. 시간표 항목에서 최신 시간표를 다운로드할 수 있으며, 빈에서는 실시간 지연도 표시합니다.
+	There are 51 tools; the full list is in docs/TOOLS.md. Among them:	도구는 51개이며 전체 목록은 docs/TOOLS.md에 있습니다. 주요 도구:
+	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.	실시간 지연은 빈의 출발 안내판에서만 알 수 있으며, 나머지는 모두 시간표 시각을 사용합니다.

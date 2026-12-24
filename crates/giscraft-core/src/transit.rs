@@ -34,7 +34,7 @@ pub const TRANSFER_M: f64 = 400.0;
 /// Street distance is about this much longer than the straight line.
 pub const DETOUR: f64 = 1.3;
 
-fn walk_s(m: f64) -> u32 {
+pub(crate) fn walk_s(m: f64) -> u32 {
     (m * DETOUR / (WALK_KMH / 3.6)).round() as u32
 }
 
@@ -337,6 +337,8 @@ pub struct TransitNet {
     /// Stops with coordinates (the timetable index and lng/lat).
     stops: Vec<(StopIdx, String, (f64, f64))>,
     date: Date,
+    /// First and last day with service in the whole timetable.
+    coverage: Option<(Date, Date)>,
 }
 
 impl TransitNet {
@@ -347,6 +349,16 @@ impl TransitNet {
 
     /// Prepare `date`'s services of a feed already read with `read_feed`.
     pub fn from_feed(gtfs: Gtfs, date: Date) -> Result<Self, GisError> {
+        let coverage = coverage_of(&gtfs);
+        Self::with_coverage(gtfs, date, coverage)
+    }
+
+    /// As `from_feed`, for a feed that holds only this day's trips.
+    pub(crate) fn with_coverage(
+        gtfs: Gtfs,
+        date: Date,
+        coverage: Option<(Date, Date)>,
+    ) -> Result<Self, GisError> {
         let tt = GtfsTimetable::new(&gtfs, date)
             .map_err(|e| GisError::Protocol(format!("GTFS timetable: {e}")))?
             .with_walking_footpaths(&gtfs, TRANSFER_M, WALK_KMH / 3.6 / DETOUR);
@@ -368,7 +380,40 @@ impl TransitNet {
             tt,
             stops,
             date,
+            coverage,
         })
+    }
+
+    /// Set when the timetable does not reach the asked day.
+    pub fn day_note(&self) -> Option<DayNote> {
+        match self.coverage {
+            Some((_, last)) if self.date > last => Some(DayNote::Ended(last)),
+            Some((first, _)) if self.date < first => Some(DayNote::Starts(first)),
+            Some(_) => None,
+            None => Some(DayNote::Empty),
+        }
+    }
+
+    /// Stop ids within `radius_m` of a point, nearest first.
+    pub fn stops_near(&self, near: (f64, f64), radius_m: f64) -> Vec<&str> {
+        let mut v: Vec<(&str, f64)> = self
+            .stops
+            .iter()
+            .map(|(_, id, q)| (id.as_str(), hav(near, *q)))
+            .filter(|(_, m)| *m <= radius_m)
+            .collect();
+        v.sort_by(|a, b| a.1.total_cmp(&b.1));
+        v.into_iter().map(|(id, _)| id).collect()
+    }
+
+    /// "#RRGGBB" of a line by its short name.
+    pub fn line_color(&self, line: &str) -> Option<String> {
+        self.gtfs
+            .routes
+            .values()
+            .find(|r| r.short_name.as_deref() == Some(line))
+            .and_then(|r| r.color)
+            .map(|c| format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b))
     }
 
     /// The feed's time zone (first agency), e.g. "Asia/Tokyo".
@@ -578,11 +623,14 @@ impl TransitNet {
             if hav(from, to) <= 3.0 * ACCESS_M {
                 return Ok(walk_only);
             }
-            return Err(GisError::InvalidInput(format!(
-                "no connection after {} on {} in this timetable",
-                hhmm(depart_s),
-                self.date
-            )));
+            return Err(GisError::InvalidInput(match self.day_note() {
+                Some(n) => n.to_string(),
+                None => format!(
+                    "no connection after {} on {} in this timetable",
+                    hhmm(depart_s),
+                    self.date
+                ),
+            }));
         };
         if j.arrival().as_secs() >= walk_only.arrive_s {
             return Ok(walk_only);
@@ -695,12 +743,91 @@ pub struct Departure {
     /// Where it goes: the headsign, else the last stop.
     pub toward: String,
     pub stop: String,
+    pub stop_id: String,
     pub stop_at: (f64, f64),
     /// Straight-line distance to the stop and the walk there.
     pub meters: f64,
     pub walk_s: u32,
-    /// Seconds of the service day.
+    /// Seconds of the service day; the live time when `delay_s` is set.
     pub depart_s: u32,
+    /// Seconds late (negative: early) from live data; None: timetable only.
+    pub delay_s: Option<i32>,
+}
+
+/// Why a day has no departures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DayNote {
+    /// The timetable's last day is over.
+    Ended(Date),
+    /// It begins later.
+    Starts(Date),
+    /// It has no service at all.
+    Empty,
+}
+
+impl std::fmt::Display for DayNote {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DayNote::Ended(d) => {
+                write!(f, "this timetable ended on {d}; get the current one")
+            }
+            DayNote::Starts(d) => write!(f, "this timetable starts on {d}"),
+            DayNote::Empty => write!(f, "this timetable has no services"),
+        }
+    }
+}
+
+/// The days each service runs (days since 1970, ascending): calendar plus
+/// exceptions. Services that never run are left out.
+pub(crate) fn service_days(gtfs: &Gtfs) -> HashMap<String, Vec<i32>> {
+    use crate::timetable::day_number;
+    use gtfs_structures::Exception;
+    let number = |d: String| d.parse::<Date>().ok().map(day_number);
+    let mut out: HashMap<String, std::collections::BTreeSet<i32>> = HashMap::new();
+    for (id, c) in &gtfs.calendar {
+        let (Some(a), Some(b)) = (
+            number(c.start_date.to_string()),
+            number(c.end_date.to_string()),
+        ) else {
+            continue;
+        };
+        // 1970-01-01 was a Thursday.
+        let week = [
+            c.thursday,
+            c.friday,
+            c.saturday,
+            c.sunday,
+            c.monday,
+            c.tuesday,
+            c.wednesday,
+        ];
+        // A calendar of more than twenty years is a typing error.
+        let days = (a..=b.min(a + 7_500)).filter(|d| week[d.rem_euclid(7) as usize]);
+        out.entry(id.clone()).or_default().extend(days);
+    }
+    for (id, list) in &gtfs.calendar_dates {
+        let set = out.entry(id.clone()).or_default();
+        for x in list {
+            if let Some(d) = number(x.date.to_string()) {
+                if x.exception_type == Exception::Added {
+                    set.insert(d);
+                } else {
+                    set.remove(&d);
+                }
+            }
+        }
+    }
+    out.into_iter()
+        .filter(|(_, d)| !d.is_empty())
+        .map(|(id, d)| (id, d.into_iter().collect()))
+        .collect()
+}
+
+fn coverage_of(gtfs: &Gtfs) -> Option<(Date, Date)> {
+    let days = service_days(gtfs);
+    let first = days.values().filter_map(|d| d.first()).min()?;
+    let last = days.values().filter_map(|d| d.last()).max()?;
+    crate::timetable::date_of(*first).zip(crate::timetable::date_of(*last))
 }
 
 /// Does a service run on this date (calendar plus exceptions)?
@@ -813,10 +940,12 @@ impl TransitNet {
                     .or_else(|| named(&end.stop.name))
                     .unwrap_or_default(),
                 stop: named(&s.stop.name).unwrap_or_else(|| s.stop.id.clone()),
+                stop_id: s.stop.id.clone(),
                 stop_at: q,
                 meters: m,
                 walk_s: walk_s(m),
                 depart_s: at,
+                delay_s: None,
             });
         }
         out.sort_by(|a, b| (a.depart_s, &a.line, &a.toward).cmp(&(b.depart_s, &b.line, &b.toward)));
@@ -998,13 +1127,19 @@ pub fn trip_features(
     out
 }
 
+/// The small invented feed of the tests, for other modules' tests.
+#[cfg(test)]
+pub(crate) fn testfeed(tag: &str) -> Result<PathBuf, GisError> {
+    tests::feed(tag)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// A tiny feed: line A runs west to east (S1, S2, S3), line B runs north
     /// from S3 (S3, S4), every 10 minutes from 08:00, all days of 2026.
-    fn feed(tag: &str) -> Result<std::path::PathBuf, GisError> {
+    pub(super) fn feed(tag: &str) -> Result<std::path::PathBuf, GisError> {
         let dir = std::env::temp_dir().join(format!("giscraft-gtfs-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).map_err(|e| GisError::Protocol(e.to_string()))?;

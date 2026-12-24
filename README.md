@@ -49,13 +49,13 @@ for the native track; no accounts, no keys (Photon/Overpass/tiles are keyless).
 - Geocode places (Photon live, offline table of 15 cities), search the map
 - Directions on foot, by bike, by car (Ctrl+D) from an offline `.osm.pbf` extract, or by train and bus from a GTFS timetable
 - How far can I get (Ctrl+R): the area within 10, 20 or 30 minutes, any way you travel
-- Departures nearby (Ctrl+Shift+D): the next trains and buses you can still reach on foot
+- Departures nearby (Ctrl+Shift+D): the next trains and buses you can still reach on foot, with live delays in Vienna and a download for current timetables
 - Find places (F3): pick "Pharmacies", "Playgrounds", "Public toilets" and 23 more in plain words; results for the visible area appear on the map and in a nearest-first list
 - Query OpenStreetMap via fenced Overpass builder (dry-run QL or live execute)
 - Ingest hits as layers (points, lines, polygons) into the project DB
 - Render vectors over cached XYZ tiles: per-layer colors, concave fills, labels
 - Pan/zoom-to-cursor/Fit/F5, layers dock with counts, menus + shortcuts
-- Drive all of it from Claude via 47 MCP tools (same bus as the GUI)
+- Drive all of it from Claude via 51 MCP tools (same bus as the GUI)
 - Plan the map work on a Project Board (F9): kanban cards stored in the project file, linkable to layers, same rows as the `task.*` MCP tools
 - First-run setup wizard (project file, real Photon/Overpass/tile checks with mirror finder, home view, skin) and the craft skins shared with devcraft (View > Skin, Sun/Moon button)
 
@@ -118,7 +118,7 @@ MIT OR Apache-2.0. QGIS itself is GPLv2+ and not included; map tiles
 ## Status - does today / next week / non-goals
 
 **Does today:** 5 crates + xtask; 25 docs files; 133 test fns; justfile;
-clone-shell GUI (QGIS muscle memory) + headless MCP/CLI (47 tools);
+clone-shell GUI (QGIS muscle memory) + headless MCP/CLI (51 tools);
 `--smoke` BMP map preview; keyless Photon/Overpass, offline city table.
 
 **Next week:** 3 democraft recipes (geocode-layer, overpass-fenced,

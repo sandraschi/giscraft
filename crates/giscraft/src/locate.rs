@@ -60,10 +60,10 @@ pub(crate) fn load_net(
             }
         }
     }
-    let feed = transit::read_feeds(&transit::split_feeds(gtfs)).map_err(|e| e.to_string())?;
-    let (today, now_s) =
-        transit::now_in(&transit::feed_timezone(&feed)).map_err(|e| e.to_string())?;
-    let net = Arc::new(transit::TransitNet::from_feed(feed, today).map_err(|e| e.to_string())?);
+    let (table, _) = giscraft_core::timetable::Timetable::open(&transit::split_feeds(gtfs))
+        .map_err(|e| e.to_string())?;
+    let (today, now_s) = transit::now_in(table.timezone()).map_err(|e| e.to_string())?;
+    let net = Arc::new(table.net(today).map_err(|e| e.to_string())?);
     if let Ok(mut s) = slot.lock() {
         *s = Some((gtfs.to_string(), today.to_string(), net.clone()));
     }
@@ -422,6 +422,7 @@ impl GisCraftApp {
         let pbf = self.routing_pbf.trim().to_string();
         let (tx, rx) = std::sync::mpsc::channel();
         self.pending = Some(rx);
+        self.remember_files();
         self.push_log(format!("public transport to {to} ..."));
         std::thread::spawn(move || {
             let out: Result<IngestBatch, String> = (|| {

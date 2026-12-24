@@ -163,7 +163,8 @@ pub struct TransitArgs<'a> {
 }
 
 pub fn route_transit(a: &TransitArgs<'_>) -> Value {
-    use giscraft_core::transit::{self, TransitNet};
+    use giscraft_core::timetable::Timetable;
+    use giscraft_core::transit;
     const OP: &str = "route.transit";
     if a.to.trim().is_empty() {
         return fail(
@@ -190,12 +191,12 @@ pub fn route_transit(a: &TransitArgs<'_>) -> Value {
         },
     };
     let started = std::time::Instant::now();
-    let feed = match transit::read_feeds(&transit::split_feeds(&gtfs)) {
-        Ok(f) => f,
+    let table = match Timetable::open(&transit::split_feeds(&gtfs)) {
+        Ok((t, _)) => t,
         Err(e) => return fail(OP, e),
     };
-    let tz = transit::feed_timezone(&feed);
-    let (today, now_s) = match transit::now_in(&tz) {
+    let tz = table.timezone();
+    let (today, now_s) = match transit::now_in(tz) {
         Ok(x) => x,
         Err(e) => return fail(OP, e),
     };
@@ -223,7 +224,7 @@ pub fn route_transit(a: &TransitArgs<'_>) -> Value {
             }
         },
     };
-    let net = match TransitNet::from_feed(feed, date) {
+    let net = match table.net(date) {
         Ok(n) => n,
         Err(e) => return fail(OP, e),
     };

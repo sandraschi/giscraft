@@ -20,6 +20,7 @@ Every non-code asset in this repository is listed here with its author, source a
 | `crates/giscraft/tests/snapshots/side_docks.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
 | `crates/giscraft/tests/snapshots/start_page.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
 | `crates/giscraft/tests/snapshots/departures_board.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
+| `crates/giscraft/tests/snapshots/departures_ended.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
 | `crates/giscraft/tests/snapshots/reach_dialog.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
 | `crates/giscraft/tests/snapshots/reachable_areas.png` | GisCraft contributors | rendered by the egui_kittest snapshot tests | MIT OR Apache-2.0 | test reference image |
 | `docs/booklet/cover_preview.png` | GisCraft contributors | rendered by the DesignCraft manual builder | MIT OR Apache-2.0 | manual cover preview |

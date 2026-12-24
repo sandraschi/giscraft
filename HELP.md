@@ -64,7 +64,7 @@ GISCraft is organized into five workspace crates sharing one domain model and co
 | **Follow Me** | `Ctrl+Shift+L` | Refreshes your position every 10 s and keeps it in view; with a route on the map it shows the distance and time left, "Off route" beyond 50 m, and "Arrived". |
 | **Directions** | `Ctrl+D` | Offline route on foot, by bike, by car or by train / bus (GTFS timetable) from here (or a typed start) to a place, on a local `.osm.pbf` extract. |
 | **How far can I get** | `Ctrl+R` | The area reachable within one or several times (1 to 120 minutes) on foot, by bike, by car or by train / bus, one colour per time; layer `reach` |
-| **Departures nearby** | `Ctrl+Shift+D` | Board of the next trains and buses within 300 m to 1 km that can still be reached on foot (GTFS timetable, no live delays) |
+| **Departures nearby** | `Ctrl+Shift+D` | Board of the next trains and buses within 300 m to 1 km that can still be reached on foot (GTFS timetable, live delays in Vienna). Timetable > Download fetches a current one |
 | **Refresh** | `F5` | Reloads layers and features from `giscraft.db`. |
 | **Attribute Table** | `F6` | Toggles bottom attribute dock; clicking a row highlights the feature. |
 | **Remove Selected Layer** | `Delete` | Deletes the currently selected layer and its features. |

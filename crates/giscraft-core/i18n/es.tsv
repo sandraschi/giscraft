@@ -532,7 +532,6 @@
 	Near (here, a place, or lat, lng):	Cerca de (here, un lugar o lat, lng):
 	Stops within:	Paradas a menos de:
 	Timetable	Horario
-	Choose a timetable (GTFS zip) to see departures.	Elige un horario (zip GTFS) para ver las salidas.
 	Looking up departures...	Buscando salidas...
 	Nothing you can reach leaves soon. Try a wider distance or another place.	Nada a tu alcance sale pronto. Prueba con más distancia u otro lugar.
 	now	ahora
@@ -552,7 +551,6 @@
 	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	Localizarme (Ctrl+L) muestra tu posición; Seguirme (Ctrl+Mayús+L) la mantiene a la vista e indica lo que queda de la ruta.
 	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	Ruta (Ctrl+D) planifica un trayecto a pie, en bici o en coche sin conexión a partir de un extracto de OpenStreetMap (.osm.pbf), o un viaje en tren y bus a partir de un horario (zip GTFS).
 	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	Hasta dónde llego (Ctrl+R) colorea la zona que alcanzas en 10, 20 o 30 minutos: a pie, en bici, en coche o en tren y bus.
-	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot.	Salidas cercanas (Ctrl+Mayús+D) muestra los próximos trenes y buses a los que aún llegas a pie.
 	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	Hay extractos de todos los países en download.geofabrik.de. La primera ruta en una zona nueva prepara las calles, un minuto más o menos; después es inmediato.
 	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core: el motor (sistemas de coordenadas, formas, GeoJSON, CSV, WKT, consultas de OpenStreetMap, búsqueda de lugares, búferes, cuadrículas, rutas, horarios, localización Doppler, traducciones).
 	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store: el archivo de proyecto SQLite (capas, orden de dibujo, colores, objetos).
@@ -569,7 +567,6 @@
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J abre el asesor de IA; pregunta antes de cambiar nada.
 	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	Sin la aplicación: giscraft-mcp mcp trabaja con el archivo de proyecto ($GISCRAFT_DB o ./giscraft.db).
 	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	Con la aplicación: inicia giscraft --control 19250 y luego giscraft-mcp mcp --connect 19250. Cada cambio aparece al momento en el mapa y solo un programa escribe en el archivo.
-	There are 47 tools; the full list is in docs/TOOLS.md. Among them:	Hay 47 herramientas; la lista completa está en docs/TOOLS.md. Entre ellas:
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	Mira primero la consulta: overpass.query y map.forge solo la muestran; nada sale a la red hasta activar live.
 	Watch an agent work: with --control and --connect its edits appear in this window.	Mira trabajar a un agente: con --control y --connect sus cambios aparecen en esta ventana.
 	No network? Ctrl+G still knows 15 major cities.	¿Sin red? Ctrl+G conoce igualmente 15 grandes ciudades.
@@ -588,7 +585,6 @@
 	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	Cuadrícula: 10.000 celdas. Vecinos más próximos: 1.000.000 de pares. Línea geodésica: 20.000 km.
 	Live OpenStreetMap query: 100 results. Feature list: 500.	Consulta en vivo a OpenStreetMap: 100 resultados. Lista de objetos: 500.
 	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	El puente --control solo escucha en este ordenador (127.0.0.1): 4 MiB por línea, 16 conexiones.
-	Departures and trips use timetable times; delays are not known.	Salidas y viajes usan las horas del horario; los retrasos no se conocen.
 	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	Hecho: imágenes de mapa con título, flecha del norte, escala, leyenda y créditos (export.png).
 	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	Hecho: sombreado del relieve con bruma y perfiles de altura a partir de rejillas ASCII de Esri (processing.hillshade, processing.profile).
 	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	Hecho: trazas GPX y KML, exportación GPX, fotos con posición GPS, mapas MBTiles sin conexión.
@@ -699,3 +695,20 @@
 	Show the area	Mostrar la zona
 	The area within 10, 20 or 30 minutes	La zona a 10, 20 o 30 minutos
 	The next trains and buses around you	Los próximos trenes y buses a tu alrededor
+	Timetable time	Hora programada
+	{n} min late	{n} min de retraso
+	{n} min early	{n} min antes
+	on time	puntual
+	Live times from the internet (Vienna)	Tiempo real por Internet (Viena)
+	Choose or download a timetable to see departures.	Elige o descarga un horario para ver las salidas.
+	This timetable ended on {date}. Get the current one under Timetable.	Este horario terminó el {date}. El actual está en Horario.
+	This timetable only starts on {date}.	Este horario no empieza hasta el {date}.
+	This timetable has no departures at all.	Este horario no tiene ninguna salida.
+	Live times: {source}	Tiempo real: {source}
+	Live times cannot be reached; these are timetable times.	No se puede acceder al tiempo real; estas son las horas programadas.
+	{name} (link not checked)	{name} (enlace sin comprobar)
+	Downloading {city}: {mb} MB	Descargando {city}: {mb} MB
+	Or download one:	O descarga uno:
+	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.	Salidas cercanas (Ctrl+Shift+D) muestra los próximos trenes y autobuses a los que aún llegas a pie. En Horario puedes descargar el horario actual; en Viena el panel muestra también los retrasos en tiempo real.
+	There are 51 tools; the full list is in docs/TOOLS.md. Among them:	Hay 51 herramientas; la lista completa está en docs/TOOLS.md. Entre ellas:
+	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.	Los retrasos en tiempo real solo se conocen en Viena y solo en el panel de salidas; todo lo demás usa las horas programadas.

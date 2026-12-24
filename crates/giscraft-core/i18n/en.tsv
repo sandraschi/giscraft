@@ -531,7 +531,6 @@
 	Near (here, a place, or lat, lng):	Near (here, a place, or lat, lng):
 	Stops within:	Stops within:
 	Timetable	Timetable
-	Choose a timetable (GTFS zip) to see departures.	Choose a timetable (GTFS zip) to see departures.
 	Looking up departures...	Looking up departures...
 	Nothing you can reach leaves soon. Try a wider distance or another place.	Nothing you can reach leaves soon. Try a wider distance or another place.
 	now	now
@@ -551,7 +550,6 @@
 	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.
 	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).
 	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.
-	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot.	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot.
 	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.
 	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).
 	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store: the SQLite project file (layers, drawing order, colours, features).
@@ -568,7 +566,6 @@
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J opens the AI advisor; it asks before it changes anything.
 	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).
 	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.
-	There are 47 tools; the full list is in docs/TOOLS.md. Among them:	There are 47 tools; the full list is in docs/TOOLS.md. Among them:
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.
 	Watch an agent work: with --control and --connect its edits appear in this window.	Watch an agent work: with --control and --connect its edits appear in this window.
 	No network? Ctrl+G still knows 15 major cities.	No network? Ctrl+G still knows 15 major cities.
@@ -587,7 +584,6 @@
 	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.
 	Live OpenStreetMap query: 100 results. Feature list: 500.	Live OpenStreetMap query: 100 results. Feature list: 500.
 	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.
-	Departures and trips use timetable times; delays are not known.	Departures and trips use timetable times; delays are not known.
 	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).
 	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).
 	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.
@@ -698,3 +694,20 @@
 	Show the area	Show the area
 	The area within 10, 20 or 30 minutes	The area within 10, 20 or 30 minutes
 	The next trains and buses around you	The next trains and buses around you
+	Timetable time	Timetable time
+	{n} min late	{n} min late
+	{n} min early	{n} min early
+	on time	on time
+	Live times from the internet (Vienna)	Live times from the internet (Vienna)
+	Choose or download a timetable to see departures.	Choose or download a timetable to see departures.
+	This timetable ended on {date}. Get the current one under Timetable.	This timetable ended on {date}. Get the current one under Timetable.
+	This timetable only starts on {date}.	This timetable only starts on {date}.
+	This timetable has no departures at all.	This timetable has no departures at all.
+	Live times: {source}	Live times: {source}
+	Live times cannot be reached; these are timetable times.	Live times cannot be reached; these are timetable times.
+	{name} (link not checked)	{name} (link not checked)
+	Downloading {city}: {mb} MB	Downloading {city}: {mb} MB
+	Or download one:	Or download one:
+	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.
+	There are 51 tools; the full list is in docs/TOOLS.md. Among them:	There are 51 tools; the full list is in docs/TOOLS.md. Among them:
+	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.

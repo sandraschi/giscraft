@@ -441,13 +441,18 @@ fn demo_board() -> departures_ui::Fresh {
             color: Some(color.to_string()),
             toward: toward.to_string(),
             stop: stop.to_string(),
+            stop_id: String::new(),
             stop_at: (16.35, 48.225),
             meters: f64::from(walk) * 60.0,
             walk_s: walk * 60,
             depart_s: 9 * 3600 + min * 60 + 30,
+            delay_s: Some(if line == "41" { 130 } else { 0 }),
         }
     };
     departures_ui::Fresh {
+        note: None,
+        live: true,
+        no_live: false,
         label: "Demo Square".to_string(),
         at: (16.35, 48.225),
         now_s: 9 * 3600,
@@ -479,6 +484,26 @@ fn snapshot_departures_board() {
         app.departures_window(ui.ctx())
     }) {
         check(&mut h, "departures_board");
+    }
+}
+
+#[test]
+fn snapshot_departures_ended_timetable() {
+    let mut app = test_app(Vec::new(), true);
+    app.transit_gtfs = "demo.zip".to_string();
+    app.departures.open = true;
+    app.departures.place = "Demo Square".to_string();
+    app.departures.fresh = Some(departures_ui::Fresh {
+        rows: Vec::new(),
+        live: false,
+        note: giscraft_core::transit::parse_date("2026-12-12")
+            .map(giscraft_core::transit::DayNote::Ended),
+        ..demo_board()
+    });
+    if let Some(mut h) = harness([640.0, 260.0], app, |ui, app| {
+        app.departures_window(ui.ctx())
+    }) {
+        check(&mut h, "departures_ended");
     }
 }
 

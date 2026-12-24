@@ -41,6 +41,12 @@ pub struct GisSetup {
     /// Map colours: "light", "dark", or None to follow the skin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map_style: Option<String>,
+    /// Timetable used last (GTFS zip; several separated by ';').
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transit_gtfs: Option<String>,
+    /// Map extract used last for routes (.osm.pbf).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing_pbf: Option<String>,
     /// Show the start page at launch. None means yes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_page: Option<bool>,
@@ -66,6 +72,8 @@ impl Default for GisSetup {
             home: None,
             locale: None,
             map_style: None,
+            transit_gtfs: None,
+            routing_pbf: None,
             start_page: None,
             setup_pending: false,
             completed_epoch: 0,

@@ -35,6 +35,7 @@ mod classify_ui;
 mod control_bridge;
 mod departures_ui;
 mod dialogs;
+mod feeds_ui;
 mod find_ui;
 mod help_text;
 mod help_view;
@@ -223,6 +224,8 @@ struct GisCraftApp {
     transit_net: locate::TransitSlot,
     /// Departures nearby (Ctrl+Shift+D).
     departures: departures_ui::Board,
+    /// Timetable downloads.
+    fetch: feeds_ui::Fetch,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -324,6 +327,7 @@ impl GisCraftApp {
             transit_gtfs: std::env::var("GISCRAFT_TRANSIT_GTFS").unwrap_or_default(),
             transit_net: locate::TransitSlot::default(),
             departures: departures_ui::Board::default(),
+            fetch: feeds_ui::Fetch::default(),
         };
         // Seed an empty project the way QGIS opens with a default basemap.
         match app.open_db() {
@@ -771,7 +775,7 @@ impl GisCraftApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
         match self.onboard.show(ctx, &mut self.skin) {
-            onboard::Outcome::Finished(setup) => self.apply_setup(setup),
+            onboard::Outcome::Finished(setup) => self.apply_setup(*setup),
             onboard::Outcome::Skipped => self.push_log(
                 "setup skipped for this session; Help > First-run Setup opens it again".to_string(),
             ),
@@ -1253,6 +1257,7 @@ fn main() {
                 .unwrap_or_else(giscraft_core::i18n::system_locale);
             giscraft_core::i18n::set_active(app.locale);
             app.setup = saved.unwrap_or_default();
+            app.recall_files();
             Ok(Box::new(app))
         }),
     );
@@ -1579,6 +1584,7 @@ mod tests {
             transit_gtfs: std::env::var("GISCRAFT_TRANSIT_GTFS").unwrap_or_default(),
             transit_net: locate::TransitSlot::default(),
             departures: departures_ui::Board::default(),
+            fetch: feeds_ui::Fetch::default(),
         }
     }
 
