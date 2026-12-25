@@ -13,4 +13,4 @@ All user-facing feature names, menus, tooltips, and primary product descriptions
 
 ## Factual Interoperability Statements (Permitted)
 
-- File formats and open standards: GeoJSON, GeoPackage (`.gpkg`), Shapefile (`.shp`), `.qgz` project archive interop, OpenStreetMap Overpass QL, Komoot Photon geocoding, XYZ slippy tiles.
+- File formats and open standards: GeoJSON, GeoPackage (`.gpkg`), GPX, KML, MBTiles, OpenStreetMap Overpass QL, Komoot Photon geocoding, XYZ slippy tiles.
