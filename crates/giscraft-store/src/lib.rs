@@ -11,6 +11,9 @@ use rusqlite::params;
 pub use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+mod place;
+pub use place::{data_dir, default_db_path, old_project_note, old_projects, PROJECT_FILE};
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StoredLayer {
     pub id: String,
@@ -751,7 +754,7 @@ pub fn feature_counts(conn: &Connection) -> Result<Vec<(String, u64)>, StoreErro
     Ok(out)
 }
 
-/// Default project DB path: explicit `--db` > `$GISCRAFT_DB` > `./giscraft.db`.
+/// Default project DB path: explicit `--db` > `$GISCRAFT_DB` > the app data folder.
 /// Explicit param keeps tests hermetic (unique temp files, no env mutation).
 pub fn resolve_db_path(explicit: Option<&str>) -> std::path::PathBuf {
     if let Some(raw) = explicit {
@@ -765,30 +768,18 @@ pub fn resolve_db_path(explicit: Option<&str>) -> std::path::PathBuf {
 /// Open a DB at an explicit-or-default path and ensure schema.
 pub fn open_at(explicit: Option<&str>) -> Result<Connection, StoreError> {
     let path = resolve_db_path(explicit);
+    place::make_room(&path)
+        .map_err(|e| StoreError::Sql(format!("create folder of {}: {e}", path.display())))?;
     let conn = Connection::open(&path).map_err(|e| StoreError::Sql(format!("open db: {e}")))?;
     init_db(&conn)?;
     Ok(conn)
-}
-
-/// Default project DB path: `$GISCRAFT_DB` or `./giscraft.db`.
-/// Env override keeps ad-hoc runs hermetic (point it at a temp file).
-pub fn default_db_path() -> std::path::PathBuf {
-    if let Ok(raw) = std::env::var("GISCRAFT_DB") {
-        let trimmed = raw.trim();
-        if !trimmed.is_empty() {
-            return std::path::PathBuf::from(trimmed);
-        }
-    }
-    std::path::PathBuf::from("giscraft.db")
 }
 
 /// Open the default DB and ensure schema. Used by CLI/MCP persistence.
 pub fn open_default() -> Result<Connection, StoreError> {
-    let path = default_db_path();
-    let conn = Connection::open(&path).map_err(|e| StoreError::Sql(format!("open db: {e}")))?;
-    init_db(&conn)?;
-    Ok(conn)
+    open_at(None)
 }
+
 /// Project board columns in order: (id, title).
 pub const TASK_COLUMNS: [(&str, &str); 5] = [
     ("ideas", "Ideas"),
@@ -1200,12 +1191,6 @@ mod tests {
                 assert!(feats.is_empty());
             }
         }
-    }
-
-    #[test]
-    fn default_db_path_respects_env() {
-        let path = default_db_path();
-        assert!(!path.as_os_str().is_empty());
     }
 
     #[test]

@@ -143,6 +143,27 @@ impl GisCraftApp {
         }
     }
 
+    /// Projects of 0.6.3 and older, found in the start folder: say so once and
+    /// list them under recent projects. The files stay where and as they are.
+    pub(crate) fn offer_earlier_projects(&mut self, found: &[PathBuf]) {
+        for path in found {
+            let p = path.to_string_lossy().to_string();
+            if same_path(&p, &self.db_path) || self.recent.iter().any(|r| same_path(r, &p)) {
+                continue;
+            }
+            self.push_log(store::old_project_note(path));
+            push_recent(&mut self.recent, &p);
+            self.earlier_project = Some(p);
+            self.show_start = true;
+            if self.skin.app.is_empty() {
+                continue; // unit fixtures never write the user's files
+            }
+            if let Err(e) = save_recent(&recent_file(), &self.recent) {
+                self.push_log(format!("recent list not saved: {e}"));
+            }
+        }
+    }
+
     /// File > Open Project.
     pub(crate) fn open_project_dialog(&mut self) {
         let Some(path) = project_dialog().pick_file() else {
@@ -521,6 +542,25 @@ mod tests {
         assert!(std::fs::write(&f, "not json").is_ok());
         assert!(load_recent(&f).is_empty(), "damaged file is an empty list");
         let _ = std::fs::remove_file(&f);
+    }
+
+    #[test]
+    fn an_earlier_project_is_offered_once_and_opens() {
+        let old = temp("earlier.db");
+        let path = old.to_string_lossy().to_string();
+        assert!(store::open_at(Some(&path))
+            .and_then(|c| seed_basemap(&c))
+            .is_ok());
+        let mut app = crate::tests::test_app(Vec::new(), true);
+        app.offer_earlier_projects(std::slice::from_ref(&old));
+        assert_eq!(app.earlier_project.as_deref(), Some(path.as_str()));
+        assert!(app.show_start && app.recent.contains(&path));
+        assert_ne!(app.db_path, path, "opened only when the user says so");
+        // Known from the recent list: not announced again.
+        app.earlier_project = None;
+        app.offer_earlier_projects(std::slice::from_ref(&old));
+        assert_eq!(app.earlier_project, None);
+        let _ = std::fs::remove_file(&old);
     }
 
     #[test]

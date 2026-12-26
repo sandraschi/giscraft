@@ -191,6 +191,8 @@ struct GisCraftApp {
     find: find_ui::FindState,
     /// Open Recent, newest first (`recent.json`).
     recent: Vec<String>,
+    /// Project of an older version found at start, offered on the start page.
+    earlier_project: Option<String>,
     /// File > Export Map as PNG result from the render worker.
     export_rx: Option<std::sync::mpsc::Receiver<String>>,
     /// Failures and a few milestones as toasts; the log keeps everything.
@@ -312,6 +314,7 @@ impl GisCraftApp {
             user_env: Vec::new(),
             find: find_ui::FindState::default(),
             recent,
+            earlier_project: None,
             export_rx: None,
             toasts: craft_biz_ui::shell::Toasts::default(),
             history: undo::History::default(),
@@ -1169,16 +1172,17 @@ fn main() {
         .filter(|v| std::env::var(v).is_ok_and(|x| !x.trim().is_empty()))
         .map(|v| v.to_string())
         .collect();
-    let saved = giscraft_core::setup::GisSetup::load(&giscraft_core::setup::setup_path());
-    let setup_note = match &saved {
-        Err(e) => Some(format!("setup file unreadable ({e}); using defaults")),
-        Ok(Some(s)) => {
-            let applied = s.apply_env();
-            (!applied.is_empty()).then(|| format!("setup applied: {}", applied.join(", ")))
+    let (saved, setup_note) = match giscraft_core::setup::apply_saved() {
+        Err(e) => (
+            None,
+            Some(format!("setup file unreadable ({e}); using defaults")),
+        ),
+        Ok((s, applied)) => {
+            let note =
+                (!applied.is_empty()).then(|| format!("setup applied: {}", applied.join(", ")));
+            (s, note)
         }
-        Ok(None) => None,
     };
-    let saved = saved.ok().flatten();
     let viewport = egui::ViewportBuilder::default()
         .with_title("giscraft")
         .with_inner_size([1280.0, 860.0])
@@ -1223,6 +1227,7 @@ fn main() {
             giscraft_core::i18n::set_active(app.locale);
             app.setup = saved.unwrap_or_default();
             app.recall_files();
+            app.offer_earlier_projects(&store::old_projects());
             Ok(Box::new(app))
         }),
     );
@@ -1502,7 +1507,7 @@ mod tests {
         assert_eq!(layer_color("a"), layer_color("a"));
     }
 
-    fn test_app(features: Vec<store::StoredFeature>, visible: bool) -> GisCraftApp {
+    pub(crate) fn test_app(features: Vec<store::StoredFeature>, visible: bool) -> GisCraftApp {
         GisCraftApp {
             db_path: ":memory:".to_string(),
             locale: giscraft_core::i18n::AppLocale::default(),
@@ -1563,6 +1568,7 @@ mod tests {
             user_env: Vec::new(),
             find: find_ui::FindState::default(),
             recent: Vec::new(),
+            earlier_project: None,
             export_rx: None,
             toasts: craft_biz_ui::shell::Toasts::default(),
             history: undo::History::default(),

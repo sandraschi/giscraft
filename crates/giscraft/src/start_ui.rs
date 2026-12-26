@@ -39,6 +39,7 @@ enum Action {
     Map,
     Setup,
     Recent(String),
+    KeepCurrent,
     Locale(AppLocale),
     Skin(SkinId),
 }
@@ -137,6 +138,31 @@ impl super::GisCraftApp {
     ) {
         self.hero(ui, pal, action);
         ui.add_space(GAP);
+        if let Some(old) = self.earlier_project.clone() {
+            skins::skin_card(ui, pal, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new(tr("Your earlier project is still there"))
+                        .size(15.0)
+                        .strong()
+                        .color(pal.text_primary),
+                );
+                ui.label(crate::trf(
+                    "GISCraft now uses the same project wherever you start it. An older one was found at {path} and was not changed.",
+                    &[("path", old.as_str())],
+                ));
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tr("Open the earlier project")).clicked() {
+                        *action = Some(Action::Recent(old.clone()));
+                    }
+                    if ui.button(tr("Keep the current one")).clicked() {
+                        *action = Some(Action::KeepCurrent);
+                    }
+                    ui.label(tr("It stays in the list of recent projects."));
+                });
+            });
+            ui.add_space(GAP);
+        }
         if self.first_run {
             skins::skin_card(ui, pal, |ui| {
                 ui.set_width(ui.available_width());
@@ -413,7 +439,9 @@ impl super::GisCraftApp {
                 let current = self.setup.clone();
                 self.onboard.reopen(&current);
             }
+            Action::KeepCurrent => self.earlier_project = None,
             Action::Recent(p) => {
+                self.earlier_project = None;
                 self.open_project_path(std::path::Path::new(&p));
                 self.show_start = false;
             }

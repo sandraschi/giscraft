@@ -26,7 +26,7 @@ pub struct HomeView {
 pub struct GisSetup {
     #[serde(default = "one")]
     pub version: u32,
-    /// Project database file. None keeps the default (`./giscraft.db` or `$GISCRAFT_DB`).
+    /// Project database file. None keeps the default (see `giscraft_store::default_db_path`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_db: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -81,25 +81,7 @@ impl Default for GisSetup {
     }
 }
 
-/// App data folder: `$GISCRAFT_HOME`, else `%LOCALAPPDATA%\giscraft` (the folder the skin
-/// file lives in too), else `$HOME/.giscraft`, else `./.giscraft`.
-pub fn data_dir() -> PathBuf {
-    for (var, sub) in [
-        ("GISCRAFT_HOME", ""),
-        ("LOCALAPPDATA", "giscraft"),
-        ("HOME", ".giscraft"),
-    ] {
-        if let Ok(v) = std::env::var(var) {
-            let v = v.trim();
-            if !v.is_empty() {
-                let base = PathBuf::from(v);
-                return if sub.is_empty() { base } else { base.join(sub) };
-            }
-        }
-    }
-    PathBuf::from(".giscraft")
-}
-
+pub use giscraft_store::data_dir;
 pub fn setup_path() -> PathBuf {
     data_dir().join("setup.json")
 }
@@ -219,6 +201,15 @@ impl GisSetup {
         }
         applied
     }
+}
+
+/// Load the saved setup and apply it to this process. App, command line, MCP
+/// and web server all call it first, so they work on the same project and
+/// services. Call it before any thread starts.
+pub fn apply_saved() -> Result<(Option<GisSetup>, Vec<String>), GisError> {
+    let saved = GisSetup::load(&setup_path())?;
+    let applied = saved.as_ref().map(GisSetup::apply_env).unwrap_or_default();
+    Ok((saved, applied))
 }
 
 fn client(timeout_s: u64) -> Result<reqwest::blocking::Client, GisError> {

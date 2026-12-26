@@ -825,7 +825,7 @@ fn run(cmd: Command) -> Value {
 }
 
 /// L2 persistence owner: core dispatch validates, SQLite stores.
-/// `db=None` resolves to `$GISCRAFT_DB` or `./giscraft.db`.
+/// `db=None`: see `store::default_db_path`.
 /// Forward one tool call to the live app over the control channel.
 /// Returns the app's `result` verbatim, or a typed error object.
 fn forward_control(port: u16, method: &str, params: Value) -> Value {
@@ -897,6 +897,16 @@ fn layer_list(db: Option<&str>) -> Value {
     json!({"count": rows.len(), "layers": rows})
 }
 
+/// Note about a project of an older version that is not the one in use.
+fn earlier_project(db: Option<&str>) -> Option<String> {
+    if db.is_some_and(|d| !d.trim().is_empty()) {
+        return None;
+    }
+    store::old_projects()
+        .first()
+        .map(|p| store::old_project_note(p))
+}
+
 /// Real project DB status. Reports only what the store holds; there is no project-wide
 /// CRS concept in the store, so the CRS values layers actually use are listed instead.
 fn project_status(db: Option<&str>) -> Value {
@@ -919,6 +929,7 @@ fn project_status(db: Option<&str>) -> Value {
     let ctx = store::get_project_context(&conn).unwrap_or_default();
     json!({
         "db": store::resolve_db_path(db).display().to_string(),
+        "earlier_project": earlier_project(db),
         "layers": layers.len(),
         "visible_layers": layers.iter().filter(|l| l.visible).count(),
         "features": counts.iter().map(|(_, n)| *n).sum::<u64>(),
@@ -2244,6 +2255,10 @@ fn negotiate_protocol(params: Option<&Value>) -> &'static str {
 /// (one large match full of `json!` temporaries) needs more than that and overflowed,
 /// so the real entry point runs on a thread with an explicit 16 MB stack.
 fn main() {
+    // The project and services chosen in the app count here too.
+    if let Err(e) = giscraft_core::setup::apply_saved() {
+        eprintln!("giscraft-mcp: saved setup not used: {e}");
+    }
     let worker = std::thread::Builder::new()
         .name("giscraft-mcp".to_string())
         .stack_size(16 * 1024 * 1024)
@@ -2260,6 +2275,11 @@ fn main() {
 
 fn real_main() {
     let cli = Cli::parse();
+    if !std::env::args().any(|a| a == "--db" || a.starts_with("--db=")) {
+        if let Some(note) = earlier_project(None) {
+            eprintln!("giscraft-mcp: {note}");
+        }
+    }
     match cli.command {
         Commands::Status { json } => show(run(Command::Status), json, "giscraft-mcp status"),
         Commands::ProjectStatus { db, json } => {

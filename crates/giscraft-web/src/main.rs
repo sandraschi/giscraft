@@ -352,8 +352,15 @@ async fn preview_png(Query(q): Query<PreviewQuery>) -> axum::response::Response 
     }
 }
 
+fn main() {
+    if let Err(e) = giscraft_core::setup::apply_saved() {
+        eprintln!("giscraft-web: saved setup not used: {e}");
+    }
+    serve();
+}
+
 #[tokio::main]
-async fn main() {
+async fn serve() {
     let port: u16 = std::env::var("GISCRAFT_WEB_PORT")
         .ok()
         .and_then(|s| s.trim().parse().ok())

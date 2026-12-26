@@ -82,7 +82,7 @@ pub(crate) const USAGE_CLI: &[&str] = &[
 pub(crate) const USAGE_MCP: Section = (
     n_("MCP stdio & Live GUI Bridge"),
     &[
-        n_("Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db)."),
+        n_("Without the app: giscraft-mcp mcp works on the same project file as the app, unless GISCRAFT_DB names another one."),
         n_("With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file."),
         n_("There are 51 tools; the full list is in docs/TOOLS.md. Among them:"),
     ],
