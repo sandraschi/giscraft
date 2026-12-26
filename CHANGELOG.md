@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.3 - 2026-12-26
+
 - Timetables that have ended or start later say so, with the date, on the departures board, in reach areas, trips and the tools (`warning`). Before, the board was just empty.
 - Download a timetable in the app (Departures nearby > Timetable) or with `transit.timetables` / `transit-timetables --id vienna`: Vienna and Tokyo (Toei) are built in; when gtfs-mcp runs on the same computer its other sources are listed too. The timetable and map extract used last are remembered.
 - Live delays on the departures board in Vienna, from the open data of Wiener Linien (Data source: City of Vienna, data.wien.gv.at, CC BY 4.0). Offline, or with live times switched off, the board shows timetable times; with an ended timetable it shows the live times alone.

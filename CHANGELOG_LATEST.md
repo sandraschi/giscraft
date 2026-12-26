@@ -1,3 +1,33 @@
+# GisCraft v0.6.3
+
+Current timetables, live delays in Vienna, and two more file formats.
+
+- Departures nearby (Ctrl+Shift+D) shows live delays in Vienna, from the open
+  data of Wiener Linien (Data source: City of Vienna, data.wien.gv.at,
+  CC BY 4.0). Offline it falls back to timetable times.
+- Download a current timetable inside the app: Departures nearby > Timetable.
+  Vienna and Tokyo (Toei) are built in.
+- A timetable that has ended says so, with the date. Before, the departures
+  board was just empty.
+- Big timetables open much faster after the first time: a Vienna board took
+  1.5 seconds instead of 7.3 in our test.
+- GeoPackage (.gpkg): open and export. Excel (.xlsx): open a sheet of points.
+- OpenStreetMap extracts: lakes, woods and borders made of several pieces are
+  put together into whole areas.
+
+51 tools for agents and the command line, new: `transit.timetables`,
+`xlsx.import`, `gpkg.import`, `gpkg.export`. Details in CHANGELOG.md.
+
+## Install
+
+Download the per-user `giscraft-0.6.3-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The owner's manual of 0.6.2 is with
+that release (PDF and EPUB). The exes are unsigned: Windows SmartScreen may
+ask, choose "More info" then "Run anyway".
+
+---
+
 # GisCraft v0.6.2
 
 Interactive 3D Vienna Alsergrund on the Start Page, plus faster Kanban filtering.

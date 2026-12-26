@@ -18,11 +18,11 @@ AI agent (MCP). Full picture: [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md).
 
 ## Install
 
-**Windows 10 or 11:** download [giscraft-0.6.2-setup.exe](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-0.6.2-setup.exe) and run it. It needs no admin rights and adds a Start menu entry and an uninstaller. The file is not signed, so Windows may warn you: choose "More info", then "Run anyway".
+**Windows 10 or 11:** download [giscraft-0.6.3-setup.exe](https://github.com/sandraschi/giscraft/releases/download/v0.6.3/giscraft-0.6.3-setup.exe) and run it. It needs no admin rights and adds a Start menu entry and an uninstaller. The file is not signed, so Windows may warn you: choose "More info", then "Run anyway".
 
-The [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.6.2) also has plain `.exe` files, a portable zip, a Claude Desktop bundle (`.mcpb`), checksums, and builds for Linux (x64) and Macs with Apple silicon. The Linux and Mac builds come from the automatic build and have not been tried by hand.
+The [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.6.3) also has plain `.exe` files, a portable zip, a Claude Desktop bundle (`.mcpb`), checksums, and builds for Linux (x64) and Macs with Apple silicon. The Linux and Mac builds come from the automatic build and have not been tried by hand.
 
-> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-manual-v0.6.2.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-manual-v0.6.2.pdf) ([source files](docs/booklet/)).
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**, written for 0.6.2: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-manual-v0.6.2.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-manual-v0.6.2.pdf) ([source files](docs/booklet/)).
 
 ## First steps
 
@@ -76,15 +76,13 @@ for the native track; no accounts, no keys (Photon/Overpass/tiles are keyless).
 | Photos with a GPS position (JPEG) | Yes | No |
 | Offline maps (MBTiles), OpenStreetMap extracts (`.osm.pbf`) | Yes | No |
 | Map picture (PNG), with title, legend and scale bar | No | Yes |
-| GeoPackage (`.gpkg`) | Next release | Next release |
-| Excel (`.xlsx`) | Next release | No |
+| GeoPackage (`.gpkg`) | Yes | Yes |
+| Excel (`.xlsx`) | Yes | No |
 | Shapefile, GeoTIFF | No | No |
 
 ## Status
 
-The current download is 0.6.2 (23 December 2026). 335 automated tests pass on Windows (25 December 2026).
-
-**In the source, but not in the 0.6.2 download yet:** GeoPackage and Excel files, live delays for Vienna on the departures board, and downloading timetables inside the app. See [CHANGELOG.md](CHANGELOG.md).
+The current download is 0.6.3 (26 December 2026). 335 automated tests pass on Windows (26 December 2026).
 
 **Known limits:** live delays cover Vienna only. A live OpenStreetMap query returns at most 100 results, and a GeoJSON or CSV file may hold up to 10,000 features. Apart from English, the languages have not been checked by native speakers.
 

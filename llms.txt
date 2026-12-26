@@ -14,5 +14,5 @@ Web Mercator canvas with tiles, live Overpass/Photon ingest.
 - QGIS wrappee + plugin strategy: docs/WRAPPEE.md, docs/plugins.md
 - Dev gates (clippy deny unwrap/panic, tests): docs/DEVELOPMENT.md, AGENTS.md
 
-Status: 0.6.2 released, track A (native) working; track B webapp reserved.
+Status: 0.6.3 released, track A (native) working; track B webapp reserved.
 License: MIT OR Apache-2.0.

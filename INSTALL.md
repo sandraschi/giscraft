@@ -2,18 +2,18 @@
 
 ## Windows: the installer (easiest)
 
-Download [giscraft-0.6.2-setup.exe](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-0.6.2-setup.exe)
+Download [giscraft-0.6.3-setup.exe](https://github.com/sandraschi/giscraft/releases/download/v0.6.3/giscraft-0.6.3-setup.exe)
 and run it. It installs for your user only, needs no admin rights, and adds a
 Start menu entry and an uninstaller. The file is not signed: if Windows warns
 you, choose "More info", then "Run anyway".
 
-Everything else is on the [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.6.2):
+Everything else is on the [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.6.3):
 
 | File | For |
 |------|-----|
 | `giscraft.exe`, `giscraft-mcp.exe` | The app and the command line / MCP server as plain files |
-| `giscraft-0.6.2-windows-x64-portable.zip` | Both without installing |
-| `giscraft-v0.6.2.mcpb` | Extension bundle for Claude Desktop on Windows |
+| `giscraft-0.6.3-windows-x64-portable.zip` | Both without installing |
+| `giscraft-v0.6.3.mcpb` | Extension bundle for Claude Desktop on Windows |
 | `giscraft-linux-x64`, `giscraft-mcp-linux-x64` | Linux, 64-bit. Built automatically, not tried by hand |
 | `giscraft-macos-universal`, `giscraft-mcp-macos-universal` | Macs with Apple silicon only, despite the name. Built automatically, not tried by hand |
 | `SHA256SUMS.txt` | Checksums |
