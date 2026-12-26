@@ -507,11 +507,8 @@
 	Find places nearby	주변 장소 찾기
 	Cafes, pharmacies, playgrounds: pick one and see it on the map.	카페, 약국, 놀이터: 고르면 지도에 표시됩니다.
 	Get directions	길찾기
-	On foot, by bike, by car or by train, from offline data.	도보, 자전거, 자동차, 기차. 오프라인 데이터로 찾습니다.
 	Open data	데이터 열기
 	GeoJSON, CSV, GPX, KML, photos, offline maps or a project.	GeoJSON, CSV, GPX, KML, 사진, 오프라인 지도 또는 프로젝트.
-	Explore the map	지도 둘러보기
-	Pan, zoom and style your layers.	이동, 확대, 레이어 꾸미기.
 	Show this page at start	시작할 때 이 페이지 표시
 	Tip: drop a file anywhere on the window to open it.	팁: 파일을 창에 끌어 놓으면 열립니다.
 	This project	이 프로젝트
@@ -551,7 +548,6 @@
 	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	내 위치 찾기(Ctrl+L)는 현재 위치를 보여 주고, 나를 따라가기(Ctrl+Shift+L)는 위치를 화면에 유지하며 남은 경로를 보여 줍니다.
 	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	길찾기(Ctrl+D)는 OpenStreetMap 추출 파일(.osm.pbf)로 도보, 자전거, 자동차 경로를, 시간표(GTFS zip)로 기차와 버스 여정을 오프라인으로 계획합니다.
 	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	어디까지 갈 수 있나(Ctrl+R)는 10분, 20분, 30분 안에 갈 수 있는 지역을 색으로 보여 줍니다: 도보, 자전거, 자동차, 기차와 버스.
-	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	나라별 추출 파일은 download.geofabrik.de에 있습니다. 새 지역의 첫 경로는 도로를 준비하느라 1분쯤 걸리고, 그다음부터는 바로 나옵니다.
 	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core: 엔진(좌표계, 도형, GeoJSON, CSV, WKT, OpenStreetMap 질의, 장소 검색, 버퍼, 격자, 경로, 시간표, 도플러 위치 추정, 번역).
 	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store: SQLite 프로젝트 파일(레이어, 그리기 순서, 색, 피처).
 	giscraft-mcp: command line (--json) and MCP server (stdio, version 2026-07-28); --connect PORT drives the running app.	giscraft-mcp: 명령줄(--json)과 MCP 서버(stdio, 버전 2026-07-28). --connect PORT로 실행 중인 앱을 조작합니다.
@@ -579,15 +575,12 @@
 	Swapped, a place in Europe lands in the Indian Ocean or is refused.	순서가 바뀌면 유럽의 장소가 인도양에 놓이거나 거부됩니다.
 	3. Limits	3. 한도
 	Esri shapefiles (.shp) are not read; convert them to GeoJSON first.	Esri 셰이프파일(.shp)은 읽지 않습니다. 먼저 GeoJSON으로 변환하세요.
-	GeoJSON and CSV files: 10,000 features each.	GeoJSON과 CSV 파일: 각각 피처 10,000개.
-	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	격자: 10,000칸. 최근접 이웃: 1,000,000쌍. 측지선: 20,000 km.
 	Live OpenStreetMap query: 100 results. Feature list: 500.	실시간 OpenStreetMap 질의: 결과 100개. 피처 목록: 500개.
 	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	--control 연결은 이 컴퓨터(127.0.0.1)에서만 받습니다: 한 줄 4 MiB, 연결 16개.
 	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	완료: 제목, 방위표, 축척, 범례, 출처가 있는 지도 그림(export.png).
 	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	완료: Esri ASCII 격자에서 안개 효과가 있는 음영기복과 고도 단면(processing.hillshade, processing.profile).
 	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	완료: GPX와 KML 궤적, GPX 내보내기, GPS 위치가 있는 사진, 오프라인 MBTiles 지도.
 	Done: OpenStreetMap extracts (.osm.pbf) in pure Rust, without GDAL.	완료: OpenStreetMap 추출 파일(.osm.pbf)을 GDAL 없이 순수 Rust로 읽기.
-	Planned: GeoPackage (.gpkg).	예정: GeoPackage(.gpkg).
 	Planned: a bridge to TravelCraft's historic maps, and a web console (giscraft-web, ports 11253 and 11254).	예정: TravelCraft의 역사 지도와의 연결, 웹 콘솔(giscraft-web, 포트 11253과 11254).
 	travelcraft takes places, routes and historic map layers from GISCraft.	travelcraft는 GISCraft의 장소, 경로, 역사 지도 레이어를 가져다 씁니다.
 	cadcraft draws exact plans in millimetres, where GISCraft works in degrees on the globe.	cadcraft는 밀리미터 단위의 정확한 도면을 그리고, GISCraft는 지구 위의 도 단위로 작업합니다.
@@ -719,3 +712,22 @@
 	With the app: start giscraft --control 19250, then add --connect 19250 to the server. Every change shows on the map at once, and only one program writes the file.	앱과 함께: giscraft --control 19250을 시작한 뒤 서버 인수에 --connect 19250을 추가하세요. 변경은 바로 지도에 나타나고, 파일은 한 프로그램만 씁니다.
 	The server starts only with a folder to read and a folder to write. It opens nothing outside them, except GISCraft's own project. Replace the example folder with your folder:	서버는 읽기 폴더와 쓰기 폴더를 지정해야만 시작됩니다. GISCraft 자체 프로젝트를 제외하고 그 밖의 파일은 열지 않습니다. 예시 폴더를 사용할 폴더로 바꾸세요:
 	Copy client setup	클라이언트 설정 복사
+	On foot, by bike, by car or by train. Works offline once you have the map data for your region.	도보, 자전거, 자동차, 기차. 지역 지도 데이터를 받아 두면 오프라인으로 작동합니다.
+	The Directions window can download the map data for your region from download.geofabrik.de; it shows the size first. The first route in a new area prepares the streets, about a minute; after that it is instant.	길찾기 창에서 지역 지도 데이터를 download.geofabrik.de에서 내려받을 수 있으며, 먼저 크기를 보여 줍니다. 새 지역의 첫 경로는 도로를 준비하느라 1분쯤 걸리고, 그다음부터는 바로 나옵니다.
+	No map data yet? Get it once for your region:	아직 지도 데이터가 없나요? 지역 데이터를 한 번만 받으세요:
+	Show size	크기 보기
+	{name}: {mb} MB from {source} (OpenStreetMap data, ODbL). It is kept in {folder}.	{name}: {source}에서 {mb} MB (OpenStreetMap 데이터, ODbL). {folder}에 저장됩니다.
+	Downloading {name}: {done} of {total} MB	{name} 내려받는 중: {done} / {total} MB
+	Stop	중지
+	Not now	나중에
+	Offline routes: ready	오프라인 경로: 준비됨
+	Offline routes: no map data yet (see Get directions)	오프라인 경로: 아직 지도 데이터 없음 (길찾기 참고)
+	Trains and buses: ready	기차와 버스: 준비됨
+	Trains and buses: no timetable yet (see Departures)	기차와 버스: 아직 시간표 없음 (출발 안내 참고)
+	Assistants (MCP): server found	어시스턴트 (MCP): 서버 있음
+	Assistants (MCP): giscraft-mcp is not next to the app	어시스턴트 (MCP): giscraft-mcp가 앱 옆에 없음
+	Go to the map	지도로 가기
+	Welcome Screen...	시작 화면...
+	Data files: 50,000 features each.	데이터 파일: 각각 피처 50,000개.
+	Grid: 10,000 cells. Nearest neighbours: 200,000 features per layer. Geodesic line: 20,000 km.	격자: 10,000칸. 최근접 이웃: 레이어당 피처 200,000개. 측지선: 20,000 km.
+	Done: GeoPackage (.gpkg), open and export; Excel sheets of points.	완료: GeoPackage(.gpkg) 열기와 내보내기, 포인트가 든 Excel 시트.

@@ -507,11 +507,8 @@
 	Find places nearby	查找附近地点
 	Cafes, pharmacies, playgrounds: pick one and see it on the map.	咖啡馆、药店、游乐场:选一个,在地图上查看。
 	Get directions	规划路线
-	On foot, by bike, by car or by train, from offline data.	步行、骑行、驾车或乘火车,使用离线数据。
 	Open data	打开数据
 	GeoJSON, CSV, GPX, KML, photos, offline maps or a project.	GeoJSON、CSV、GPX、KML、照片、离线地图或项目。
-	Explore the map	浏览地图
-	Pan, zoom and style your layers.	平移、缩放并设置图层样式。
 	Show this page at start	启动时显示此页
 	Tip: drop a file anywhere on the window to open it.	提示:把文件拖到窗口任意位置即可打开。
 	This project	当前项目
@@ -551,7 +548,6 @@
 	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	定位我(Ctrl+L)显示您的位置;跟随我(Ctrl+Shift+L)让位置保持在视野内,并显示剩余路线。
 	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	路线(Ctrl+D)可离线规划步行、骑行或驾车路线(使用 OpenStreetMap 提取文件 .osm.pbf),或根据时刻表(GTFS zip)规划火车和公交行程。
 	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	我能走多远(Ctrl+R)为 10、20 或 30 分钟内可到达的区域着色:步行、骑行、驾车或乘坐火车和公交。
-	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	各国的提取文件见 download.geofabrik.de。在新区域首次规划路线时需准备道路数据,约一分钟;之后即时完成。
 	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core:引擎(坐标系、图形、GeoJSON、CSV、WKT、OpenStreetMap 查询、地点搜索、缓冲区、网格、路线、时刻表、多普勒定位、翻译)。
 	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store:SQLite 项目文件(图层、绘制顺序、颜色、要素)。
 	giscraft-mcp: command line (--json) and MCP server (stdio, version 2026-07-28); --connect PORT drives the running app.	giscraft-mcp:命令行(--json)和 MCP 服务器(stdio,版本 2026-07-28);--connect PORT 可操控运行中的应用。
@@ -579,15 +575,12 @@
 	Swapped, a place in Europe lands in the Indian Ocean or is refused.	写反时,欧洲的地点会落到印度洋,或被拒绝。
 	3. Limits	3. 限制
 	Esri shapefiles (.shp) are not read; convert them to GeoJSON first.	不读取 Esri shapefile(.shp);请先转换为 GeoJSON。
-	GeoJSON and CSV files: 10,000 features each.	GeoJSON 和 CSV 文件:每个最多 10,000 个要素。
-	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	网格:10,000 个单元。最近邻:1,000,000 对。测地线:20,000 km。
 	Live OpenStreetMap query: 100 results. Feature list: 500.	实时 OpenStreetMap 查询:100 个结果。要素列表:500 个。
 	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	--control 连接只监听本机(127.0.0.1):每行 4 MiB,16 个连接。
 	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	已完成:带标题、指北针、比例尺、图例和署名的地图图片(export.png)。
 	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	已完成:基于 Esri ASCII 栅格的带雾效山体阴影和高程剖面(processing.hillshade, processing.profile)。
 	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	已完成:GPX 和 KML 轨迹、GPX 导出、带 GPS 位置的照片、离线 MBTiles 地图。
 	Done: OpenStreetMap extracts (.osm.pbf) in pure Rust, without GDAL.	已完成:以纯 Rust 读取 OpenStreetMap 提取文件(.osm.pbf),无需 GDAL。
-	Planned: GeoPackage (.gpkg).	计划中:GeoPackage(.gpkg)。
 	Planned: a bridge to TravelCraft's historic maps, and a web console (giscraft-web, ports 11253 and 11254).	计划中:与 TravelCraft 历史地图的衔接,以及网页控制台(giscraft-web,端口 11253 和 11254)。
 	travelcraft takes places, routes and historic map layers from GISCraft.	travelcraft 使用来自 GISCraft 的地点、路线和历史地图图层。
 	cadcraft draws exact plans in millimetres, where GISCraft works in degrees on the globe.	cadcraft 以毫米绘制精确图纸,而 GISCraft 在地球上以度为单位工作。
@@ -719,3 +712,22 @@
 	With the app: start giscraft --control 19250, then add --connect 19250 to the server. Every change shows on the map at once, and only one program writes the file.	配合应用:先启动 giscraft --control 19250,再给服务器加上 --connect 19250。每次更改都会立即显示在地图上,且只有一个程序写入文件。
 	The server starts only with a folder to read and a folder to write. It opens nothing outside them, except GISCraft's own project. Replace the example folder with your folder:	只有指定了读取文件夹和写入文件夹,服务器才会启动。除 GISCraft 自己的项目外,它不会打开这些文件夹之外的任何文件。请将示例文件夹替换为您的文件夹:
 	Copy client setup	复制客户端配置
+	On foot, by bike, by car or by train. Works offline once you have the map data for your region.	步行、骑行、驾车或乘火车。获取所在地区的地图数据后即可离线使用。
+	The Directions window can download the map data for your region from download.geofabrik.de; it shows the size first. The first route in a new area prepares the streets, about a minute; after that it is instant.	路线窗口可以从 download.geofabrik.de 下载所在地区的地图数据,并会先显示大小。在新区域首次规划路线时需准备道路数据,约一分钟;之后即时完成。
+	No map data yet? Get it once for your region:	还没有地图数据?为所在地区下载一次即可:
+	Show size	显示大小
+	{name}: {mb} MB from {source} (OpenStreetMap data, ODbL). It is kept in {folder}.	{name}:来自 {source},{mb} MB(OpenStreetMap 数据,ODbL)。保存在 {folder}。
+	Downloading {name}: {done} of {total} MB	正在下载 {name}:{done} / {total} MB
+	Stop	停止
+	Not now	暂不
+	Offline routes: ready	离线路线:已就绪
+	Offline routes: no map data yet (see Get directions)	离线路线:尚无地图数据(见规划路线)
+	Trains and buses: ready	火车和公交:已就绪
+	Trains and buses: no timetable yet (see Departures)	火车和公交:尚无时刻表(见发车信息)
+	Assistants (MCP): server found	助手 (MCP):已找到服务器
+	Assistants (MCP): giscraft-mcp is not next to the app	助手 (MCP):giscraft-mcp 不在应用旁边
+	Go to the map	前往地图
+	Welcome Screen...	欢迎页面...
+	Data files: 50,000 features each.	数据文件:每个最多 50,000 个要素。
+	Grid: 10,000 cells. Nearest neighbours: 200,000 features per layer. Geodesic line: 20,000 km.	网格:10,000 个单元。最近邻:每个图层 200,000 个要素。测地线:20,000 km。
+	Done: GeoPackage (.gpkg), open and export; Excel sheets of points.	已完成:GeoPackage(.gpkg)的打开和导出;含点数据的 Excel 工作表。

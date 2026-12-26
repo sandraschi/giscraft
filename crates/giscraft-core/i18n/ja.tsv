@@ -507,11 +507,8 @@
 	Find places nearby	近くの場所を探す
 	Cafes, pharmacies, playgrounds: pick one and see it on the map.	カフェ、薬局、遊び場。選ぶと地図に表示されます。
 	Get directions	経路を調べる
-	On foot, by bike, by car or by train, from offline data.	徒歩、自転車、車、電車。オフラインデータで調べます。
 	Open data	データを開く
 	GeoJSON, CSV, GPX, KML, photos, offline maps or a project.	GeoJSON、CSV、GPX、KML、写真、オフライン地図、プロジェクト。
-	Explore the map	地図を見る
-	Pan, zoom and style your layers.	移動、拡大、レイヤのスタイル設定。
 	Show this page at start	起動時にこのページを表示
 	Tip: drop a file anywhere on the window to open it.	ヒント: ファイルをウィンドウにドロップすると開きます。
 	This project	このプロジェクト
@@ -551,7 +548,6 @@
 	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	現在地を取得 (Ctrl+L) で自分の位置を表示します。現在地を追従 (Ctrl+Shift+L) は位置を画面内に保ち、経路の残りを示します。
 	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	経路 (Ctrl+D) は、OpenStreetMap の抽出データ (.osm.pbf) から徒歩、自転車、車の経路を、時刻表 (GTFS の zip) から電車とバスの乗り継ぎをオフラインで調べます。
 	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	どこまで行ける (Ctrl+R) は、10 分、20 分、30 分で行ける範囲を色分けします。徒歩、自転車、車、電車とバスに対応します。
-	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	各国の抽出データは download.geofabrik.de にあります。新しい地域の最初の経路では道路の準備に 1 分ほどかかり、その後はすぐに表示されます。
 	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core: エンジン (座標系、図形、GeoJSON、CSV、WKT、OpenStreetMap の検索、場所検索、バッファ、グリッド、経路、時刻表、ドップラー測位、翻訳)。
 	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store: SQLite のプロジェクトファイル (レイヤ、描画順、色、地物)。
 	giscraft-mcp: command line (--json) and MCP server (stdio, version 2026-07-28); --connect PORT drives the running app.	giscraft-mcp: コマンドライン (--json) と MCP サーバー (stdio、バージョン 2026-07-28)。--connect PORT で実行中のアプリを操作します。
@@ -579,15 +575,12 @@
 	Swapped, a place in Europe lands in the Indian Ocean or is refused.	逆にすると、ヨーロッパの場所がインド洋に移るか、拒否されます。
 	3. Limits	3. 上限
 	Esri shapefiles (.shp) are not read; convert them to GeoJSON first.	Esri シェープファイル (.shp) は読み込めません。先に GeoJSON に変換してください。
-	GeoJSON and CSV files: 10,000 features each.	GeoJSON と CSV: 1 ファイル 10,000 地物まで。
-	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	グリッド: 10,000 セル。最近傍: 1,000,000 組。測地線: 20,000 km。
 	Live OpenStreetMap query: 100 results. Feature list: 500.	OpenStreetMap への直接検索: 100 件。地物の一覧: 500 件。
 	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	--control の接続口はこのコンピュータ (127.0.0.1) だけに開きます。1 行 4 MiB、16 接続まで。
 	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	完了: タイトル、方位記号、縮尺、凡例、出典付きの地図画像 (export.png)。
 	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	完了: Esri ASCII グリッドからの陰影起伏 (もや付き) と標高断面図 (processing.hillshade, processing.profile)。
 	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	完了: GPX と KML の軌跡、GPX の書き出し、GPS 位置付きの写真、オフラインの MBTiles 地図。
 	Done: OpenStreetMap extracts (.osm.pbf) in pure Rust, without GDAL.	完了: OpenStreetMap の抽出データ (.osm.pbf) を GDAL なし、Rust だけで読み込み。
-	Planned: GeoPackage (.gpkg).	予定: GeoPackage (.gpkg)。
 	Planned: a bridge to TravelCraft's historic maps, and a web console (giscraft-web, ports 11253 and 11254).	予定: TravelCraft の歴史地図との連携と、Web コンソール (giscraft-web、ポート 11253 と 11254)。
 	travelcraft takes places, routes and historic map layers from GISCraft.	travelcraft は GISCraft の場所、経路、歴史地図のレイヤを利用します。
 	cadcraft draws exact plans in millimetres, where GISCraft works in degrees on the globe.	cadcraft はミリメートル単位の正確な図面を描きます。GISCraft は地球上の度で扱います。
@@ -719,3 +712,22 @@
 	With the app: start giscraft --control 19250, then add --connect 19250 to the server. Every change shows on the map at once, and only one program writes the file.	アプリと連携: giscraft --control 19250 を起動し、サーバーの引数に --connect 19250 を加えます。変更はすぐ地図に反映され、ファイルに書き込むプログラムは 1 つだけです。
 	The server starts only with a folder to read and a folder to write. It opens nothing outside them, except GISCraft's own project. Replace the example folder with your folder:	サーバーは、読み取り用と書き込み用のフォルダーを指定したときだけ起動します。GISCraft 自身のプロジェクト以外、その外のファイルは開きません。例のフォルダーを自分のフォルダーに置き換えてください:
 	Copy client setup	クライアント設定をコピー
+	On foot, by bike, by car or by train. Works offline once you have the map data for your region.	徒歩、自転車、車、電車。地域の地図データを一度入手すれば、オフラインで使えます。
+	The Directions window can download the map data for your region from download.geofabrik.de; it shows the size first. The first route in a new area prepares the streets, about a minute; after that it is instant.	経路ウィンドウから、地域の地図データを download.geofabrik.de からダウンロードできます。先にサイズが表示されます。新しい地域の最初の経路では道路の準備に 1 分ほどかかり、その後はすぐに表示されます。
+	No map data yet? Get it once for your region:	地図データがまだない場合は、地域のデータを一度だけ入手してください:
+	Show size	サイズを表示
+	{name}: {mb} MB from {source} (OpenStreetMap data, ODbL). It is kept in {folder}.	{name}: {source} から {mb} MB (OpenStreetMap データ、ODbL)。保存先は {folder} です。
+	Downloading {name}: {done} of {total} MB	{name} をダウンロード中: {done} / {total} MB
+	Stop	中止
+	Not now	今はしない
+	Offline routes: ready	オフライン経路: 使えます
+	Offline routes: no map data yet (see Get directions)	オフライン経路: 地図データがまだありません (経路を調べるを参照)
+	Trains and buses: ready	電車とバス: 使えます
+	Trains and buses: no timetable yet (see Departures)	電車とバス: 時刻表がまだありません (発車案内を参照)
+	Assistants (MCP): server found	アシスタント (MCP): サーバーがあります
+	Assistants (MCP): giscraft-mcp is not next to the app	アシスタント (MCP): giscraft-mcp がアプリと同じ場所にありません
+	Go to the map	地図へ
+	Welcome Screen...	ようこそ画面...
+	Data files: 50,000 features each.	データファイル: 1 ファイル 50,000 地物まで。
+	Grid: 10,000 cells. Nearest neighbours: 200,000 features per layer. Geodesic line: 20,000 km.	グリッド: 10,000 セル。最近傍: レイヤごとに 200,000 地物。測地線: 20,000 km。
+	Done: GeoPackage (.gpkg), open and export; Excel sheets of points.	完了: GeoPackage (.gpkg) の読み込みと書き出し、ポイントの Excel シート。

@@ -507,11 +507,8 @@
 	Find places nearby	Orte in der Nähe finden
 	Cafes, pharmacies, playgrounds: pick one and see it on the map.	Cafés, Apotheken, Spielplätze: aussuchen und auf der Karte sehen.
 	Get directions	Route planen
-	On foot, by bike, by car or by train, from offline data.	Zu Fuß, mit Rad, Auto oder Bahn, aus Offline-Daten.
 	Open data	Daten öffnen
 	GeoJSON, CSV, GPX, KML, photos, offline maps or a project.	GeoJSON, CSV, GPX, KML, Fotos, Offline-Karten oder ein Projekt.
-	Explore the map	Karte erkunden
-	Pan, zoom and style your layers.	Verschieben, zoomen und Layer gestalten.
 	Show this page at start	Diese Seite beim Start zeigen
 	Tip: drop a file anywhere on the window to open it.	Tipp: eine Datei irgendwo ins Fenster ziehen, um sie zu öffnen.
 	This project	Dieses Projekt
@@ -551,7 +548,6 @@
 	Locate me (Ctrl+L) shows your position; Follow me (Ctrl+Shift+L) keeps it in view and shows what is left of the route.	Mich orten (Strg+L) zeigt die eigene Position; Mir folgen (Strg+Umschalt+L) hält sie im Blick und zeigt, was von der Route noch bleibt.
 	Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip).	Route (Strg+D) plant Fuß-, Rad- und Autorouten offline aus einem OpenStreetMap-Auszug (.osm.pbf) oder eine Fahrt mit Bahn und Bus aus einem Fahrplan (GTFS-Zip).
 	How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus.	Wie weit komme ich (Strg+R) färbt das Gebiet ein, das in 10, 20 oder 30 Minuten erreichbar ist: zu Fuß, mit dem Rad, mit dem Auto oder mit Bahn und Bus.
-	Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant.	Auszüge für jedes Land gibt es auf download.geofabrik.de. Die erste Route in einem neuen Gebiet bereitet die Straßen vor, etwa eine Minute; danach geht es sofort.
 	giscraft-core: the engine (coordinate systems, shapes, GeoJSON, CSV, WKT, OpenStreetMap queries, place search, buffers, grids, routing, timetables, Doppler location, translations).	giscraft-core: der Kern (Koordinatensysteme, Formen, GeoJSON, CSV, WKT, OpenStreetMap-Abfragen, Ortssuche, Puffer, Gitter, Routen, Fahrpläne, Doppler-Ortung, Übersetzungen).
 	giscraft-store: the SQLite project file (layers, drawing order, colours, features).	giscraft-store: die SQLite-Projektdatei (Layer, Zeichenreihenfolge, Farben, Objekte).
 	giscraft-mcp: command line (--json) and MCP server (stdio, version 2026-07-28); --connect PORT drives the running app.	giscraft-mcp: Kommandozeile (--json) und MCP-Server (stdio, Version 2026-07-28); --connect PORT steuert die laufende App.
@@ -579,15 +575,12 @@
 	Swapped, a place in Europe lands in the Indian Ocean or is refused.	Vertauscht landet ein Ort in Europa im Indischen Ozean oder wird abgelehnt.
 	3. Limits	3. Grenzen
 	Esri shapefiles (.shp) are not read; convert them to GeoJSON first.	Esri-Shapefiles (.shp) werden nicht gelesen; vorher in GeoJSON umwandeln.
-	GeoJSON and CSV files: 10,000 features each.	GeoJSON- und CSV-Dateien: je 10.000 Objekte.
-	Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km.	Gitter: 10.000 Zellen. Nächste Nachbarn: 1.000.000 Paare. Geodätische Linie: 20.000 km.
 	Live OpenStreetMap query: 100 results. Feature list: 500.	Live-Abfrage an OpenStreetMap: 100 Treffer. Objektliste: 500.
 	The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections.	Die --control-Brücke hört nur auf diesen Rechner (127.0.0.1): 4 MiB je Zeile, 16 Verbindungen.
 	Done: map pictures with title, north arrow, scale bar, legend and credit (export.png).	Fertig: Kartenbilder mit Titel, Nordpfeil, Maßstab, Legende und Quellenangabe (export.png).
 	Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile).	Fertig: Schummerung mit Dunst und Höhenprofile aus Esri-ASCII-Rastern (processing.hillshade, processing.profile).
 	Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps.	Fertig: GPX- und KML-Spuren, GPX-Export, Fotos mit GPS-Position, Offline-Karten als MBTiles.
 	Done: OpenStreetMap extracts (.osm.pbf) in pure Rust, without GDAL.	Fertig: OpenStreetMap-Auszüge (.osm.pbf) in reinem Rust, ohne GDAL.
-	Planned: GeoPackage (.gpkg).	Geplant: GeoPackage (.gpkg).
 	Planned: a bridge to TravelCraft's historic maps, and a web console (giscraft-web, ports 11253 and 11254).	Geplant: eine Brücke zu den historischen Karten von TravelCraft und eine Webkonsole (giscraft-web, Ports 11253 und 11254).
 	travelcraft takes places, routes and historic map layers from GISCraft.	travelcraft übernimmt Orte, Routen und historische Kartenlayer aus GISCraft.
 	cadcraft draws exact plans in millimetres, where GISCraft works in degrees on the globe.	cadcraft zeichnet genaue Pläne in Millimetern, während GISCraft in Grad auf der Erdkugel arbeitet.
@@ -719,3 +712,22 @@
 	With the app: start giscraft --control 19250, then add --connect 19250 to the server. Every change shows on the map at once, and only one program writes the file.	Mit der App: giscraft --control 19250 starten, dann beim Server --connect 19250 ergänzen. Jede Änderung erscheint sofort auf der Karte, und nur ein Programm schreibt in die Datei.
 	The server starts only with a folder to read and a folder to write. It opens nothing outside them, except GISCraft's own project. Replace the example folder with your folder:	Der Server startet nur mit einem Ordner zum Lesen und einem zum Schreiben. Außerhalb öffnet er nichts, außer GISCrafts eigenem Projekt. Ersetze den Beispielordner durch deinen Ordner:
 	Copy client setup	Client-Einrichtung kopieren
+	On foot, by bike, by car or by train. Works offline once you have the map data for your region.	Zu Fuß, mit Rad, Auto oder Bahn. Geht offline, sobald du die Kartendaten für deine Region hast.
+	The Directions window can download the map data for your region from download.geofabrik.de; it shows the size first. The first route in a new area prepares the streets, about a minute; after that it is instant.	Das Fenster Route kann die Kartendaten für deine Region von download.geofabrik.de laden und zeigt vorher die Größe. Die erste Route in einem neuen Gebiet bereitet die Straßen vor, etwa eine Minute; danach geht es sofort.
+	No map data yet? Get it once for your region:	Noch keine Kartendaten? Hol sie einmal für deine Region:
+	Show size	Größe anzeigen
+	{name}: {mb} MB from {source} (OpenStreetMap data, ODbL). It is kept in {folder}.	{name}: {mb} MB von {source} (OpenStreetMap-Daten, ODbL). Gespeichert wird in {folder}.
+	Downloading {name}: {done} of {total} MB	{name} wird geladen: {done} von {total} MB
+	Stop	Abbrechen
+	Not now	Nicht jetzt
+	Offline routes: ready	Offline-Routen: bereit
+	Offline routes: no map data yet (see Get directions)	Offline-Routen: noch keine Kartendaten (siehe Route planen)
+	Trains and buses: ready	Bahn und Bus: bereit
+	Trains and buses: no timetable yet (see Departures)	Bahn und Bus: noch kein Fahrplan (siehe Abfahrten)
+	Assistants (MCP): server found	Assistenten (MCP): Server gefunden
+	Assistants (MCP): giscraft-mcp is not next to the app	Assistenten (MCP): giscraft-mcp liegt nicht neben der App
+	Go to the map	Zur Karte
+	Welcome Screen...	Willkommensseite...
+	Data files: 50,000 features each.	Datendateien: je 50.000 Objekte.
+	Grid: 10,000 cells. Nearest neighbours: 200,000 features per layer. Geodesic line: 20,000 km.	Gitter: 10.000 Zellen. Nächste Nachbarn: 200.000 Objekte je Layer. Geodätische Linie: 20.000 km.
+	Done: GeoPackage (.gpkg), open and export; Excel sheets of points.	Fertig: GeoPackage (.gpkg) öffnen und exportieren; Excel-Tabellen mit Punkten.
