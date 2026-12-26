@@ -1,9 +1,9 @@
 {
   "manifest_version": "0.2",
   "name": "giscraft",
-  "display_name": "GisCraft",
+  "display_name": "GISCraft",
   "version": "__VERSION__",
-  "description": "L3 native egui clone (QGIS muscle-memory shell, in-process dispatch)",
+  "description": "GISCraft MCP server: search places, plan routes, import and analyse map data, export maps. It uses only the two folders you choose, and its own project file.",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -19,8 +19,26 @@
     "mcp_config": {
       "command": "${__dirname}/giscraft-mcp.exe",
       "args": [
-        "mcp"
+        "mcp",
+        "--automation-read-root",
+        "${user_config.read_folder}",
+        "--automation-write-root",
+        "${user_config.write_folder}"
       ]
+    }
+  },
+  "user_config": {
+    "read_folder": {
+      "type": "directory",
+      "title": "Folder to read",
+      "description": "Claude may open files in this folder. Choose the one with your map data, tracks or photos.",
+      "required": true
+    },
+    "write_folder": {
+      "type": "directory",
+      "title": "Folder to write",
+      "description": "Claude may read and write files in this folder: exported maps, layers and project files.",
+      "required": true
     }
   },
   "compatibility": {
@@ -35,7 +53,43 @@
     },
     {
       "name": "project.status",
-      "description": "Project DB status: db path, layer count, visible layers, feature count, CRS values in use (SQLite project DB; db optional)"
+      "description": "Project DB status: db path, layer count, visible layers, feature count, CRS values in use, and saved spatial context (SQLite project DB; db optional)"
+    },
+    {
+      "name": "project.context",
+      "description": "Read, set, or clear the project's saved spatial context (default CRS and active bbox inherited by overpass.query when bbox is omitted)"
+    },
+    {
+      "name": "photos.import",
+      "description": "Scan a JPEG file or folder for EXIF GPS coordinates (plus altitude, compass heading, timestamp, camera) and persist geotagged photos as a point layer"
+    },
+    {
+      "name": "mbtiles.add",
+      "description": "Inspect an offline MBTiles (.mbtiles) raster archive and add it as a visible basemap layer (source xyz:mbtiles://...)"
+    },
+    {
+      "name": "processing.hillshade",
+      "description": "Render an Esri ASCII Grid (.asc) DEM to a 2D Horn hillshade + exponential valley-haze RGBA PNG"
+    },
+    {
+      "name": "export.gpx",
+      "description": "Export a stored layer to GPX 1.1 XML (.gpx waypoints and tracks, WGS84)"
+    },
+    {
+      "name": "processing.profile",
+      "description": "Sample an elevation profile across an Esri ASCII (.asc) DEM transect (gain/loss/min/max) and optionally render a dark-slate alpine PNG chart"
+    },
+    {
+      "name": "gpkg.import",
+      "description": "Import a vector feature table from an OGC GeoPackage (.gpkg) into the project DB"
+    },
+    {
+      "name": "gpkg.export",
+      "description": "Export a stored layer to an OGC GeoPackage (.gpkg) file"
+    },
+    {
+      "name": "xlsx.import",
+      "description": "Import point features from an Excel (.xlsx) spreadsheet into the project DB (auto-detects lat/lng or x/y columns)"
     },
     {
       "name": "layer.add",
@@ -55,7 +109,7 @@
     },
     {
       "name": "geocode.search",
-      "description": "Search places: query required, limit 1..50, live=false demo else Photon"
+      "description": "Search places: query required, limit 1..50; live=false uses the offline city table (15 cities, error if unknown), live=true uses Photon"
     },
     {
       "name": "overpass.query",
@@ -67,11 +121,59 @@
     },
     {
       "name": "layer.import",
-      "description": "Import a GeoJSON/CSV file as a layer: format auto-detected by extension or explicit (geojson|csv); layer_id defaults to the file stem; persists to db"
+      "description": "Import a GeoJSON, CSV, GPX or KML file as a layer: format by extension or explicit (geojson|csv|gpx|kml); crs is the file's coordinate system (EPSG code, default WGS84 or what a GeoJSON declares), transformed to WGS84; layer_id defaults to the file stem; attributes are kept; persists to db"
+    },
+    {
+      "name": "layer.export",
+      "description": "Write a layer (all features and attributes) as GeoJSON, in WGS84 or another coordinate system (crs, EPSG code; the file then names it in its crs member)"
+    },
+    {
+      "name": "crs.transform",
+      "description": "Transform coordinates between EPSG systems (e.g. EPSG:4326 to EPSG:31256); geographic systems use degrees, x = longitude"
+    },
+    {
+      "name": "position.get",
+      "description": "Current device position from the OS location service (Windows: GPS, Wi-Fi or cell; needs location allowed for desktop apps). Returns lng, lat, accuracy_m, source. timeout_s default 15"
+    },
+    {
+      "name": "route.transit",
+      "description": "Public transport trip from GTFS timetables (gtfs: zip or folder, several separated by ';', or $GISCRAFT_TRANSIT_GTFS; Tokyo: the Toei train and Toei bus feeds are public). With pbf (or $GISCRAFT_ROUTING_PBF) the walks follow streets. Saves the trip as a layer"
+    },
+    {
+      "name": "route.reach",
+      "description": "How far can one get: areas reachable from a point within given times (minutes, e.g. '20' or '10,20,30', 1 to 120, default 10,20,30), offline. mode walk, bike or car spreads along the streets of an .osm.pbf extract (pbf or $GISCRAFT_ROUTING_PBF); mode transit rides GTFS timetables (gtfs or $GISCRAFT_TRANSIT_GTFS) leaving at depart (HH:MM, default now), with walks along streets when an extract is given. Saves nested polygons as layer layer_id (default reach) and returns the area per time in km2; cut_off=true when the prepared map area ended first"
+    },
+    {
+      "name": "transit.departures",
+      "description": "Departures board from GTFS timetables (gtfs or $GISCRAFT_TRANSIT_GTFS): the next trains and buses from stops within radius_m (default 500) of near ('here', a place name or 'lat, lng'), from at (HH:MM, default now) on date (default today), with line, direction, stop, walking minutes and whether it can still be reached on foot. Asked for now, stops in Vienna get live times (delay_s in seconds, null: timetable time; live names the source); warning tells when the timetable has ended"
+    },
+    {
+      "name": "transit.timetables",
+      "description": "Public timetables (GTFS): without id the list of sources (Vienna, Tokyo Toei; more when gtfs-mcp runs on this computer), with id download the current one into the app's data folder, prepare it and return its path (gtfs) for the other tools with its first and last day"
+    },
+    {
+      "name": "route.plan",
+      "description": "Route by mode, offline on an .osm.pbf extract: mode walk (4.8 km/h), bike (15 km/h, one-way streets respected unless signed for bikes, no footways unless allowed) or car (speed per road type or signed limit, one-way streets). Same arguments as route.walk plus mode; each mode keeps its own cached graph (<extract>.<mode>.graph)"
+    },
+    {
+      "name": "route.walk",
+      "description": "Walking route, offline, on an .osm.pbf extract (pbf or $GISCRAFT_ROUTING_PBF; only the area around the trip is prepared, at least 3 km around both ends, cached next to it and reused while it covers later trips; full=true prepares the whole extract). to required: place name (ranked near the start), 'lat, lng' or 'here'; from default 'here' (device position, or the 'here' argument as 'lat, lng'). Stores the line plus start and destination as layer layer_id (default route) and returns the summary (minutes at 4.8 km/h, meters)"
+    },
+    {
+      "name": "osm.pbf_import",
+      "description": "Offline bulk import from a local .osm.pbf extract (e.g. a Geofabrik download): filter is key or key=value rules, comma-separated (OR); optional bbox south/west/north/east; ways (default true) adds lines and polygons; max_features default 100000; layer_id, db optional. Relations are not assembled."
+    },
+    {
+      "name": "processing.clip",
+      "description": "Clip a layer by another layer's polygons: lines are cut, polygons intersected, points kept or dropped; invert keeps what lies outside. layer_id and clip_layer required; output_layer, db optional"
+    },
+    {
+      "name": "processing.dissolve",
+      "description": "Merge a layer's polygons into one area, or one area per value of by_field (props keep the value and a feature count). layer_id required; by_field, output_layer, db optional"
     },
     {
       "name": "processing.buffer",
-      "description": "Buffer point features of a layer into circle polygons: layer_id required; distance (meters, default 200.0), segments (8..256, default 24), output_layer, db optional"
+      "description": "Buffer a layer (points become geodesic circles, lines and polygons are buffered in metres): layer_id required; distance (meters, default 200.0), segments (8..256, default 24), output_layer, db optional"
     },
     {
       "name": "processing.grid",
@@ -99,7 +201,55 @@
     },
     {
       "name": "export.png",
-      "description": "Export map PNG (Phase 1 render path)"
+      "description": "Render the visible layers (polygons, lines, points over the basemap) to a PNG file; optional print layout with title, legend, scale bar and north arrow"
+    },
+    {
+      "name": "places.categories",
+      "description": "Plain-language place categories for places.find (Pharmacies, Supermarkets, Playgrounds...) with their OSM tags"
+    },
+    {
+      "name": "places.find",
+      "description": "Find places of one category near a point (lat, lng, radius_m) or in a bbox (south, west, north, east); nearest first; ingest=true (default) stores them as a plainly named layer"
+    },
+    {
+      "name": "layer.visible",
+      "description": "Show or hide a layer (id, or \"all\")"
+    },
+    {
+      "name": "layer.style",
+      "description": "Set a layer's point size, line width and/or opacity (only what is given changes), colour it by an attribute (categorized or graduated, returns the legend), or reset to the default look"
+    },
+    {
+      "name": "setup.show",
+      "description": "The saved first-run setup (project file, Overpass/Photon URLs, home view) and its path"
+    },
+    {
+      "name": "setup.check",
+      "description": "Real requests to Photon, the tile server and each Overpass mirror; reports which answer"
+    },
+    {
+      "name": "setup.set",
+      "description": "Change the saved setup; empty string clears a value. home is a city from the offline table or \"lat, lng\""
+    },
+    {
+      "name": "task.list",
+      "description": "List the map-project board (columns ideas, todo, doing, review, done), optionally one column (SQLite project DB; db optional)"
+    },
+    {
+      "name": "task.add",
+      "description": "Add a card to the map-project board; column defaults to todo; layer links it to a layer id that must exist"
+    },
+    {
+      "name": "task.move",
+      "description": "Move a board card to another column (appended at the end)"
+    },
+    {
+      "name": "task.remove",
+      "description": "Remove a board card"
+    },
+    {
+      "name": "giscraft_skill_read",
+      "description": "Read a bundled GisCraft domain skill (SKILL.md) by name"
     }
   ]
 }

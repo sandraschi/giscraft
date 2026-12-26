@@ -4,15 +4,15 @@
 # Smoke arguments: {db} becomes a throwaway database path. Empty list = no such smoke.
 @{
     Name        = 'giscraft'
-    Display     = 'GisCraft'
+    Display     = 'GISCraft'
     AppPackage  = 'giscraft'
     AppBin      = 'giscraft'
     AppSmoke    = @('--smoke')
     CliPackage  = 'giscraft-mcp'
     CliBin      = 'giscraft-mcp'
     CliSmoke    = @('status')
-    McpArgs     = @('mcp')
-    McpSmoke    = @('mcp')
+    McpArgs     = @('mcp', '--automation-read-root', 'docs', '--automation-write-root', 'target')
+    McpSmoke    = @('mcp', '--automation-read-root', 'docs', '--automation-write-root', 'target')
     Installer   = $true
     Mcpb        = $true
 }

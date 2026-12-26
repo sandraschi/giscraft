@@ -27,15 +27,18 @@ artcraft contract (`designcraft --control`), trimmed to our surface.
 | `map.fit` | `layer_id?` | Fit view next frame (`{"queued": true}` - async) |
 | `map.render` | `width?`, `height?`, `tiles?` | Headless BMP render to temp, returns `path` |
 
-`MCP --connect` forwards the four DB-touching tools
-(`project.status`, `layer.add/list/remove`) through this channel so the
-running app is the single writer; geocode/overpass/features/export stay
-local (network or headless reads, no app state involved).
+`mcp --connect` forwards `project.status`, `layer.add`, `layer.list`,
+`layer.remove`, `layer.color`, `layer.style`, `layer.visible` and
+`processing.buffer` through this channel. Every other tool runs in the
+server, on the project that is open in the app. That project must be
+GISCraft's standard one or lie in a write folder of the agent.
 
 ## MCP usage
 
 ```json
-{ "command": "giscraft-mcp.exe", "args": ["mcp", "--connect", "7979"] }
+{ "command": "giscraft-mcp.exe",
+  "args": ["mcp", "--automation-read-root", "C:\\maps", "--automation-write-root", "C:\\maps",
+           "--connect", "7979"] }
 ```
 
 With `--connect`, `layer.add` in Claude appears in the app after F5

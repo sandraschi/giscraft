@@ -6,6 +6,8 @@
 - Fixed: CSV files with quoted commas, line breaks inside cells, semicolons with decimal commas, or Windows text encoding are read correctly. Rows that cannot be placed are named instead of disappearing.
 - Fixed: a layer is never overwritten in silence. Opening a second file of the same name makes `name-2`; a tool that is given the id of an existing layer answers with an error. New routes and repeated searches still replace their own last result, and keep its colours.
 - Fixed: files saved by GISCraft open again with the same ids, attributes, heights and holes. GPX exports say what that format cannot hold. Excel text with `&` stays complete.
+- Changed: the MCP server for AI assistants starts only with `--automation-read-root` and `--automation-write-root` and opens no file outside these folders, except GISCraft's own project and caches. **Existing client setups need the two arguments**; Settings in the app shows and copies the new setup, and the Claude Desktop bundle asks for the folders. The bundle now lists all 51 tools.
+- Fixed: with `--connect`, importing a file failed, and tools the app does not run itself worked on another project than the one open.
 - Changed: the project is now one file in the app data folder (`%LOCALAPPDATA%\giscraft\projects\giscraft.db`), the same for the app, the command line and AI assistants. It used to be `giscraft.db` in whatever folder the program was started from. A project from before is not moved or changed: the start page offers to open it, and it is listed under recent projects.
 - Fixed: undoing the removal of a layer could overwrite a newer layer with the same id.
 

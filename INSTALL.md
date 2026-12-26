@@ -66,14 +66,13 @@ Install the `.mcpb` from the release page, or build once (Option A) and register
   "mcpServers": {
     "giscraft": {
       "command": "C:\\path\\to\\giscraft\\target\\release\\giscraft-mcp.exe",
-      "args": ["mcp"],
-      "env": { "GISCRAFT_DB": "C:\\path\\to\\your\\project.db" }
+      "args": ["mcp", "--automation-read-root", "C:\\maps", "--automation-write-root", "C:\\maps"]
     }
   }
 }
 ```
 
-Replace both paths with your own: where you built or installed `giscraft-mcp.exe`, and the project file to work on (without `GISCRAFT_DB` it uses `giscraft.db` in the working directory). Restart Claude Desktop.
+Replace the paths with your own: where you built or installed `giscraft-mcp.exe`, and the folders Claude may read from and write to. Without both folders the server does not start (see [The folders an agent may use](docs/TOOLS.md#the-folders-an-agent-may-use)). It works on the same project as the app. Restart Claude Desktop.
 
 ## Verify Installation
 

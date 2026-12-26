@@ -34,7 +34,7 @@ layers:
 
 # Start the MCP server locally over stdio (logs on stderr, JSON-RPC on stdout)
 run-mcp:
-    $env:Path = "$env:USERPROFILE\\.cargo\\bin;$env:Path"; $env:RUST_LOG = "debug"; cargo run -p giscraft-mcp -- mcp
+    $env:Path = "$env:USERPROFILE\\.cargo\\bin;$env:Path"; $env:RUST_LOG = "debug"; cargo run -p giscraft-mcp -- mcp --automation-read-root docs --automation-write-root target
 
 # CLI smoke: status + layer list without MCP
 run-cli:

@@ -68,3 +68,24 @@ CLI equivalents: `status`, `project-status`, `layer-add`, `layer-list`, `layer-i
 
 Hostile input (empty ids, injection in tag keys, out-of-range limits/bbox)
 returns typed `invalid input` errors - never a panic, never silent.
+
+## The folders an agent may use
+
+`giscraft-mcp mcp` does not start without `--automation-read-root DIR` and
+`--automation-write-root DIR`. Both may be repeated, and every folder must exist.
+The command line (`giscraft-mcp layer-list` and so on) is run by you and has no such limit.
+
+- Files are read only inside a read or a write folder, and written only inside a write
+  folder. `..` and links are resolved first. Network paths, device names, hidden streams,
+  drive-relative paths (`C:map.csv`) and files with a second name (hard links) are refused.
+- A relative path is resolved in the first write folder. Pictures without a `path` or
+  `output` go there too, under a new name.
+- A project file (`db`, `GISCRAFT_DB`, or the one chosen in the setup) must lie in a write
+  folder; an extract or timetable named by `GISCRAFT_ROUTING_PBF` or `GISCRAFT_TRANSIT_GTFS`
+  in a read folder.
+- GISCraft's own data folder needs no permission: the standard project, the saved setup,
+  map tile and routing caches, and timetables the tool downloaded.
+- With `--connect`, the project open in the app must be the standard one or lie in a write
+  folder. The app is asked before each call.
+- Not covered: hard links among the files of a folder that is read as a whole
+  (`photos.import`, an unpacked timetable), and a folder swapped between check and opening.
