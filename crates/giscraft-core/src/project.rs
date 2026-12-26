@@ -1,4 +1,4 @@
-//! In-memory QGIS-like project model: layers in draw order, CRS, extent.
+//! In-memory project model: layers in draw order, CRS, extent.
 use crate::error::GisError;
 use serde::{Deserialize, Serialize};
 
@@ -13,7 +13,7 @@ pub struct Layer {
     pub visible: bool,
 }
 
-/// Project with draw-order layers (first = bottom, like QGIS Layers panel).
+/// Project with draw-order layers (first = bottom).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Project {
     pub name: String,

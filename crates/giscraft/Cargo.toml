@@ -21,6 +21,9 @@ giscraft-store = { path = "../giscraft-store" }
 # tag, so a fresh clone builds without a sibling checkout. No gantt feature.
 craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.6", default-features = false }
 
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
 [dev-dependencies]
 egui-wgpu = "0.37"
 egui_kittest = { version = "0.37", features = ["snapshot", "wgpu"] }

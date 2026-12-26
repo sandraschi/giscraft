@@ -38,6 +38,12 @@ Unicode true
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
+; The app's own icon for the setup and the uninstaller, when the repo has one.
+!if /FileExists "${SRC_DIR}\assets\icon.ico"
+  Icon "${SRC_DIR}\assets\icon.ico"
+  UninstallIcon "${SRC_DIR}\assets\icon.ico"
+!endif
+
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "${OUT_FILE}"
 InstallDir "$LOCALAPPDATA\Programs\${PRODUCT_NAME}"

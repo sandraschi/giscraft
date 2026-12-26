@@ -6,6 +6,8 @@ Every non-code asset in this repository is listed here with its author, source a
 
 | Asset | Author | Source | Licence | Notes |
 |---|---|---|---|---|
+| `assets/icon.png` | GisCraft contributors | drawn by `crates/giscraft-core/examples/icon.rs` in this repository | MIT OR Apache-2.0 | app icon; every shape is computed, no outside artwork |
+| `assets/icon.ico` | GisCraft contributors | drawn by `crates/giscraft-core/examples/icon.rs` in this repository | MIT OR Apache-2.0 | the same icon in six sizes for Windows |
 | `docs/brochure/giscraft-brochure.pdf` | GisCraft contributors | created or curated for GisCraft | MIT OR Apache-2.0 | domain asset |
 | `docs/map-bikeshops.png` | GisCraft contributors | created or curated for GisCraft | MIT OR Apache-2.0 | domain asset |
 | `docs/map-preview.png` | GisCraft contributors | created or curated for GisCraft | MIT OR Apache-2.0 | domain asset |
