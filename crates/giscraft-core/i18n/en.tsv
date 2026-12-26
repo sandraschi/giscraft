@@ -564,7 +564,6 @@
 	Drag to move the map, turn the wheel to zoom at the cursor. Ctrl+wheel makes the whole window larger or smaller, Ctrl+0 fits everything, F5 reloads the project.	Drag to move the map, turn the wheel to zoom at the cursor. Ctrl+wheel makes the whole window larger or smaller, Ctrl+0 fits everything, F5 reloads the project.
 	F6 opens the attribute table; a click on a row highlights the feature on the map.	F6 opens the attribute table; a click on a row highlights the feature on the map.
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J opens the AI advisor; it asks before it changes anything.
-	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).
 	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.
 	Watch an agent work: with --control and --connect its edits appear in this window.	Watch an agent work: with --control and --connect its edits appear in this window.
@@ -711,3 +710,9 @@
 	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.
 	There are 51 tools; the full list is in docs/TOOLS.md. Among them:	There are 51 tools; the full list is in docs/TOOLS.md. Among them:
 	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.
+	Without the app: giscraft-mcp mcp works on the same project file as the app, unless GISCRAFT_DB names another one.	Without the app: giscraft-mcp mcp works on the same project file as the app, unless GISCRAFT_DB names another one.
+	Your earlier project is still there	Your earlier project is still there
+	GISCraft now uses the same project wherever you start it. An older one was found at {path} and was not changed.	GISCraft now uses the same project wherever you start it. An older one was found at {path} and was not changed.
+	Open the earlier project	Open the earlier project
+	Keep the current one	Keep the current one
+	It stays in the list of recent projects.	It stays in the list of recent projects.

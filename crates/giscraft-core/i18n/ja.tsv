@@ -565,7 +565,6 @@
 	Drag to move the map, turn the wheel to zoom at the cursor. Ctrl+wheel makes the whole window larger or smaller, Ctrl+0 fits everything, F5 reloads the project.	ドラッグで地図を動かし、ホイールでカーソル位置を拡大縮小します。Ctrl+ホイールで画面全体の大きさを変え、Ctrl+0 で全体を表示し、F5 でプロジェクトを読み直します。
 	F6 opens the attribute table; a click on a row highlights the feature on the map.	F6 で属性テーブルを開きます。行をクリックすると地図上で地物が強調表示されます。
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J で AI アドバイザーを開きます。何かを変更する前に確認します。
-	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	アプリなし: giscraft-mcp mcp がプロジェクトファイル ($GISCRAFT_DB または ./giscraft.db) を直接扱います。
 	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	アプリと連携: giscraft --control 19250 を起動し、giscraft-mcp mcp --connect 19250 を実行します。変更はすぐ地図に反映され、ファイルに書き込むプログラムは 1 つだけです。
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	まず検索内容を確認: overpass.query と map.forge は内容を表示するだけで、live を指定するまで通信しません。
 	Watch an agent work: with --control and --connect its edits appear in this window.	エージェントの作業を見る: --control と --connect を使うと、変更がこのウィンドウに現れます。
@@ -712,3 +711,9 @@
 	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.	近くの発車案内 (Ctrl+Shift+D) は、歩いてまだ間に合う次の電車とバスを表示します。「時刻表」から最新の時刻表をダウンロードできます。ウィーンでは現在の遅れも表示します。
 	There are 51 tools; the full list is in docs/TOOLS.md. Among them:	ツールは 51 個あります。全リストは docs/TOOLS.md にあります。主なもの:
 	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.	現在の遅れがわかるのはウィーンの発車案内だけです。ほかはすべて時刻表の時刻を使います。
+	Without the app: giscraft-mcp mcp works on the same project file as the app, unless GISCRAFT_DB names another one.	アプリなし: GISCRAFT_DB で別のファイルを指定しない限り、giscraft-mcp mcp はアプリと同じプロジェクトファイルを扱います。
+	Your earlier project is still there	以前のプロジェクトは残っています
+	GISCraft now uses the same project wherever you start it. An older one was found at {path} and was not changed.	GISCraft はどこから起動しても同じプロジェクトを使うようになりました。以前のプロジェクトが {path} に見つかりましたが、変更していません。
+	Open the earlier project	以前のプロジェクトを開く
+	Keep the current one	現在のものを使い続ける
+	It stays in the list of recent projects.	最近のプロジェクトの一覧に残ります。

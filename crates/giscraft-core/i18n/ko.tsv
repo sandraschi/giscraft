@@ -565,7 +565,6 @@
 	Drag to move the map, turn the wheel to zoom at the cursor. Ctrl+wheel makes the whole window larger or smaller, Ctrl+0 fits everything, F5 reloads the project.	끌어서 지도를 옮기고 휠로 커서 위치를 확대합니다. Ctrl+휠은 창 전체 크기를 바꾸고, Ctrl+0은 전체를 보여 주며, F5는 프로젝트를 다시 읽습니다.
 	F6 opens the attribute table; a click on a row highlights the feature on the map.	F6은 속성 테이블을 엽니다. 행을 클릭하면 지도에서 피처가 강조됩니다.
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J는 AI 도우미를 엽니다. 무엇이든 바꾸기 전에 먼저 묻습니다.
-	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	앱 없이: giscraft-mcp mcp가 프로젝트 파일($GISCRAFT_DB 또는 ./giscraft.db)을 다룹니다.
 	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	앱과 함께: giscraft --control 19250을 시작한 뒤 giscraft-mcp mcp --connect 19250을 실행하세요. 변경은 바로 지도에 나타나고, 파일은 한 프로그램만 씁니다.
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	질의를 먼저 확인: overpass.query와 map.forge는 보여 주기만 하며, live를 켜기 전에는 네트워크로 나가지 않습니다.
 	Watch an agent work: with --control and --connect its edits appear in this window.	에이전트의 작업 지켜보기: --control과 --connect를 쓰면 변경이 이 창에 나타납니다.
@@ -712,3 +711,9 @@
 	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.	주변 출발 안내(Ctrl+Shift+D)는 걸어서 아직 탈 수 있는 다음 열차와 버스를 보여 줍니다. 시간표 항목에서 최신 시간표를 다운로드할 수 있으며, 빈에서는 실시간 지연도 표시합니다.
 	There are 51 tools; the full list is in docs/TOOLS.md. Among them:	도구는 51개이며 전체 목록은 docs/TOOLS.md에 있습니다. 주요 도구:
 	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.	실시간 지연은 빈의 출발 안내판에서만 알 수 있으며, 나머지는 모두 시간표 시각을 사용합니다.
+	Without the app: giscraft-mcp mcp works on the same project file as the app, unless GISCRAFT_DB names another one.	앱 없이: GISCRAFT_DB로 다른 파일을 지정하지 않으면 giscraft-mcp mcp는 앱과 같은 프로젝트 파일을 사용합니다.
+	Your earlier project is still there	이전 프로젝트가 그대로 있습니다
+	GISCraft now uses the same project wherever you start it. An older one was found at {path} and was not changed.	이제 GISCraft는 어디서 시작하든 같은 프로젝트를 사용합니다. 이전 프로젝트를 {path}에서 찾았으며 변경하지 않았습니다.
+	Open the earlier project	이전 프로젝트 열기
+	Keep the current one	현재 프로젝트 유지
+	It stays in the list of recent projects.	최근 프로젝트 목록에 남아 있습니다.

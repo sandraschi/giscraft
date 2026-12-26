@@ -565,7 +565,6 @@
 	Drag to move the map, turn the wheel to zoom at the cursor. Ctrl+wheel makes the whole window larger or smaller, Ctrl+0 fits everything, F5 reloads the project.	拖动可移动地图,滚轮在光标处缩放。Ctrl+滚轮放大或缩小整个窗口,Ctrl+0 显示全部,F5 重新加载项目。
 	F6 opens the attribute table; a click on a row highlights the feature on the map.	F6 打开属性表;点击一行即可在地图上高亮该要素。
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J 打开 AI 顾问;更改任何内容前都会先询问。
-	Without the app: giscraft-mcp mcp works on the project file ($GISCRAFT_DB or ./giscraft.db).	不使用应用:giscraft-mcp mcp 直接处理项目文件($GISCRAFT_DB 或 ./giscraft.db)。
 	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	配合应用:先启动 giscraft --control 19250,再运行 giscraft-mcp mcp --connect 19250。每次更改都会立即显示在地图上,且只有一个程序写入文件。
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	先看查询:overpass.query 和 map.forge 只显示查询内容;在设置 live 之前不会访问网络。
 	Watch an agent work: with --control and --connect its edits appear in this window.	观看代理工作:使用 --control 和 --connect 时,其更改会出现在本窗口中。
@@ -712,3 +711,9 @@
 	Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays.	附近发车 (Ctrl+Shift+D) 列出您步行仍能赶上的下一班列车和公交车。在“时刻表”中可以下载最新时刻表；在维也纳还会显示实时晚点。
 	There are 51 tools; the full list is in docs/TOOLS.md. Among them:	共有 51 个工具；完整列表见 docs/TOOLS.md。其中包括：
 	Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times.	只有维也纳的发车信息板提供实时晚点；其他功能都使用时刻表时间。
+	Without the app: giscraft-mcp mcp works on the same project file as the app, unless GISCRAFT_DB names another one.	不使用应用:除非 GISCRAFT_DB 指定了其他文件,giscraft-mcp mcp 处理与应用相同的项目文件。
+	Your earlier project is still there	您以前的项目仍然存在
+	GISCraft now uses the same project wherever you start it. An older one was found at {path} and was not changed.	现在无论从哪里启动,GISCraft 都使用同一个项目。在 {path} 找到了一个旧项目,未作任何更改。
+	Open the earlier project	打开旧项目
+	Keep the current one	继续使用当前项目
+	It stays in the list of recent projects.	它会保留在最近项目列表中。
