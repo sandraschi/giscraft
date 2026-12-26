@@ -1,7 +1,7 @@
-//! L3 native egui clone shell (QGIS muscle-memory layout, project DB backed).
+//! L3 native egui shell (layers left, tools right, project DB backed).
 //! Track A: menu + Browser/Layers docks + canvas + status bar.
 //! No HTTP, no MCP subprocess: owns the SQLite project file directly.
-//! The DB file IS the project (QGIS `.qgz` equivalent).
+//! The DB file IS the project.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
@@ -48,6 +48,7 @@ mod ops_processing;
 mod preview;
 mod project_files;
 mod reach_ui;
+mod region_ui;
 mod settings_view;
 mod start_ui;
 mod tile_worker;
@@ -231,6 +232,7 @@ struct GisCraftApp {
     departures: departures_ui::Board,
     /// Timetable downloads.
     fetch: feeds_ui::Fetch,
+    region_fetch: region_ui::RegionFetch,
 }
 
 /// Screen projection, shared with the web preview via `tiles`.
@@ -334,8 +336,9 @@ impl GisCraftApp {
             transit_net: locate::TransitSlot::default(),
             departures: departures_ui::Board::default(),
             fetch: feeds_ui::Fetch::default(),
+            region_fetch: region_ui::RegionFetch::default(),
         };
-        // Seed an empty project the way QGIS opens with a default basemap.
+        // Seed an empty project with a default basemap.
         match app.open_db() {
             Ok(conn) => {
                 let empty = match store::list_layers(&conn) {
@@ -1058,7 +1061,7 @@ impl eframe::App for GisCraftApp {
         }
 
         // Center: map canvas. XYZ tiles under vector points; Ctrl+wheel
-        // zooms to cursor (slippy zoom, QGIS muscle memory); drag pans.
+        // zooms to cursor (slippy zoom); drag pans.
         if self.chat_dock.open {
             let max_w = if self.chat_dock.maximized {
                 760.0
@@ -1141,12 +1144,19 @@ fn control_port_from_args() -> Option<u16> {
         .filter(|port| *port != 0)
 }
 
+/// The window and task bar icon, drawn by `giscraft-core/examples/icon.rs`.
+fn app_icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"))
+        .unwrap_or_default()
+}
+
 fn main() {
     giscraft_core::i18n::init();
     if std::env::args().any(|arg| arg == "--smoke") {
         return smoke();
     }
     let control_port = control_port_from_args();
+    let welcome = std::env::args().any(|arg| arg == "--welcome");
     let (control_tx, control_rx) = std::sync::mpsc::channel();
     if let Some(port) = control_port {
         match std::net::TcpListener::bind(format!("127.0.0.1:{port}")) {
@@ -1184,7 +1194,8 @@ fn main() {
         }
     };
     let viewport = egui::ViewportBuilder::default()
-        .with_title("giscraft")
+        .with_title("GISCraft")
+        .with_icon(app_icon())
         .with_inner_size([1280.0, 860.0])
         .with_min_inner_size([900.0, 600.0]);
     let options = eframe::NativeOptions {
@@ -1206,8 +1217,9 @@ fn main() {
             // The start page offers the wizard; it no longer pops up by itself.
             app.onboard.open = false;
             app.first_run = saved.as_ref().is_none_or(|s| s.setup_pending);
-            app.show_start =
-                app.first_run || saved.as_ref().is_none_or(|s| s.start_page.unwrap_or(true));
+            app.show_start = app.first_run
+                || welcome
+                || saved.as_ref().is_none_or(|s| s.start_page.unwrap_or(true));
             app.user_env = user_env;
             if let Some(h) = saved.as_ref().and_then(|s| s.home.clone()) {
                 // Empty projects open here; a project with data is still fitted to it.
@@ -1588,6 +1600,7 @@ mod tests {
             transit_net: locate::TransitSlot::default(),
             departures: departures_ui::Board::default(),
             fetch: feeds_ui::Fetch::default(),
+            region_fetch: region_ui::RegionFetch::default(),
         }
     }
 

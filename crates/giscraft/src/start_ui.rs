@@ -1,5 +1,6 @@
 //! Start page: the first thing the app shows. Welcome and dashboard in one:
-//! a place search, four big actions, the open project with recent ones, and
+//! a place search, three big actions, what is ready and what is missing, the
+//! open project with recent ones, and
 //! language and skin. It gives way to the map as soon as work starts.
 
 use super::dialogs::Dialog;
@@ -25,7 +26,6 @@ enum Icon {
     Pin,
     Route,
     Folder,
-    Compass,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -37,6 +37,7 @@ enum Action {
     OpenData,
     Board,
     Map,
+    Help,
     Setup,
     Recent(String),
     KeepCurrent,
@@ -105,6 +106,17 @@ impl super::GisCraftApp {
                         });
                     });
             });
+        if action.is_none()
+            && !(self.help.open
+                || self.help.show_shortcuts
+                || self.help.show_licenses
+                || self.help.show_palette)
+            && !self.onboard.open
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|i| i.key_pressed(egui::Key::Escape))
+        {
+            action = Some(Action::Map);
+        }
         if let Some(a) = action {
             self.start_action(a);
         }
@@ -194,7 +206,7 @@ impl super::GisCraftApp {
             (
                 Icon::Route,
                 crate::n_("Get directions"),
-                crate::n_("On foot, by bike, by car or by train, from offline data."),
+                crate::n_("On foot, by bike, by car or by train. Works offline once you have the map data for your region."),
                 Action::Directions,
             ),
             (
@@ -203,14 +215,8 @@ impl super::GisCraftApp {
                 crate::n_("GeoJSON, CSV, GPX, KML, photos, offline maps or a project."),
                 Action::OpenData,
             ),
-            (
-                Icon::Compass,
-                crate::n_("Explore the map"),
-                crate::n_("Pan, zoom and style your layers."),
-                Action::Map,
-            ),
         ];
-        let per_row = if width >= 860.0 { 4 } else { 2 };
+        let per_row = if width >= 640.0 { 3 } else { 1 };
         for row in cards.chunks(per_row) {
             equal_columns(ui, per_row, |i, ui| {
                 if let Some((icon, title, about, act)) = row.get(i) {
@@ -221,6 +227,13 @@ impl super::GisCraftApp {
             });
             ui.add_space(GAP);
         }
+
+        ui.horizontal_wrapped(|ui| {
+            for (ready, text) in self.readiness() {
+                pill(ui, pal, ready, &text);
+            }
+        });
+        ui.add_space(GAP);
 
         let columns = if width >= 760.0 { 2 } else { 1 };
         if columns == 2 {
@@ -252,9 +265,42 @@ impl super::GisCraftApp {
                         self.save_choices();
                     }
                     ui.add_space(16.0);
+                    if ui.button(tr("Help")).clicked() {
+                        *action = Some(Action::Help);
+                    }
+                    if ui.button(tr("Go to the map")).clicked() {
+                        *action = Some(Action::Map);
+                    }
+                    ui.add_space(16.0);
                     ui.label(tr("Tip: drop a file anywhere on the window to open it."));
                 });
             });
+    }
+
+    /// What the app can do right now, looked up on disk as the page is drawn.
+    fn readiness(&self) -> [(bool, String); 3] {
+        let routes = std::path::Path::new(self.routing_pbf.trim()).is_file();
+        let feeds = giscraft_core::transit::split_feeds(&self.transit_gtfs);
+        let trains = !feeds.is_empty() && feeds.iter().all(|f| f.is_file());
+        let agents = crate::settings_view::agent_server().is_some();
+        let say = |ok: bool, yes: &str, no: &str| (ok, if ok { tr(yes) } else { tr(no) });
+        [
+            say(
+                routes,
+                crate::n_("Offline routes: ready"),
+                crate::n_("Offline routes: no map data yet (see Get directions)"),
+            ),
+            say(
+                trains,
+                crate::n_("Trains and buses: ready"),
+                crate::n_("Trains and buses: no timetable yet (see Departures)"),
+            ),
+            say(
+                agents,
+                crate::n_("Assistants (MCP): server found"),
+                crate::n_("Assistants (MCP): giscraft-mcp is not next to the app"),
+            ),
+        ]
     }
 
     /// Title, tagline and place search beside an interactive 3D Vienna Alsergrund cityscape.
@@ -282,6 +328,11 @@ impl super::GisCraftApp {
                         .size(34.0)
                         .strong()
                         .color(pal.text_primary),
+                );
+                ui.label(
+                    RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
+                        .small()
+                        .color(pal.text_secondary),
                 );
                 ui.label(
                     RichText::new(tr(
@@ -435,6 +486,7 @@ impl super::GisCraftApp {
                 }
             }
             Action::Map => self.show_start = false,
+            Action::Help => self.help.open_tab(super::help_view::HelpTab::GetStarted),
             Action::Setup => {
                 let current = self.setup.clone();
                 self.onboard.reopen(&current);
@@ -478,6 +530,28 @@ fn equal_columns(ui: &mut egui::Ui, n: usize, mut add: impl FnMut(usize, &mut eg
     });
 }
 
+/// One thing the app needs: ready, or what is missing. A mark and words, so
+/// colour is not the only signal.
+fn pill(ui: &mut egui::Ui, pal: &SkinPalette, ready: bool, text: &str) {
+    let (edge, mark) = if ready {
+        (pal.accent_ok, "OK")
+    } else {
+        (pal.accent_warn, "!")
+    };
+    egui::Frame::new()
+        .fill(pal.card_fill)
+        .stroke(Stroke::new(1.5, edge))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(egui::Margin::symmetric(10, 5))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(format!("{mark}  {text}"))
+                    .size(12.5)
+                    .color(pal.text_primary),
+            );
+        });
+}
+
 /// One big action: icon, title, one line. The whole card is the button.
 fn action_card(
     ui: &mut egui::Ui,
@@ -488,7 +562,7 @@ fn action_card(
 ) -> egui::Response {
     let inner = skins::skin_card(ui, pal, |ui| {
         ui.set_width(ui.available_width());
-        ui.set_min_height(118.0);
+        ui.set_min_height(100.0);
         let (r, _) = ui.allocate_exact_size(Vec2::splat(38.0), Sense::hover());
         paint_icon(ui.painter(), r, icon, pal);
         ui.add_space(4.0);
@@ -636,20 +710,6 @@ fn paint_icon(painter: &egui::Painter, r: Rect, icon: Icon, pal: &SkinPalette) {
                 ],
                 line,
             ));
-        }
-        Icon::Compass => {
-            painter.circle_stroke(c, 11.0, line);
-            for (dir, color) in [(-1.0, pal.accent_a), (1.0, pal.text_secondary)] {
-                painter.add(egui::Shape::convex_polygon(
-                    vec![
-                        c + Vec2::new(0.0, 8.0 * dir),
-                        c + Vec2::new(-3.0, 0.0),
-                        c + Vec2::new(3.0, 0.0),
-                    ],
-                    color,
-                    Stroke::NONE,
-                ));
-            }
         }
     }
 }

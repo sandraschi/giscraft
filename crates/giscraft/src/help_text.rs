@@ -35,7 +35,7 @@ pub(crate) const WAY: Section = (
         n_("Directions (Ctrl+D) plan a walk, bike or car route offline from an OpenStreetMap extract (.osm.pbf), or a trip by train and bus from a timetable (GTFS zip)."),
         n_("How far can I get (Ctrl+R) colours the area you can reach in 10, 20 or 30 minutes: on foot, by bike, by car or by train and bus."),
         n_("Departures nearby (Ctrl+Shift+D) lists the next trains and buses you can still reach on foot. Under Timetable you can download the current timetable; in Vienna the board also shows live delays."),
-        n_("Extracts for every country are at download.geofabrik.de. The first route in a new area prepares the streets, about a minute; after that it is instant."),
+        n_("The Directions window can download the map data for your region from download.geofabrik.de; it shows the size first. The first route in a new area prepares the streets, about a minute; after that it is instant."),
     ],
 );
 
@@ -73,7 +73,7 @@ pub(crate) const USAGE_APP: Section = (
 
 pub(crate) const USAGE_CLI: &[&str] = &[
     "giscraft-mcp project-status --json",
-    "giscraft-mcp geocode-search --query \"Stephansplatz\" --json",
+    "giscraft-mcp geocode-search --query \"Stephansplatz\" --live --json",
     "giscraft-mcp overpass-query --key amenity --value pharmacy --south 48.20 --west 16.36 --north 48.22 --east 16.39 --live --ingest --json",
     "giscraft-mcp processing-buffer --layer-id osm-amenity-pharmacy --distance 250 --output-layer pharmacy-250m --json",
     "giscraft-mcp route-reach --from \"48.2186, 16.3503\" --minutes 10,20 --mode bike --pbf austria-latest.osm.pbf --json",
@@ -121,8 +121,8 @@ pub(crate) const PITFALLS: &[Section] = &[
         n_("3. Limits"),
         &[
             n_("Esri shapefiles (.shp) are not read; convert them to GeoJSON first."),
-            n_("GeoJSON and CSV files: 10,000 features each."),
-            n_("Grid: 10,000 cells. Nearest neighbours: 1,000,000 pairs. Geodesic line: 20,000 km."),
+            n_("Data files: 50,000 features each."),
+            n_("Grid: 10,000 cells. Nearest neighbours: 200,000 features per layer. Geodesic line: 20,000 km."),
             n_("Live OpenStreetMap query: 100 results. Feature list: 500."),
             n_("The --control bridge listens on this computer only (127.0.0.1): 4 MiB per line, 16 connections."),
             n_("Live delays are known for Vienna only, and only on the departures board; everything else uses timetable times."),
@@ -137,7 +137,7 @@ pub(crate) const PLANNED: Section = (
         n_("Done: hillshade with haze and elevation profiles from Esri ASCII grids (processing.hillshade, processing.profile)."),
         n_("Done: GPX and KML tracks, GPX export, photos with a GPS position, offline MBTiles maps."),
         n_("Done: OpenStreetMap extracts (.osm.pbf) in pure Rust, without GDAL."),
-        n_("Planned: GeoPackage (.gpkg)."),
+        n_("Done: GeoPackage (.gpkg), open and export; Excel sheets of points."),
         n_("Planned: a bridge to TravelCraft's historic maps, and a web console (giscraft-web, ports 11253 and 11254)."),
     ],
 );

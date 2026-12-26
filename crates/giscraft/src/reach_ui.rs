@@ -114,6 +114,11 @@ impl GisCraftApp {
                 "OSM PBF",
                 "pbf",
             );
+            if !std::path::Path::new(ask.pbf.trim()).is_file() {
+                if let Some(file) = self.region_download(ui) {
+                    ask.pbf = file;
+                }
+            }
             ui.horizontal(|ui| {
                 c.go = ui.button(tr("Show the area")).clicked();
                 c.cancel = ui.button(tr("Cancel")).clicked();

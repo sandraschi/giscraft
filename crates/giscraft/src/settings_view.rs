@@ -381,11 +381,9 @@ pub fn ui_llm_settings(ui: &mut Ui, st: &mut SettingsState, chat: &mut ChatDockS
                     .small()
                     .weak(),
                 );
-                let exe_hint = std::env::current_exe()
-                    .ok()
-                    .and_then(|p| p.parent().map(|d| d.join("giscraft-mcp.exe")))
+                let exe_hint = agent_server()
                     .map(|p| p.display().to_string())
-                    .unwrap_or_else(|| "giscraft-mcp.exe".into());
+                    .unwrap_or_else(|| "giscraft-mcp".into());
                 ui.label(tr("The server starts only with a folder to read and a folder to write. It opens nothing outside them, except GISCraft's own project. Replace the example folder with your folder:"));
                 let setup = serde_json::json!({"mcpServers": {"giscraft": {
                     "command": exe_hint,
@@ -399,4 +397,11 @@ pub fn ui_llm_settings(ui: &mut Ui, st: &mut SettingsState, chat: &mut ChatDockS
             });
         });
     });
+}
+
+/// The command line and MCP program that is installed next to the app.
+pub(crate) fn agent_server() -> Option<std::path::PathBuf> {
+    let name = format!("giscraft-mcp{}", std::env::consts::EXE_SUFFIX);
+    let file = std::env::current_exe().ok()?.parent()?.join(name);
+    file.is_file().then_some(file)
 }

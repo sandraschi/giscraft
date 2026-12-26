@@ -431,7 +431,7 @@ impl GisCraftApp {
         self.push_log(outcome);
     }
 
-    /// Layer > New Scratch Layer (empty, QGIS equivalent).
+    /// Layer > New Scratch Layer (empty).
     pub(crate) fn add_scratch_layer(&mut self, name: &str, geom: &str) {
         if name.trim().is_empty() {
             self.push_log("name must not be empty".to_string());

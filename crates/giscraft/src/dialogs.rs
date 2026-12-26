@@ -759,6 +759,11 @@ impl GisCraftApp {
                                 }
                             }
                         });
+                        if !std::path::Path::new(pbf.trim()).is_file() {
+                            if let Some(file) = self.region_download(ui) {
+                                *pbf = file;
+                            }
+                        }
                     }
                     ui.horizontal(|ui| {
                         if ui.button(tr("Route")).clicked() {

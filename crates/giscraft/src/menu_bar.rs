@@ -613,6 +613,10 @@ impl GisCraftApp {
 
                 titles.push(
                     ui.menu_button(t(I18nKey::MenuHelp, loc), |ui| {
+                        if ui.button(tr("Welcome Screen...")).clicked() {
+                            self.show_start = true;
+                            ui.close();
+                        }
                         if ui.button(tr("Command Palette... (Ctrl+Shift+P)")).clicked() {
                             self.help.open_palette();
                             ui.close();

@@ -292,6 +292,9 @@ pub(crate) fn render_preview(
             }
         }
     }
+    for (x, y, (r, g, b)) in giscraft_core::layout::credit_pixels(width, height) {
+        plot(&mut px, x, y, b, g, r);
+    }
     // BMP file: 14-byte header + 40-byte DIB + BGR rows (padded to 4).
     let row_stride = (width * 3).div_ceil(4) * 4;
     let img_size = row_stride * height;
