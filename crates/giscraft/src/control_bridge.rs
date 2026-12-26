@@ -323,8 +323,8 @@ impl GisCraftApp {
                 if layer_id.trim().is_empty() {
                     return serde_json::json!({"error": "invalid params: layer_id required"});
                 }
-                if distance_m <= 0.0 || !distance_m.is_finite() || distance_m > 1_000_000.0 {
-                    return serde_json::json!({"error": "invalid params: distance must be 0..1000000 m"});
+                if distance_m == 0.0 || !distance_m.is_finite() || distance_m.abs() > 1_000_000.0 {
+                    return serde_json::json!({"error": "invalid params: distance must be non-zero, at most 1000000 m (negative shrinks polygons)"});
                 }
                 let segments = params
                     .get("segments")

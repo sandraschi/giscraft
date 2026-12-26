@@ -291,7 +291,8 @@ enum Commands {
     ProcessingBuffer {
         #[arg(long)]
         layer_id: String,
-        #[arg(long, default_value = "200.0")]
+        /// Metres; negative shrinks polygons
+        #[arg(long, default_value = "200.0", allow_hyphen_values = true)]
         distance: f64,
         #[arg(long)]
         segments: Option<usize>,
@@ -905,6 +906,15 @@ fn layer_list(db: Option<&str>) -> Value {
     json!({"count": rows.len(), "layers": rows})
 }
 
+/// App status with every command there is, taken from the tool list.
+fn status() -> Value {
+    let mut s = run(Command::Status);
+    let list = tools_list();
+    let names = list["tools"].as_array().into_iter().flatten();
+    s["commands"] = names.map(|t| t["name"].clone()).collect();
+    s
+}
+
 /// Note about a project of an older version that is not the one in use.
 fn earlier_project(db: Option<&str>) -> Option<String> {
     if db.is_some_and(|d| !d.trim().is_empty()) {
@@ -1459,7 +1469,7 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
         }
     }
     let result = match name {
-        "status" => run(Command::Status),
+        "status" => status(),
         "project.status" => project_status(str_arg(args, "db").as_deref()),
         "project.context" => {
             let f = |k: &str| args.get(k).and_then(|v| v.as_f64());
@@ -2334,7 +2344,7 @@ fn real_main() {
         }
     }
     match cli.command {
-        Commands::Status { json } => show(run(Command::Status), json, "giscraft-mcp status"),
+        Commands::Status { json } => show(status(), json, "giscraft-mcp status"),
         Commands::ProjectStatus { db, json } => {
             show(project_status(db.as_deref()), json, "project")
         }
@@ -3692,6 +3702,18 @@ mod tests {
         let _ = std::fs::remove_file(&db);
     }
 
+    #[test]
+    fn status_lists_every_tool_and_negative_distances_parse() {
+        let tools = tools_list()["tools"].as_array().map(Vec::len);
+        assert_eq!(status()["commands"].as_array().map(Vec::len), tools);
+        let args = "giscraft-mcp processing-buffer --layer-id a --distance -100";
+        // The parser needs more stack than a test thread has (see `main`).
+        let parsed = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn(move || Cli::try_parse_from(args.split(' ')).is_ok())
+            .map(|t| t.join().unwrap_or(false));
+        assert!(parsed.unwrap_or(false));
+    }
     #[test]
     fn connected_mode_forwards_to_live_app() {
         use std::io::{BufRead, BufReader, Write};
