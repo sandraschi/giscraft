@@ -7,7 +7,8 @@
 //! Placemark (and per part of a MultiGeometry). Names, descriptions,
 //! elevations, times and KML ExtendedData become attributes.
 use crate::error::GisError;
-use crate::import::{self, RawFeature};
+use crate::geometry::Part;
+use crate::import::{self, Parsed, RawFeature};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -48,6 +49,12 @@ pub fn parse_file(
     format: Format,
     crs: Option<u16>,
 ) -> Result<Vec<RawFeature>, GisError> {
+    parse_file_report(text, format, crs).map(|p| p.features)
+}
+
+/// [`parse_file`] with what was left out, in plain words, for the user.
+pub fn parse_file_report(text: &str, format: Format, crs: Option<u16>) -> Result<Parsed, GisError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     match format {
         Format::GeoJson => {
             let mut v: serde_json::Value = serde_json::from_str(text)
@@ -62,10 +69,10 @@ pub fn parse_file(
             if source != crate::crs::WGS84 {
                 crate::crs::transform_geojson(source, crate::crs::WGS84, &mut v)?;
             }
-            import::parse_geojson(&v.to_string())
+            import::parse_geojson_value(&v)
         }
         Format::Csv => match crs.filter(|c| *c != crate::crs::WGS84) {
-            None => import::parse_csv(text, None, None),
+            None => import::parse_csv_with(text, None, None, &|x, y| Ok((x, y))),
             Some(c) => import::parse_csv_with(text, None, None, &|x, y| {
                 let mut p = [(x, y)];
                 crate::crs::transform(c, crate::crs::WGS84, &mut p)?;
@@ -78,31 +85,95 @@ pub fn parse_file(
                     "GPX and KML are always WGS84 (EPSG:4326), not EPSG:{c}"
                 )));
             }
-            if format == Format::Gpx {
+            let features = if format == Format::Gpx {
                 parse_gpx(text)
             } else {
                 parse_kml(text)
+            }?;
+            if features.len() > import::MAX_FEATURES {
+                return Err(GisError::InvalidInput(format!(
+                    "too many features ({}, cap {}): split the file",
+                    features.len(),
+                    import::MAX_FEATURES
+                )));
             }
+            Ok(Parsed {
+                features,
+                notes: Vec::new(),
+            })
         }
     }
 }
 
-/// Layer geometry type for imported features: polygon, line or point (the
-/// first feature with a geometry decides).
-pub fn geom_type_of(feats: &[RawFeature]) -> &'static str {
-    feats
-        .iter()
-        .find_map(|f| f.geom_json.as_deref())
-        .map(|g| {
-            if g.contains("\"Polygon\"") {
-                "polygon"
-            } else {
-                "line"
-            }
-        })
-        .unwrap_or("point")
+/// File bytes as text: UTF-8, UTF-16 with a byte order mark (Excel's
+/// "Unicode text"), and for CSV also Windows-1252, which older spreadsheets
+/// write. The second value tells the user when a guess was made.
+pub fn decode_text(bytes: &[u8], format: Format) -> Result<(String, Option<String>), GisError> {
+    let utf16 = |le: bool| {
+        let units: Vec<u16> = bytes
+            .get(2..)
+            .unwrap_or_default()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| {
+                if le {
+                    u16::from_le_bytes(*p)
+                } else {
+                    u16::from_be_bytes(*p)
+                }
+            })
+            .collect();
+        String::from_utf16(&units)
+            .map_err(|_| GisError::InvalidInput("the file is not valid UTF-16 text".to_string()))
+    };
+    if bytes.starts_with(&[0xff, 0xfe]) {
+        return Ok((utf16(true)?, None));
+    }
+    if bytes.starts_with(&[0xfe, 0xff]) {
+        return Ok((utf16(false)?, None));
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(t) => Ok((t.to_string(), None)),
+        Err(_) if format == Format::Csv => Ok((
+            bytes.iter().map(|b| windows_1252(*b)).collect(),
+            Some("the file is not UTF-8; it was read as Windows-1252 (Western European)".into()),
+        )),
+        Err(e) => Err(GisError::InvalidInput(format!(
+            "the file is not UTF-8 text ({e})"
+        ))),
+    }
 }
 
+fn windows_1252(b: u8) -> char {
+    const HIGH: [u16; 32] = [
+        0x20ac, 0x81, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160,
+        0x2039, 0x0152, 0x8d, 0x017d, 0x8f, 0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013,
+        0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x9d, 0x017e, 0x0178,
+    ];
+    match b {
+        0x80..=0x9f => HIGH
+            .get(usize::from(b - 0x80))
+            .and_then(|u| char::from_u32(u32::from(*u)))
+            .unwrap_or(char::REPLACEMENT_CHARACTER),
+        _ => char::from(b),
+    }
+}
+
+/// Layer geometry type for imported features: polygon if any is an area,
+/// else line if any is a line, else point.
+pub fn geom_type_of(feats: &[RawFeature]) -> &'static str {
+    stored_geom_type(feats.iter().map(|f| f.geom_json.as_deref()))
+}
+
+/// Layer type from the GeoJSON texts stored with its features.
+pub fn stored_geom_type<'a>(geoms: impl Iterator<Item = Option<&'a str>>) -> &'static str {
+    let types: Vec<String> = geoms
+        .filter_map(|g| serde_json::from_str::<serde_json::Value>(g?).ok())
+        .filter_map(|v| v.get("type")?.as_str().map(str::to_string))
+        .collect();
+    crate::geometry::layer_type(types.iter().map(String::as_str))
+}
 /// GeoJSON of stored rows in the coordinate system `to` (EPSG). Not WGS84:
 /// the legacy `crs` member names the system, so other tools read it right.
 pub fn export_geojson_crs(rows: &[import::ExportRow<'_>], to: u16) -> Result<String, GisError> {
@@ -132,58 +203,43 @@ fn xml_escape(s: &str) -> String {
     out
 }
 
-fn coord_pair(v: &serde_json::Value) -> Option<(f64, f64)> {
-    let arr = v.as_array()?;
-    let lng = arr.first()?.as_f64()?;
-    let lat = arr.get(1)?.as_f64()?;
-    in_range((lng, lat)).then_some((lng, lat))
-}
-
-fn coord_ring(v: &serde_json::Value) -> Vec<(f64, f64)> {
-    v.as_array()
-        .map(|arr| arr.iter().filter_map(coord_pair).collect())
-        .unwrap_or_default()
-}
-
-fn extract_gpx_tracks(geom_json: &str) -> Vec<Vec<(f64, f64)>> {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(geom_json) else {
-        return Vec::new();
-    };
-    let kind = v.get("type").and_then(|t| t.as_str()).unwrap_or_default();
-    let Some(coords) = v.get("coordinates") else {
-        return Vec::new();
-    };
-    match kind {
-        "LineString" => {
-            let seg = coord_ring(coords);
-            if seg.len() >= 2 {
-                vec![seg]
-            } else {
-                Vec::new()
-            }
-        }
-        "MultiLineString" | "Polygon" => coords
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(coord_ring)
-            .filter(|seg| seg.len() >= 2)
-            .collect(),
-        "MultiPolygon" => coords
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|poly| poly.as_array())
-            .flatten()
-            .map(coord_ring)
-            .filter(|seg| seg.len() >= 2)
-            .collect(),
-        _ => Vec::new(),
+/// What a GPX file cannot hold of these rows, for the user; None when it
+/// holds everything.
+pub fn gpx_loss(rows: &[import::ExportRow<'_>]) -> Option<String> {
+    let kept = ["name", "kind", "elevation", "description"];
+    let attrs = rows
+        .iter()
+        .filter(|r| {
+            r.5.and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
+                .and_then(|v| v.as_object().cloned())
+                .is_some_and(|o| o.keys().any(|k| !kept.contains(&k.as_str())))
+        })
+        .count();
+    let areas = rows
+        .iter()
+        .filter(|r| {
+            crate::geometry::feature_parts(r.4, r.2, r.3)
+                .iter()
+                .any(|p| matches!(p, Part::Poly(_)))
+        })
+        .count();
+    let mut lost = Vec::new();
+    if attrs > 0 {
+        lost.push(format!("the attributes of {attrs} features are left out"));
     }
+    if areas > 0 {
+        lost.push(format!("{areas} areas are written as outlines"));
+    }
+    (!lost.is_empty()).then(|| {
+        format!(
+            "GPX holds names, places and lines only: {}. GeoJSON or GeoPackage keeps everything",
+            lost.join("; ")
+        )
+    })
 }
 
-/// Export stored rows (WGS84) to GPX 1.1 XML: points become `<wpt>`, lines and
-/// polygon outlines become `<trk>` segments.
+/// Export stored rows (WGS84) to GPX 1.1 XML: points become `<wpt>` (one per
+/// point of a MultiPoint), lines and polygon outlines `<trk>` segments.
 pub fn export_gpx(rows: &[import::ExportRow<'_>], creator: &str) -> Result<String, GisError> {
     if rows.is_empty() {
         return Err(GisError::InvalidInput(
@@ -198,18 +254,43 @@ pub fn export_gpx(rows: &[import::ExportRow<'_>], creator: &str) -> Result<Strin
     let mut xml = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"{creator_esc}\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n"
     );
+    let element = |tag: &str, text: &str| {
+        if text.trim().is_empty() {
+            String::new()
+        } else {
+            format!("    <{tag}>{}</{tag}>\n", xml_escape(text.trim()))
+        }
+    };
     let mut written = 0usize;
-    for (name, kind, lng, lat, geom_json, _props) in rows {
-        let tracks = geom_json.map(extract_gpx_tracks).unwrap_or_default();
+    for (name, kind, lng, lat, geom_json, props) in rows {
+        let props: serde_json::Value = props
+            .and_then(|p| serde_json::from_str(p).ok())
+            .unwrap_or_default();
+        let (mut points, mut tracks) = (Vec::new(), Vec::new());
+        for part in crate::geometry::feature_parts(*geom_json, *lng, *lat) {
+            match part {
+                Part::Point(x, y) if in_range((x, y)) => points.push((x, y)),
+                Part::Point(..) => {}
+                Part::Line(l) => tracks.push(l),
+                Part::Poly(rings) => tracks.extend(rings),
+            }
+        }
+        for (x, y) in &points {
+            xml.push_str(&format!("  <wpt lat=\"{y:.7}\" lon=\"{x:.7}\">\n"));
+            if let Some(e) = props.get("elevation").and_then(|e| e.as_f64()) {
+                xml.push_str(&format!("    <ele>{e}</ele>\n"));
+            }
+            xml.push_str(&element("name", name));
+            let desc = props.get("description").and_then(|d| d.as_str());
+            xml.push_str(&element("desc", desc.unwrap_or_default()));
+            xml.push_str(&element("type", kind));
+            xml.push_str("  </wpt>\n");
+        }
         if !tracks.is_empty() {
             xml.push_str("  <trk>\n");
-            if !name.trim().is_empty() {
-                xml.push_str(&format!("    <name>{}</name>\n", xml_escape(name.trim())));
-            }
-            if !kind.trim().is_empty() {
-                xml.push_str(&format!("    <type>{}</type>\n", xml_escape(kind.trim())));
-            }
-            for seg in tracks {
+            xml.push_str(&element("name", name));
+            xml.push_str(&element("type", kind));
+            for seg in &tracks {
                 xml.push_str("    <trkseg>\n");
                 for (x, y) in seg {
                     xml.push_str(&format!("      <trkpt lat=\"{y:.7}\" lon=\"{x:.7}\"/>\n"));
@@ -217,16 +298,8 @@ pub fn export_gpx(rows: &[import::ExportRow<'_>], creator: &str) -> Result<Strin
                 xml.push_str("    </trkseg>\n");
             }
             xml.push_str("  </trk>\n");
-            written += 1;
-        } else if in_range((*lng, *lat)) {
-            xml.push_str(&format!("  <wpt lat=\"{lat:.7}\" lon=\"{lng:.7}\">\n"));
-            if !name.trim().is_empty() {
-                xml.push_str(&format!("    <name>{}</name>\n", xml_escape(name.trim())));
-            }
-            if !kind.trim().is_empty() {
-                xml.push_str(&format!("    <type>{}</type>\n", xml_escape(kind.trim())));
-            }
-            xml.push_str("  </wpt>\n");
+        }
+        if !points.is_empty() || !tracks.is_empty() {
             written += 1;
         }
     }
@@ -319,7 +392,11 @@ pub fn parse_gpx(text: &str) -> Result<Vec<RawFeature>, GisError> {
             .name
             .clone()
             .unwrap_or_else(|| format!("waypoint {}", i + 1));
-        out.extend(point_feature(name, (p.x(), p.y()), m));
+        let kind = w.type_.clone().filter(|t| !t.trim().is_empty());
+        out.extend(point_feature(name, (p.x(), p.y()), m).map(|f| RawFeature {
+            kind: kind.unwrap_or(f.kind),
+            ..f
+        }));
     }
     let track_props = |pts: &[gpx::Waypoint], desc: Option<String>, ty: Option<String>| {
         let mut m = serde_json::Map::new();
@@ -437,7 +514,11 @@ fn kml_geometry(
     use kml::types::Geometry as G;
     let xy = |c: &kml::types::Coord| (c.x, c.y);
     match g {
-        G::Point(p) => out.extend(point_feature(name.to_string(), xy(&p.coord), props.clone())),
+        G::Point(p) => {
+            let mut props = props.clone();
+            put(&mut props, "altitude", p.coord.z.filter(|z| *z != 0.0));
+            out.extend(point_feature(name.to_string(), xy(&p.coord), props));
+        }
         G::LineString(l) => {
             let pts: Vec<_> = l.coords.iter().map(xy).collect();
             out.extend(line_feature(name.to_string(), &pts, false, props.clone()));
@@ -447,9 +528,24 @@ fn kml_geometry(
             out.extend(line_feature(name.to_string(), &pts, true, props.clone()));
         }
         G::Polygon(p) => {
-            // Outer ring; holes are not drawn by the canvas yet.
             let pts: Vec<_> = p.outer.coords.iter().map(xy).collect();
-            out.extend(line_feature(name.to_string(), &pts, true, props.clone()));
+            let mut area = line_feature(name.to_string(), &pts, true, props.clone());
+            let holes = p.inner.iter().map(|r| {
+                let pts = r.coords.iter().filter(|c| in_range(xy(c)));
+                pts.map(|c| serde_json::json!([c.x, c.y])).collect()
+            });
+            let holes: Vec<Vec<serde_json::Value>> =
+                holes.filter(|h: &Vec<_>| h.len() >= 3).collect();
+            if let Some(f) = area.as_mut().filter(|_| !holes.is_empty()) {
+                let geom = f.geom_json.as_deref().unwrap_or("null");
+                let mut geom: serde_json::Value =
+                    serde_json::from_str(geom).unwrap_or(serde_json::Value::Null);
+                if let Some(rings) = geom.get_mut("coordinates").and_then(|c| c.as_array_mut()) {
+                    rings.extend(holes.into_iter().map(serde_json::Value::Array));
+                }
+                f.geom_json = Some(geom.to_string());
+            }
+            out.extend(area);
         }
         G::MultiGeometry(m) => {
             for (i, part) in m.geometries.iter().enumerate() {

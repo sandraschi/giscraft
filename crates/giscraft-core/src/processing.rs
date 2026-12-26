@@ -59,7 +59,7 @@ pub fn buffer_features(
     let segments = segments.clamp(8, 256);
     let mut out = Vec::new();
     for f in features {
-        if f.geom_json.is_some() {
+        if !crate::geometry::is_point(f.geom_json.as_deref()) {
             out.push(f.clone());
             continue;
         }

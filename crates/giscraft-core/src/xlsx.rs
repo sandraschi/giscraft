@@ -7,8 +7,8 @@
 //! optional EPSG reprojection to `formats::parse_file(..., Format::Csv, crs)`.
 
 use crate::error::GisError;
-use crate::formats::{parse_file, Format};
-use crate::import::RawFeature;
+use crate::formats::{parse_file_report, Format};
+use crate::import::{Parsed, RawFeature, MAX_FEATURES};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::io::Read;
@@ -17,8 +17,22 @@ use zip::ZipArchive;
 
 /// Maximum uncompressed XML bytes read from one workbook part (16 MiB safety cap).
 const MAX_XML_BYTES: u64 = 16 * 1024 * 1024;
-/// Maximum spreadsheet rows parsed in one import.
-pub const MAX_XLSX_ROWS: usize = 10_005;
+/// Widest sheet read; a wider one is an error, not a cut-off table.
+const MAX_COLUMNS: usize = 1024;
+
+fn broken(what: &str, e: impl std::fmt::Display) -> GisError {
+    GisError::InvalidInput(format!("xlsx {what} is damaged: {e}"))
+}
+
+/// The character of `&amp;`, `&#233;` and the like; the XML reader reports
+/// them apart from the text around them.
+fn entity(r: &quick_xml::events::BytesRef<'_>) -> Option<String> {
+    if let Ok(Some(c)) = r.resolve_char_ref() {
+        return Some(c.to_string());
+    }
+    let name = r.decode().ok()?;
+    quick_xml::escape::resolve_predefined_entity(&name).map(str::to_string)
+}
 
 fn read_zip_text(
     archive: &mut ZipArchive<std::fs::File>,
@@ -42,7 +56,7 @@ fn read_zip_text(
     Ok(Some(text))
 }
 
-fn parse_shared_strings(xml: &str) -> Vec<String> {
+fn parse_shared_strings(xml: &str) -> Result<Vec<String>, GisError> {
     let mut reader = Reader::from_str(xml);
     let mut out = Vec::new();
     let mut in_si = false;
@@ -63,6 +77,9 @@ fn parse_shared_strings(xml: &str) -> Vec<String> {
                     cur.push_str(&s);
                 }
             }
+            Ok(Event::GeneralRef(r)) if in_si && in_t => {
+                cur.push_str(&entity(&r).unwrap_or_default());
+            }
             Ok(Event::End(e)) => match e.local_name().as_ref() {
                 b"t" => in_t = false,
                 b"si" => {
@@ -72,11 +89,12 @@ fn parse_shared_strings(xml: &str) -> Vec<String> {
                 }
                 _ => {}
             },
-            Ok(Event::Eof) | Err(_) => break,
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(broken("text table", e)),
             _ => {}
         }
     }
-    out
+    Ok(out)
 }
 
 /// Convert an Excel cell reference like `"B12"` or `"AA3"` to 0-based column index.
@@ -99,7 +117,7 @@ fn col_index_from_ref(cell_ref: &str) -> Option<usize> {
     }
 }
 
-fn parse_sheet_rows(xml: &str, shared: &[String]) -> Vec<Vec<String>> {
+fn parse_sheet_rows(xml: &str, shared: &[String]) -> Result<Vec<Vec<String>>, GisError> {
     let mut reader = Reader::from_str(xml);
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut cur_row: Vec<String> = Vec::new();
@@ -115,8 +133,10 @@ fn parse_sheet_rows(xml: &str, shared: &[String]) -> Vec<Vec<String>> {
         match reader.read_event() {
             Ok(Event::Start(e)) => match e.local_name().as_ref() {
                 b"row" => {
-                    if rows.len() >= MAX_XLSX_ROWS {
-                        break;
+                    if rows.len() > MAX_FEATURES {
+                        return Err(GisError::InvalidInput(format!(
+                            "too many rows (cap {MAX_FEATURES}): split the sheet"
+                        )));
                     }
                     in_row = true;
                     cur_row.clear();
@@ -148,6 +168,9 @@ fn parse_sheet_rows(xml: &str, shared: &[String]) -> Vec<Vec<String>> {
                     cell_buf.push_str(&s);
                 }
             }
+            Ok(Event::GeneralRef(r)) if in_cell && (in_v || in_t) => {
+                cell_buf.push_str(&entity(&r).unwrap_or_default());
+            }
             Ok(Event::End(e)) => match e.local_name().as_ref() {
                 b"v" => in_v = false,
                 b"t" => in_t = false,
@@ -165,13 +188,19 @@ fn parse_sheet_rows(xml: &str, shared: &[String]) -> Vec<Vec<String>> {
                         cell_buf.clone()
                     };
                     let idx = cell_col.unwrap_or(cur_row.len());
-                    if idx < 256 {
-                        if cur_row.len() <= idx {
-                            cur_row.resize(idx + 1, String::new());
+                    if idx >= MAX_COLUMNS {
+                        if val.trim().is_empty() {
+                            continue;
                         }
-                        if let Some(slot) = cur_row.get_mut(idx) {
-                            *slot = val;
-                        }
+                        return Err(GisError::InvalidInput(format!(
+                            "the sheet has more than {MAX_COLUMNS} columns"
+                        )));
+                    }
+                    if cur_row.len() <= idx {
+                        cur_row.resize(idx + 1, String::new());
+                    }
+                    if let Some(slot) = cur_row.get_mut(idx) {
+                        *slot = val;
                     }
                 }
                 b"row" if in_row => {
@@ -182,15 +211,17 @@ fn parse_sheet_rows(xml: &str, shared: &[String]) -> Vec<Vec<String>> {
                 }
                 _ => {}
             },
-            Ok(Event::Eof) | Err(_) => break,
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(broken("sheet", e)),
             _ => {}
         }
     }
-    rows
+    Ok(rows)
 }
 
 fn csv_escape(cell: &str) -> String {
-    if cell.contains(',') || cell.contains('"') || cell.contains('\n') || cell.contains('\r') {
+    // Every possible delimiter, so a title with semicolons stays one cell.
+    if cell.contains([',', ';', '\t', '|', '"', '\n', '\r']) {
         format!("\"{}\"", cell.replace('"', "\"\""))
     } else {
         cell.to_string()
@@ -204,6 +235,15 @@ pub fn read_xlsx(
     sheet_index: Option<usize>,
     crs: Option<u16>,
 ) -> Result<Vec<RawFeature>, GisError> {
+    read_xlsx_report(path, sheet_index, crs).map(|p| p.features)
+}
+
+/// [`read_xlsx`] with what was left out, in plain words, for the user.
+pub fn read_xlsx_report(
+    path: &Path,
+    sheet_index: Option<usize>,
+    crs: Option<u16>,
+) -> Result<Parsed, GisError> {
     if !path.is_file() {
         return Err(GisError::InvalidInput(format!(
             "xlsx file not found: {}",
@@ -216,7 +256,7 @@ pub fn read_xlsx(
         .map_err(|e| GisError::InvalidInput(format!("not a valid .xlsx archive: {e}")))?;
 
     let shared = match read_zip_text(&mut archive, "xl/sharedStrings.xml")? {
-        Some(xml) => parse_shared_strings(&xml),
+        Some(xml) => parse_shared_strings(&xml)?,
         None => Vec::new(),
     };
     let idx = sheet_index.unwrap_or(1).max(1);
@@ -225,7 +265,7 @@ pub fn read_xlsx(
         GisError::InvalidInput(format!("worksheet '{sheet_path}' not found in xlsx"))
     })?;
 
-    let rows = parse_sheet_rows(&sheet_xml, &shared);
+    let rows = parse_sheet_rows(&sheet_xml, &shared)?;
     if rows.len() < 2 {
         return Err(GisError::InvalidInput(
             "xlsx sheet needs a header row and at least one data row".to_string(),
@@ -244,7 +284,7 @@ pub fn read_xlsx(
         }
         csv.push('\n');
     }
-    parse_file(&csv, Format::Csv, crs)
+    parse_file_report(&csv, Format::Csv, crs)
 }
 
 #[cfg(test)]

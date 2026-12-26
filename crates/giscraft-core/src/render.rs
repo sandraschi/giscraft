@@ -3,6 +3,7 @@
 //! no UI dependency, so the CLI/MCP `export.png`, the web preview and tests all
 //! draw the same picture. Tile failures are counted and reported, never hidden.
 use crate::error::GisError;
+use crate::geometry::{feature_parts, Part};
 use crate::tiles;
 use crate::triangulate;
 
@@ -81,55 +82,6 @@ pub struct Raster {
 pub const MAX_SIZE: u32 = 4096;
 const BACKGROUND: (u8, u8, u8) = (5, 5, 7);
 
-enum Geom {
-    Line(Vec<(f64, f64)>),
-    /// Closed rings, the outer one first, then holes.
-    Poly(Vec<Vec<(f64, f64)>>),
-}
-
-fn points(v: &serde_json::Value) -> Option<Vec<(f64, f64)>> {
-    Some(
-        v.as_array()?
-            .iter()
-            .filter_map(|p| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()?)))
-            .filter(|(lng, lat)| (-180.0..=180.0).contains(lng) && (-90.0..=90.0).contains(lat))
-            .collect(),
-    )
-}
-
-/// The rings of GeoJSON Polygon coordinates, closed; the outer ring first.
-/// None when the outer ring has fewer than three points; bad holes are
-/// left out.
-pub fn polygon_rings(coords: &serde_json::Value) -> Option<Vec<Vec<(f64, f64)>>> {
-    let mut rings: Vec<Vec<(f64, f64)>> = Vec::new();
-    for (i, r) in coords.as_array()?.iter().enumerate() {
-        let mut pts = points(r).unwrap_or_default();
-        if pts.len() < 3 {
-            if i == 0 {
-                return None;
-            }
-            continue;
-        }
-        if pts.first() != pts.last() {
-            if let Some(f) = pts.first().copied() {
-                pts.push(f);
-            }
-        }
-        rings.push(pts);
-    }
-    (!rings.is_empty()).then_some(rings)
-}
-
-fn parse_geom(raw: Option<&str>) -> Option<Geom> {
-    let v: serde_json::Value = serde_json::from_str(raw?).ok()?;
-    let coords = v.get("coordinates")?;
-    match v.get("type").and_then(|t| t.as_str())? {
-        "Polygon" => polygon_rings(coords).map(Geom::Poly),
-        "LineString" => points(coords).filter(|p| p.len() >= 2).map(Geom::Line),
-        _ => None,
-    }
-}
-
 fn style<'s>(styles: &'s [LayerStyle], id: &str) -> Option<&'s LayerStyle> {
     styles.iter().find(|s| s.id == id)
 }
@@ -168,13 +120,10 @@ pub fn fit(
             continue;
         }
         add(f.lng, f.lat);
-        let pts = match parse_geom(f.geom_json) {
-            Some(Geom::Line(pts)) => pts,
-            Some(Geom::Poly(mut rings)) => rings.swap_remove(0),
-            None => Vec::new(),
-        };
-        for (lng, lat) in pts {
-            add(lng, lat);
+        for part in feature_parts(f.geom_json, f.lng, f.lat) {
+            for (lng, lat) in part.outline() {
+                add(lng, lat);
+            }
         }
     }
     if !any {
@@ -375,34 +324,36 @@ pub fn render(
             .unwrap_or((4.0, 2.0, 1.0));
         stats.features_drawn += 1;
         let mut px = std::collections::HashSet::new();
-        match parse_geom(f.geom_json) {
-            Some(Geom::Poly(rings)) => {
-                let (ring, idx) = triangulate::fill(&rings);
-                for t in idx.as_chunks::<3>().0 {
-                    if let (Some(a), Some(b), Some(c)) =
-                        (ring.get(t[0]), ring.get(t[1]), ring.get(t[2]))
-                    {
-                        cv.tri(
-                            proj(a.0, a.1),
-                            proj(b.0, b.1),
-                            proj(c.0, c.1),
-                            col,
-                            0.35 * opacity,
-                        );
+        for part in feature_parts(f.geom_json, f.lng, f.lat) {
+            match part {
+                Part::Poly(rings) => {
+                    let (ring, idx) = triangulate::fill(&rings);
+                    for t in idx.as_chunks::<3>().0 {
+                        if let (Some(a), Some(b), Some(c)) =
+                            (ring.get(t[0]), ring.get(t[1]), ring.get(t[2]))
+                        {
+                            cv.tri(
+                                proj(a.0, a.1),
+                                proj(b.0, b.1),
+                                proj(c.0, c.1),
+                                col,
+                                0.35 * opacity,
+                            );
+                        }
+                    }
+                    for w in rings.iter().flat_map(|r| r.windows(2)) {
+                        Canvas::seg(&mut px, proj(w[0].0, w[0].1), proj(w[1].0, w[1].1), width);
                     }
                 }
-                for w in rings.iter().flat_map(|r| r.windows(2)) {
-                    Canvas::seg(&mut px, proj(w[0].0, w[0].1), proj(w[1].0, w[1].1), width);
+                Part::Line(pts) => {
+                    for w in pts.windows(2) {
+                        Canvas::seg(&mut px, proj(w[0].0, w[0].1), proj(w[1].0, w[1].1), width);
+                    }
                 }
-            }
-            Some(Geom::Line(pts)) => {
-                for w in pts.windows(2) {
-                    Canvas::seg(&mut px, proj(w[0].0, w[0].1), proj(w[1].0, w[1].1), width);
+                Part::Point(lng, lat) => {
+                    let (cx, cy) = proj(lng, lat);
+                    Canvas::stamp(&mut px, cx, cy, radius);
                 }
-            }
-            None => {
-                let (cx, cy) = proj(f.lng, f.lat);
-                Canvas::stamp(&mut px, cx, cy, radius);
             }
         }
         cv.paint(&px, col, opacity);

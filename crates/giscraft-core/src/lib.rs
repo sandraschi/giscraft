@@ -15,12 +15,14 @@ pub mod bearing_lens;
 pub mod classify;
 pub mod control;
 pub mod crs;
+mod csv;
 pub mod doppler;
 pub mod error;
 pub mod feeds;
 pub mod formats;
 pub mod geo;
 pub mod geocode;
+pub mod geometry;
 pub mod gpkg;
 pub mod hillshade;
 pub mod i18n;
@@ -182,6 +184,12 @@ fn encode(op: &str, result: Result<Value, GisError>) -> Value {
     }
 }
 
+/// True when the caller named an output layer (then an existing one is an
+/// error; a made-up id moves on to the next free one).
+fn given(id: &Option<String>) -> bool {
+    id.as_deref().is_some_and(|s| !s.trim().is_empty())
+}
+
 /// Core dispatch is stateless: it has no project to report on or change. Ops that need
 /// the project store live in the store-backed front ends (giscraft-mcp, the app).
 /// Answering here with invented data would be a lie, so say so with a typed error.
@@ -299,8 +307,8 @@ pub async fn dispatch(cmd: Command) -> Value {
             if path.trim().is_empty() {
                 return json!({"error": "invalid input: path must not be empty", "op": "layer.import"});
             }
-            let text = match tokio::fs::read_to_string(path.trim()).await {
-                Ok(t) => t,
+            let bytes = match tokio::fs::read(path.trim()).await {
+                Ok(b) => b,
                 Err(e) => {
                     return json!({"error": format!("read failed: {e}"), "op": "layer.import"});
                 }
@@ -333,9 +341,16 @@ pub async fn dispatch(cmd: Command) -> Value {
                 },
                 None => None,
             };
-            let feats = formats::parse_file(&text, kind, crs_code);
-            let feats = match feats {
-                Ok(f) => f,
+            let parsed = formats::decode_text(&bytes, kind).and_then(|(text, guess)| {
+                let mut p = formats::parse_file_report(&text, kind, crs_code)?;
+                p.notes.extend(guess);
+                Ok(p)
+            });
+            let import::Parsed {
+                features: feats,
+                notes,
+            } = match parsed {
+                Ok(p) => p,
                 Err(e) => return json!({"error": e.to_string(), "op": "layer.import"}),
             };
             let stem = std::path::Path::new(path.trim())
@@ -343,6 +358,7 @@ pub async fn dispatch(cmd: Command) -> Value {
                 .and_then(|s| s.to_str())
                 .unwrap_or("import")
                 .to_string();
+            let chosen = given(&layer_id);
             let slug: String = layer_id.unwrap_or_else(|| {
                 stem.chars()
                     .map(|c| {
@@ -378,7 +394,7 @@ pub async fn dispatch(cmd: Command) -> Value {
                     h
                 })
                 .collect();
-            json!({"layer": slug, "name": stem, "count": hits.len(), "hits": hits})
+            json!({"layer": slug, "chosen_id": chosen, "name": stem, "count": hits.len(), "hits": hits, "notes": notes})
         }
         Command::ProcessingBuffer {
             layer_id,
@@ -471,6 +487,7 @@ pub async fn dispatch(cmd: Command) -> Value {
                 Ok(f) => f,
                 Err(e) => return json!({"error": e.to_string(), "op": "wkt.show"}),
             };
+            let chosen = given(&layer_id);
             let layer = match layer_id {
                 Some(id) if !id.trim().is_empty() => id.trim().to_string(),
                 _ => "wkt".to_string(),
@@ -488,6 +505,7 @@ pub async fn dispatch(cmd: Command) -> Value {
             json!({
                 "op": "wkt.show",
                 "layer": layer.clone(),
+                "chosen_id": chosen,
                 "name": layer,
                 "count": hits.len(),
                 "hits": hits,
@@ -513,6 +531,7 @@ pub async fn dispatch(cmd: Command) -> Value {
                     Ok(f) => f,
                     Err(e) => return json!({"error": e.to_string(), "op": "processing.grid"}),
                 };
+            let chosen = given(&output_layer);
             let out_id = match output_layer {
                 Some(id) if !id.trim().is_empty() => id.trim().to_string(),
                 _ => {
@@ -534,6 +553,7 @@ pub async fn dispatch(cmd: Command) -> Value {
             json!({
                 "op": "processing.grid",
                 "layer": out_id,
+                "chosen_id": chosen,
                 "name": out_id,
                 "count": hits.len(),
                 "hits": hits,
@@ -547,6 +567,7 @@ pub async fn dispatch(cmd: Command) -> Value {
             if source_layer.trim().is_empty() || target_layer.trim().is_empty() {
                 return json!({"error": "invalid input: source_layer and target_layer must not be empty", "op": "processing.nearest"});
             }
+            let chosen = given(&output_layer);
             let out_id = match output_layer {
                 Some(id) if !id.trim().is_empty() => id.trim().to_string(),
                 _ => format!("{source_layer}-nearest"),
@@ -555,6 +576,7 @@ pub async fn dispatch(cmd: Command) -> Value {
                 "op": "processing.nearest",
                 "source_layer": source_layer,
                 "target_layer": target_layer,
+                "chosen_id": chosen,
                 "output_layer": out_id,
                 "note": "Core validation ok: persistence performed by L2 store or app control handler"
             })
@@ -652,6 +674,7 @@ pub async fn dispatch(cmd: Command) -> Value {
                 format!("[[{}]]", inner.join(","))
             };
             let geojson = format!("{{\"type\":\"{geom_kind}\",\"coordinates\":{coords}}}");
+            let chosen = given(&output_layer);
             let out_id = match output_layer {
                 Some(id) if !id.trim().is_empty() => id.trim().to_string(),
                 _ => format!("geodesic-{shape}"),
@@ -660,6 +683,7 @@ pub async fn dispatch(cmd: Command) -> Value {
             json!({
                 "op": "processing.geodesic",
                 "layer": out_id,
+                "chosen_id": chosen,
                 "name": out_id,
                 "count": 1,
                 "hits": [{"name": out_id, "kind": "way", "lng": cx, "lat": cy, "geom": serde_json::from_str::<Value>(&geojson).unwrap_or(Value::Null)}],
@@ -725,6 +749,7 @@ pub async fn dispatch(cmd: Command) -> Value {
                 Ok(r) => r,
                 Err(e) => return json!({"error": e.to_string(), "op": "doppler.locate"}),
             };
+            let chosen = given(&output_layer);
             let out_id = match output_layer {
                 Some(id) if !id.trim().is_empty() => id.trim().to_string(),
                 _ => "doppler-hits".to_string(),
@@ -739,6 +764,7 @@ pub async fn dispatch(cmd: Command) -> Value {
             json!({
                 "op": "doppler.locate",
                 "layer": out_id,
+                "chosen_id": chosen,
                 "name": out_id,
                 "count": hits.len(),
                 "hits": hits,

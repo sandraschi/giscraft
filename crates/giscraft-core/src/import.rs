@@ -4,9 +4,17 @@
 //! Overpass, and geocoding all land as the same `RawFeature`.
 use crate::error::GisError;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// Most features one import takes; more is an error, never a cut-off file.
+pub const MAX_FEATURES: usize = 50_000;
+
+/// The name of a feature that has none.
+const UNNAMED: &str = "(unnamed)";
 
 /// One parsed feature, ready for the store. `geom_json` carries full
-/// geometry for lines/polygons; points keep None and use lng/lat.
+/// geometry for lines, polygons, Multi* and points with a height; plain
+/// points keep None and use lng/lat.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RawFeature {
     /// Attributes as a JSON object (properties, CSV columns, OSM tags).
@@ -17,6 +25,14 @@ pub struct RawFeature {
     pub lng: f64,
     pub lat: f64,
     pub geom_json: Option<String>,
+}
+
+/// What a file gave: its features, and in plain words anything that was left
+/// out or changed. Callers show the notes to the user.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Parsed {
+    pub features: Vec<RawFeature>,
+    pub notes: Vec<String>,
 }
 
 fn centroid(coords: &[(f64, f64)]) -> Option<(f64, f64)> {
@@ -30,21 +46,42 @@ fn centroid(coords: &[(f64, f64)]) -> Option<(f64, f64)> {
     Some((sx / n, sy / n))
 }
 
-fn valid(lng: f64, lat: f64) -> bool {
+pub(crate) fn valid(lng: f64, lat: f64) -> bool {
     lng.is_finite()
         && lat.is_finite()
         && (-180.0..=180.0).contains(&lng)
         && (-90.0..=90.0).contains(&lat)
 }
 
-/// Parse a GeoJSON `FeatureCollection` (or single `Feature`).
-/// Supports Point, LineString, Polygon. Multi* and foreign members are a
-/// typed error, not a silent skip: callers and users must know what was
-/// left out. Cap: 10,000 features.
+const GEOMETRY_TYPES: [&str; 7] = [
+    "Point",
+    "MultiPoint",
+    "LineString",
+    "MultiLineString",
+    "Polygon",
+    "MultiPolygon",
+    "GeometryCollection",
+];
+
+/// Parse a GeoJSON `FeatureCollection`, `Feature` or bare geometry.
+/// See [`parse_geojson_report`], which also says what was left out.
 pub fn parse_geojson(text: &str) -> Result<Vec<RawFeature>, GisError> {
-    let v: serde_json::Value = serde_json::from_str(text)
+    parse_geojson_report(text).map(|p| p.features)
+}
+
+/// Every geometry type is read; a GeometryCollection becomes one feature per
+/// part. Features without a place (null or empty geometry) are skipped and
+/// counted. A broken coordinate is an error that names the feature.
+pub fn parse_geojson_report(text: &str) -> Result<Parsed, GisError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let v: Value = serde_json::from_str(text)
         .map_err(|e| GisError::InvalidInput(format!("bad GeoJSON: {e}")))?;
-    let feats = match v.get("type").and_then(|t| t.as_str()) {
+    parse_geojson_value(&v)
+}
+
+pub(crate) fn parse_geojson_value(v: &Value) -> Result<Parsed, GisError> {
+    let single;
+    let feats: &[Value] = match v.get("type").and_then(|t| t.as_str()) {
         Some("FeatureCollection") => {
             v.get("features")
                 .and_then(|f| f.as_array())
@@ -52,8 +89,10 @@ pub fn parse_geojson(text: &str) -> Result<Vec<RawFeature>, GisError> {
                     GisError::InvalidInput("FeatureCollection without features[]".to_string())
                 })?
         }
-        Some("Feature") => {
-            return single_feature(&v).map(|f| vec![f]);
+        Some("Feature") => std::slice::from_ref(v),
+        Some(t) if GEOMETRY_TYPES.contains(&t) => {
+            single = [serde_json::json!({"type": "Feature", "properties": null, "geometry": v})];
+            &single
         }
         Some(other) => {
             return Err(GisError::InvalidInput(format!(
@@ -66,109 +105,202 @@ pub fn parse_geojson(text: &str) -> Result<Vec<RawFeature>, GisError> {
             ));
         }
     };
-    if feats.len() > 10_000 {
-        return Err(GisError::InvalidInput(format!(
-            "too many features ({}, cap 10000): split the file",
-            feats.len()
-        )));
-    }
-    let mut out = Vec::new();
+    let mut out = Parsed::default();
+    let (mut placeless, mut split) = (0_usize, 0_usize);
     for (i, f) in feats.iter().enumerate() {
-        match single_feature(f) {
-            Ok(feat) => out.push(feat),
-            Err(e) => {
-                return Err(GisError::InvalidInput(format!("feature {i}: {e}")));
-            }
+        let parts = features_of(f).map_err(|e| match e {
+            GisError::InvalidInput(m) => GisError::InvalidInput(format!("feature {i}: {m}")),
+            other => other,
+        })?;
+        match parts.len() {
+            0 => placeless += 1,
+            1 => {}
+            _ => split += 1,
         }
+        out.features.extend(parts);
+        if out.features.len() > MAX_FEATURES {
+            return Err(GisError::InvalidInput(format!(
+                "too many features (cap {MAX_FEATURES}): split the file"
+            )));
+        }
+    }
+    if placeless > 0 {
+        if out.features.is_empty() {
+            return Err(GisError::InvalidInput(format!(
+                "none of the {placeless} features has a place on the map"
+            )));
+        }
+        out.notes.push(format!(
+            "{placeless} features without a place on the map were skipped"
+        ));
+    }
+    if split > 0 {
+        out.notes.push(format!(
+            "{split} geometry collections became one feature per part"
+        ));
     }
     Ok(out)
 }
 
-fn single_feature(f: &serde_json::Value) -> Result<RawFeature, GisError> {
-    // Every property is kept (name is also kept as the feature name).
-    let props = f
-        .get("properties")
-        .filter(|p| p.as_object().is_some_and(|o| !o.is_empty()))
-        .map(|p| p.to_string());
-    let name = f
-        .get("properties")
-        .and_then(|p| p.get("name"))
-        .and_then(|n| n.as_str())
-        .unwrap_or("(unnamed)")
-        .to_string();
+/// A property as a name: text as it is, a number or yes/no written out.
+fn as_name(v: &Value) -> Option<String> {
+    match v {
+        Value::String(s) if !s.trim().is_empty() => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => None,
+    }
+}
+
+/// The features of one GeoJSON Feature: none when it has no place, several
+/// for a GeometryCollection.
+fn features_of(f: &Value) -> Result<Vec<RawFeature>, GisError> {
     let geom = f
         .get("geometry")
         .ok_or_else(|| GisError::InvalidInput("feature without geometry".to_string()))?;
+    // Every property is kept (name and kind are also the feature's own).
+    let mut props = f
+        .get("properties")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(id) = f.get("id").filter(|v| v.is_string() || v.is_number()) {
+        props.entry("id").or_insert_with(|| id.clone());
+    }
+    let name = props
+        .get("name")
+        .and_then(as_name)
+        .unwrap_or_else(|| UNNAMED.to_string());
+    let kind = props
+        .get("kind")
+        .and_then(Value::as_str)
+        .filter(|k| !k.trim().is_empty())
+        .map(str::to_string);
+    let props = (!props.is_empty()).then(|| Value::Object(props).to_string());
+    let mut geoms = Vec::new();
+    collect_geometries(geom, 0, &mut geoms)?;
+    let many = geoms.len() > 1;
+    let mut out = Vec::new();
+    for (i, (ty, coords)) in geoms.into_iter().enumerate() {
+        let Some((lng, lat)) = centroid(&check(ty, coords)?) else {
+            continue;
+        };
+        let has_height = ty == "Point" && coords.as_array().is_some_and(|c| c.len() > 2);
+        out.push(RawFeature {
+            name: if many {
+                format!("{name} (part {})", i + 1)
+            } else {
+                name.clone()
+            },
+            kind: kind.clone().unwrap_or_else(|| {
+                if ty.ends_with("Point") {
+                    "point".to_string()
+                } else {
+                    "way".to_string()
+                }
+            }),
+            lng,
+            lat,
+            geom_json: (ty != "Point" || has_height)
+                .then(|| serde_json::json!({"type": ty, "coordinates": coords}).to_string()),
+            props: props.clone(),
+        });
+    }
+    Ok(out)
+}
+
+/// Flatten a geometry to (type, coordinates) pairs; collections may nest.
+fn collect_geometries<'a>(
+    geom: &'a Value,
+    depth: usize,
+    out: &mut Vec<(&'a str, &'a Value)>,
+) -> Result<(), GisError> {
     if geom.is_null() {
-        return Err(GisError::InvalidInput("null geometry".to_string()));
+        return Ok(());
     }
     let ty = geom
         .get("type")
         .and_then(|t| t.as_str())
         .ok_or_else(|| GisError::InvalidInput("geometry without type".to_string()))?;
+    if !GEOMETRY_TYPES.contains(&ty) {
+        return Err(GisError::InvalidInput(format!("unknown geometry {ty}")));
+    }
+    if ty == "GeometryCollection" {
+        if depth > 8 {
+            return Err(GisError::InvalidInput(
+                "geometry collections nested too deep".to_string(),
+            ));
+        }
+        for g in geom
+            .get("geometries")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            collect_geometries(g, depth + 1, out)?;
+        }
+        return Ok(());
+    }
     let coords = geom
         .get("coordinates")
         .ok_or_else(|| GisError::InvalidInput("geometry without coordinates".to_string()))?;
+    if !coords.as_array().is_some_and(Vec::is_empty) {
+        out.push((ty, coords));
+    }
+    Ok(())
+}
+
+/// Check every position; returns the points the centre is taken from (areas:
+/// the outer rings), empty for an empty geometry.
+fn check(ty: &str, coords: &Value) -> Result<Vec<(f64, f64)>, GisError> {
+    let list = || {
+        coords
+            .as_array()
+            .ok_or_else(|| GisError::InvalidInput(format!("{ty} coordinates are not an array")))
+    };
     match ty {
-        "Point" => {
-            let (lng, lat) = pair(coords)?;
-            Ok(RawFeature {
-                name,
-                kind: "point".to_string(),
-                lng,
-                lat,
-                geom_json: None,
-                props: props.clone(),
-            })
-        }
-        "LineString" => {
-            let line = line_coords(coords)?;
-            let (clng, clat) = centroid(&line)
-                .ok_or_else(|| GisError::InvalidInput("empty LineString".to_string()))?;
-            Ok(RawFeature {
-                name,
-                kind: "way".to_string(),
-                lng: clng,
-                lat: clat,
-                geom_json: Some(
-                    serde_json::json!({"type": "LineString", "coordinates": coords}).to_string(),
-                ),
-                props: props.clone(),
-            })
-        }
-        "Polygon" => {
-            let ring = coords
-                .get(0)
-                .and_then(|r| r.as_array())
-                .ok_or_else(|| GisError::InvalidInput("empty Polygon".to_string()))?;
-            let mut pts = Vec::new();
-            for pt in ring {
-                let (lng, lat) = pair(pt)?;
-                pts.push((lng, lat));
+        "Point" => Ok(vec![pair(coords)?]),
+        "MultiPoint" => list()?.iter().map(pair).collect(),
+        "LineString" => line_coords(coords),
+        "Polygon" => polygon(coords),
+        _ => {
+            let each = if ty == "MultiLineString" {
+                line_coords
+            } else {
+                polygon
+            };
+            let mut all = Vec::new();
+            for part in list()? {
+                all.extend(each(part)?);
             }
-            if pts.len() < 3 {
-                return Err(GisError::InvalidInput("Polygon ring too short".to_string()));
-            }
-            let (clng, clat) = centroid(&pts)
-                .ok_or_else(|| GisError::InvalidInput("empty Polygon".to_string()))?;
-            Ok(RawFeature {
-                name,
-                kind: "way".to_string(),
-                lng: clng,
-                lat: clat,
-                geom_json: Some(
-                    serde_json::json!({"type": "Polygon", "coordinates": coords}).to_string(),
-                ),
-                props: props.clone(),
-            })
+            Ok(all)
         }
-        other => Err(GisError::InvalidInput(format!(
-            "unsupported geometry {other} (Point/LineString/Polygon only)"
-        ))),
     }
 }
 
-fn pair(v: &serde_json::Value) -> Result<(f64, f64), GisError> {
+fn polygon(coords: &Value) -> Result<Vec<(f64, f64)>, GisError> {
+    let rings = coords
+        .as_array()
+        .ok_or_else(|| GisError::InvalidInput("empty Polygon".to_string()))?;
+    let mut outer = Vec::new();
+    for (i, ring) in rings.iter().enumerate() {
+        let pts = ring
+            .as_array()
+            .ok_or_else(|| GisError::InvalidInput("Polygon ring is not an array".to_string()))?
+            .iter()
+            .map(pair)
+            .collect::<Result<Vec<_>, _>>()?;
+        if pts.len() < 3 {
+            return Err(GisError::InvalidInput("Polygon ring too short".to_string()));
+        }
+        if i == 0 {
+            outer = pts;
+        }
+    }
+    Ok(outer)
+}
+
+fn pair(v: &Value) -> Result<(f64, f64), GisError> {
     let arr = v
         .as_array()
         .ok_or_else(|| GisError::InvalidInput("position is not an array".to_string()))?;
@@ -188,7 +320,7 @@ fn pair(v: &serde_json::Value) -> Result<(f64, f64), GisError> {
     Ok((lng, lat))
 }
 
-fn line_coords(v: &serde_json::Value) -> Result<Vec<(f64, f64)>, GisError> {
+fn line_coords(v: &Value) -> Result<Vec<(f64, f64)>, GisError> {
     let arr = v
         .as_array()
         .ok_or_else(|| GisError::InvalidInput("LineString coordinates not an array".to_string()))?;
@@ -197,22 +329,18 @@ fn line_coords(v: &serde_json::Value) -> Result<Vec<(f64, f64)>, GisError> {
             "LineString needs 2+ positions".to_string(),
         ));
     }
-    let mut out = Vec::new();
-    for pt in arr {
-        out.push(pair(pt)?);
-    }
-    Ok(out)
+    arr.iter().map(pair).collect()
 }
 
-/// Parse delimited text (CSV/TSV/semicolon). Header row required; longitude
-/// and latitude columns are auto-detected case-insensitively from
-/// lng/lon/long/x and lat/y (override with explicit names). Cap: 10,000 rows.
+/// Parse delimited text (comma, semicolon, tab or bar). Header row required;
+/// longitude and latitude columns are found case-insensitively from
+/// lng/lon/long/x and lat/y (override with explicit names).
 pub fn parse_csv(
     text: &str,
     lng_col: Option<&str>,
     lat_col: Option<&str>,
 ) -> Result<Vec<RawFeature>, GisError> {
-    parse_csv_with(text, lng_col, lat_col, &|x, y| Ok((x, y)))
+    parse_csv_with(text, lng_col, lat_col, &|x, y| Ok((x, y))).map(|p| p.features)
 }
 
 /// CSV with a coordinate transform applied to every row before the range
@@ -224,128 +352,18 @@ pub fn parse_csv_with(
     lng_col: Option<&str>,
     lat_col: Option<&str>,
     xform: XForm<'_>,
-) -> Result<Vec<RawFeature>, GisError> {
-    let mut lines = text.lines();
-    let header = lines
-        .next()
-        .ok_or_else(|| GisError::InvalidInput("empty file (need a header row)".to_string()))?;
-    let delim = if header.contains(';') && !header.contains(',') {
-        ';'
-    } else if header.contains('\t') {
-        '\t'
-    } else {
-        ','
-    };
-    let heads: Vec<String> = header
-        .split(delim)
-        .map(|h| h.trim().trim_matches('"').to_string())
-        .collect();
-    let find = |want: &[&str], fallback: Option<&str>| -> Result<usize, GisError> {
-        if let Some(name) = fallback {
-            if name.trim().is_empty() {
-                return Err(GisError::InvalidInput(
-                    "column override must not be empty".to_string(),
-                ));
-            }
-            return heads
-                .iter()
-                .position(|h| h.eq_ignore_ascii_case(name.trim()))
-                .ok_or_else(|| GisError::InvalidInput(format!("column '{name}' not found")));
-        }
-        heads
-            .iter()
-            .position(|h| want.iter().any(|w| h.eq_ignore_ascii_case(w)))
-            .ok_or_else(|| {
-                GisError::InvalidInput(
-                    "no longitude/latitude columns found (want lng/lon/long/x + lat/y)".to_string(),
-                )
-            })
-    };
-    let lng_i = find(&["lng", "lon", "long", "x", "longitude"], lng_col)?;
-    let lat_i = find(&["lat", "y", "latitude"], lat_col)?;
-    let name_i = heads.iter().position(|h| {
-        ["name", "title", "label", "id"]
-            .iter()
-            .any(|w| h.eq_ignore_ascii_case(w))
-    });
-    let mut out = Vec::new();
-    for (n, line) in lines.enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        if out.len() >= 10_000 {
-            return Err(GisError::InvalidInput(
-                "too many rows (cap 10000): split the file".to_string(),
-            ));
-        }
-        let cells: Vec<&str> = line.split(delim).collect();
-        let get = |i: usize| -> Result<&str, GisError> {
-            cells
-                .get(i)
-                .map(|s| s.trim().trim_matches('"'))
-                .ok_or_else(|| GisError::InvalidInput(format!("row {}: missing column {i}", n + 2)))
-        };
-        let lng: f64 = get(lng_i)?
-            .parse()
-            .map_err(|_| GisError::InvalidInput(format!("row {}: bad longitude", n + 2)))?;
-        let lat: f64 = get(lat_i)?
-            .parse()
-            .map_err(|_| GisError::InvalidInput(format!("row {}: bad latitude", n + 2)))?;
-        let (lng, lat) =
-            xform(lng, lat).map_err(|e| GisError::InvalidInput(format!("row {}: {e}", n + 2)))?;
-        if !valid(lng, lat) {
-            return Err(GisError::InvalidInput(format!(
-                "row {}: out of range {lng},{lat} (projected coordinates? give their EPSG code, e.g. EPSG:31256)",
-                n + 2
-            )));
-        }
-        let name = name_i
-            .and_then(|i| cells.get(i))
-            .map(|s| s.trim().trim_matches('"').to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("row {}", n + 2));
-        // Every other column becomes an attribute; numbers stay numbers so
-        // graduated styles can use them.
-        let mut attrs = serde_json::Map::new();
-        for (ci, head) in heads.iter().enumerate() {
-            if ci == lng_i || ci == lat_i || head.is_empty() {
-                continue;
-            }
-            let Some(raw) = cells.get(ci).map(|s| s.trim().trim_matches('"')) else {
-                continue;
-            };
-            if raw.is_empty() {
-                continue;
-            }
-            let value = match raw.parse::<f64>() {
-                Ok(v) if v.is_finite() => serde_json::json!(v),
-                _ => serde_json::json!(raw),
-            };
-            attrs.insert(head.clone(), value);
-        }
-        let props = (!attrs.is_empty()).then(|| serde_json::Value::Object(attrs).to_string());
-        out.push(RawFeature {
-            name,
-            kind: "point".to_string(),
-            lng,
-            lat,
-            geom_json: None,
-            props,
-        });
-    }
-    if out.is_empty() {
-        return Err(GisError::InvalidInput("no data rows".to_string()));
-    }
-    Ok(out)
+) -> Result<Parsed, GisError> {
+    crate::csv::parse(text, lng_col, lat_col, xform)
 }
 
-/// Serialize stored features as a GeoJSON FeatureCollection (point features
-/// without `geom_json` become Points; `geom_json` passes through verbatim
-/// after a validity check).
 /// One feature for [`export_geojson`]: name, kind, lng, lat, geometry JSON,
 /// attributes JSON.
 pub type ExportRow<'a> = (&'a str, &'a str, f64, f64, Option<&'a str>, Option<&'a str>);
 
+/// Serialize stored features as a GeoJSON FeatureCollection (point features
+/// without `geom_json` become Points; `geom_json` passes through verbatim
+/// after a validity check). Name and kind are written as properties, except
+/// where that would overwrite an attribute that says something else.
 pub fn export_geojson(pairs: &[ExportRow<'_>]) -> Result<String, GisError> {
     let mut feats = Vec::new();
     for (name, kind, lng, lat, geom, props) in pairs {
@@ -361,13 +379,19 @@ pub fn export_geojson(pairs: &[ExportRow<'_>]) -> Result<String, GisError> {
                 serde_json::json!({"type": "Point", "coordinates": [lng, lat]})
             }
         };
-        // Stored attributes first, then name and kind (which win).
         let mut properties = props
-            .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
+            .and_then(|p| serde_json::from_str::<Value>(p).ok())
             .and_then(|v| v.as_object().cloned())
             .unwrap_or_default();
-        properties.insert("name".to_string(), serde_json::json!(name));
-        properties.insert("kind".to_string(), serde_json::json!(kind));
+        let same = |v: &Value| as_name(v).as_deref() == Some(*name);
+        if *name != UNNAMED && !properties.get("name").is_some_and(same) {
+            properties.insert("name".to_string(), serde_json::json!(name));
+        }
+        let generic = ["point", "way", "polygon", "node"].contains(kind);
+        let keep = |v: &Value| !v.is_null() && (generic || !v.is_string());
+        if !properties.get("kind").is_some_and(keep) {
+            properties.insert("kind".to_string(), serde_json::json!(kind));
+        }
         feats.push(serde_json::json!({
             "type": "Feature",
             "properties": properties,
@@ -453,7 +477,7 @@ mod tests {
     fn geojson_rejects_garbage_and_exotics() {
         assert!(parse_geojson("not json").is_err());
         assert!(parse_geojson(r#"{"type":"FeatureCollection"}"#).is_err());
-        assert!(parse_geojson(r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"MultiPoint","coordinates":[[16.3,48.2]]}}]}"#).is_err());
+        assert!(parse_geojson(r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Blob","coordinates":[[16.3,48.2]]}}]}"#).is_err());
         assert!(parse_geojson(r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[999.0,48.2]}}]}"#).is_err());
     }
 

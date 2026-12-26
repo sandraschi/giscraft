@@ -6,14 +6,17 @@
 //! `#![forbid(unsafe_code)]`, panic-free.
 
 use crate::error::GisError;
-use crate::import::{ExportRow, RawFeature};
+use crate::import::{ExportRow, Parsed, RawFeature};
 use rusqlite::{params, types::ValueRef, Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::path::Path;
 
 /// Maximum features read in one GeoPackage table import.
-pub const MAX_GPKG_FEATURES: usize = 50_000;
+pub const MAX_GPKG_FEATURES: usize = crate::import::MAX_FEATURES;
+
+/// The columns of a table this program wrote (see [`write_gpkg`]).
+const OWN_COLUMNS: [&str; 5] = ["fid", "geom", "name", "kind", "props"];
 
 /// Metadata for one feature table inside a `.gpkg` archive.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -89,6 +92,31 @@ pub fn inspect_gpkg(path: &Path) -> Result<Vec<GpkgLayerInfo>, GisError> {
     Ok(out)
 }
 
+/// EPSG code of a file's own coordinate system number. 0 and -1 mean "not
+/// stated" and count as WGS84 (None); an unknown one is an error, because
+/// its features would land in the wrong place.
+fn epsg_of(conn: &Connection, srs_id: i32) -> Result<Option<u16>, GisError> {
+    if srs_id == 0 || srs_id == -1 {
+        return Ok(None);
+    }
+    let listed: Option<i64> = conn
+        .query_row(
+            "SELECT organization_coordsys_id FROM gpkg_spatial_ref_sys
+             WHERE srs_id = ?1 AND upper(organization) = 'EPSG'",
+            params![srs_id],
+            |r| r.get(0),
+        )
+        .ok();
+    let code = u16::try_from(listed.unwrap_or(i64::from(srs_id)))
+        .ok()
+        .and_then(|c| crate::crs::parse_code(&c.to_string()).ok());
+    code.map(Some).ok_or_else(|| {
+        GisError::InvalidInput(format!(
+            "the file uses coordinate system {srs_id}, which GISCraft does not know"
+        ))
+    })
+}
+
 /// Read one feature table from a GeoPackage (defaults to the first feature table)
 /// into WGS84 [`RawFeature`] rows.
 pub fn read_gpkg(
@@ -96,7 +124,17 @@ pub fn read_gpkg(
     table: Option<&str>,
     max_features: usize,
 ) -> Result<(GpkgLayerInfo, Vec<RawFeature>), GisError> {
+    read_gpkg_report(path, table, max_features).map(|(info, p)| (info, p.features))
+}
+
+/// [`read_gpkg`] with what was left out, in plain words, for the user.
+pub fn read_gpkg_report(
+    path: &Path,
+    table: Option<&str>,
+    max_features: usize,
+) -> Result<(GpkgLayerInfo, Parsed), GisError> {
     let layers = inspect_gpkg(path)?;
+    let tables = layers.len();
     let chosen = match table.map(str::trim).filter(|t| !t.is_empty()) {
         Some(name) => layers
             .into_iter()
@@ -129,32 +167,70 @@ pub fn read_gpkg(
         .query([])
         .map_err(|e| GisError::Protocol(format!("gpkg rows: {e}")))?;
     let mut out = Vec::new();
-    let srs_epsg = u16::try_from(chosen.srs_id).ok().filter(|&c| c != 0);
+    let mut unreadable = 0_u64;
+    let mut placeless = 0_u64;
+    let mut read = 0_u64;
+    let own = col_names == OWN_COLUMNS;
+    let srs_epsg = epsg_of(&conn, chosen.srs_id)?;
 
     while let Some(row) = rows
         .next()
         .map_err(|e| GisError::Protocol(format!("gpkg row: {e}")))?
     {
+        read += 1;
         let blob = match row.get_ref(geom_idx) {
             Ok(ValueRef::Blob(b)) => b,
-            _ => continue,
+            _ => {
+                placeless += 1;
+                continue;
+            }
         };
         let Some((mut geom_val, kind)) = decode_gpkg_geom(blob) else {
+            // Bit 4 of the flags marks an empty geometry.
+            if blob.get(3).is_some_and(|f| f & 0x10 != 0) {
+                placeless += 1;
+            } else {
+                unreadable += 1;
+            }
             continue;
         };
         if let Some(from_epsg) = srs_epsg.filter(|&c| c != crate::crs::WGS84) {
             let mut fc = json!({"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": geom_val, "properties": {}}]});
-            if crate::crs::transform_geojson(from_epsg, crate::crs::WGS84, &mut fc).is_ok() {
-                if let Some(g) = fc["features"][0].get("geometry") {
-                    geom_val = g.clone();
-                }
+            crate::crs::transform_geojson(from_epsg, crate::crs::WGS84, &mut fc)?;
+            if let Some(g) = fc["features"][0].get("geometry") {
+                geom_val = g.clone();
             }
         }
 
         let Some((lng, lat)) = geom_centroid(&geom_val) else {
+            placeless += 1;
             continue;
         };
         if !lng.is_finite() || !lat.is_finite() || lng.abs() > 180.0 || lat.abs() > 90.0 {
+            return Err(GisError::InvalidInput(format!(
+                "row {read}: out of range {lng},{lat} (the file states no usable coordinate system)"
+            )));
+        }
+        let flat_point = geom_val.get("type").and_then(Value::as_str) == Some("Point")
+            && geom_val
+                .get("coordinates")
+                .and_then(Value::as_array)
+                .is_some_and(|c| c.len() < 3);
+        let geom_json = (!flat_point).then(|| geom_val.to_string());
+        if own {
+            let text = |i: usize| match row.get_ref(i) {
+                Ok(ValueRef::Text(t)) => String::from_utf8_lossy(t).to_string(),
+                _ => String::new(),
+            };
+            let props = text(4);
+            out.push(RawFeature {
+                name: text(2),
+                kind: text(3),
+                lng,
+                lat,
+                geom_json,
+                props: (!props.is_empty()).then_some(props),
+            });
             continue;
         }
 
@@ -187,11 +263,6 @@ pub fn read_gpkg(
         if name.is_empty() {
             name = format!("{} #{}", chosen.table_name, out.len() + 1);
         }
-        let geom_json = if kind == "point" {
-            None
-        } else {
-            Some(geom_val.to_string())
-        };
         out.push(RawFeature {
             name,
             kind: kind.to_string(),
@@ -202,10 +273,55 @@ pub fn read_gpkg(
         });
     }
 
-    Ok((chosen, out))
+    let mut notes = Vec::new();
+    if chosen.feature_count > read {
+        notes.push(format!(
+            "only the first {read} of {} features were read",
+            chosen.feature_count
+        ));
+    }
+    if placeless > 0 {
+        notes.push(format!(
+            "{placeless} features without a place on the map were skipped"
+        ));
+    }
+    if unreadable > 0 {
+        notes.push(format!(
+            "{unreadable} features with a geometry type GISCraft cannot read (curves, solids) were skipped"
+        ));
+    }
+    if srs_epsg.is_none() {
+        notes.push("the file states no coordinate system; it was read as WGS84".to_string());
+    }
+    if tables > 1 && table.is_none() {
+        notes.push(format!(
+            "the file has {tables} layers; this is '{}'",
+            chosen.table_name
+        ));
+    }
+    if out.is_empty() {
+        return Err(GisError::InvalidInput(format!(
+            "no feature of '{}' can be shown on the map ({})",
+            chosen.table_name,
+            if notes.is_empty() {
+                "the table is empty".to_string()
+            } else {
+                notes.join("; ")
+            }
+        )));
+    }
+    Ok((
+        chosen,
+        Parsed {
+            features: out,
+            notes,
+        },
+    ))
 }
 
-/// Write WGS84 [`ExportRow`] rows to an OGC GeoPackage (`.gpkg`) file.
+/// Write WGS84 [`ExportRow`] rows to an OGC GeoPackage (`.gpkg`) file. The
+/// file is built next to `path` and moved there when complete, so a failed
+/// export leaves an existing file alone.
 pub fn write_gpkg(
     path: &Path,
     table_name: &str,
@@ -218,9 +334,27 @@ pub fn write_gpkg(
     }
     let clean_table = table_name.trim();
     let qtable = quote_ident(clean_table)?;
-    if path.exists() {
-        let _ = std::fs::remove_file(path);
+    let mut part = path.as_os_str().to_os_string();
+    part.push(format!(".{}.part", std::process::id()));
+    let part = std::path::PathBuf::from(part);
+    let done = write_table(&part, clean_table, &qtable, rows).and_then(|n| {
+        std::fs::rename(&part, path)
+            .map_err(|e| GisError::Protocol(format!("gpkg write {}: {e}", path.display())))?;
+        Ok(n)
+    });
+    if done.is_err() {
+        let _ = std::fs::remove_file(&part);
     }
+    done
+}
+
+fn write_table(
+    path: &Path,
+    clean_table: &str,
+    qtable: &str,
+    rows: &[ExportRow<'_>],
+) -> Result<usize, GisError> {
+    let _ = std::fs::remove_file(path);
     let conn = Connection::open(path)
         .map_err(|e| GisError::Protocol(format!("gpkg create {}: {e}", path.display())))?;
     conn.execute_batch(
@@ -273,7 +407,11 @@ pub fn write_gpkg(
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
     let mut written = 0usize;
+    let mut heights = false;
 
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| GisError::Protocol(format!("gpkg begin: {e}")))?;
     {
         let mut insert = conn
             .prepare(&format!(
@@ -281,16 +419,25 @@ pub fn write_gpkg(
             ))
             .map_err(|e| GisError::Protocol(format!("gpkg prepare: {e}")))?;
         for (name, kind, lng, lat, geom_json, props) in rows {
-            let geom_val = geom_json
-                .and_then(|s| serde_json::from_str::<Value>(s).ok())
-                .unwrap_or_else(|| json!({"type": "Point", "coordinates": [lng, lat]}));
-            let Some(blob) = encode_gpkg_geom(&geom_val, 4326) else {
-                continue;
+            let geom_val = match geom_json {
+                Some(s) => serde_json::from_str::<Value>(s)
+                    .map_err(|e| GisError::Protocol(format!("stored geometry corrupt: {e}")))?,
+                None => json!({"type": "Point", "coordinates": [lng, lat]}),
             };
-            min_x = min_x.min(*lng);
-            min_y = min_y.min(*lat);
-            max_x = max_x.max(*lng);
-            max_y = max_y.max(*lat);
+            let blob = encode_gpkg_geom(&geom_val, 4326).ok_or_else(|| {
+                GisError::Protocol(format!("the geometry of '{name}' cannot be written"))
+            })?;
+            heights |= has_height(&geom_val);
+            let mut pts = Vec::new();
+            if let Some(c) = geom_val.get("coordinates") {
+                collect_coords(c, &mut pts);
+            }
+            for (x, y) in pts {
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
             insert
                 .execute(params![blob, *name, *kind, props.unwrap_or("")])
                 .map_err(|e| GisError::Protocol(format!("gpkg insert: {e}")))?;
@@ -298,11 +445,8 @@ pub fn write_gpkg(
         }
     }
 
-    if written == 0 {
-        return Err(GisError::InvalidInput(
-            "no valid geometries written to GeoPackage".to_string(),
-        ));
-    }
+    tx.commit()
+        .map_err(|e| GisError::Protocol(format!("gpkg commit: {e}")))?;
 
     conn.execute(
         "INSERT INTO gpkg_contents (table_name, data_type, identifier, min_x, min_y, max_x, max_y, srs_id)
@@ -313,10 +457,13 @@ pub fn write_gpkg(
 
     conn.execute(
         "INSERT INTO gpkg_geometry_columns (table_name, column_name, geometry_type_name, srs_id, z, m)
-         VALUES (?1, 'geom', 'GEOMETRY', 4326, 0, 0)",
-        params![clean_table],
+         VALUES (?1, 'geom', 'GEOMETRY', 4326, ?2, 0)",
+        // 2: some features have heights, some may not.
+        params![clean_table, if heights { 2 } else { 0 }],
     )
     .map_err(|e| GisError::Protocol(format!("gpkg geom cols: {e}")))?;
+    conn.close()
+        .map_err(|(_, e)| GisError::Protocol(format!("gpkg close: {e}")))?;
 
     Ok(written)
 }
@@ -381,16 +528,25 @@ fn decode_gpkg_geom(blob: &[u8]) -> Option<(Value, &'static str)> {
     decode_wkb(&mut cur)
 }
 
-fn read_point(cur: &mut Cursor<'_>, le: bool, extra_dims: usize) -> Option<Vec<f64>> {
-    let x = cur.read_f64(le)?;
-    let y = cur.read_f64(le)?;
-    for _ in 0..extra_dims {
-        let _ = cur.read_f64(le)?;
-    }
-    Some(vec![x, y])
+/// Which values follow x and y: a height (kept) and a measure (not kept).
+#[derive(Clone, Copy)]
+struct Dims {
+    z: bool,
+    m: bool,
 }
 
-fn read_ring(cur: &mut Cursor<'_>, le: bool, extra_dims: usize) -> Option<Vec<Vec<f64>>> {
+fn read_point(cur: &mut Cursor<'_>, le: bool, dims: Dims) -> Option<Vec<f64>> {
+    let mut p = vec![cur.read_f64(le)?, cur.read_f64(le)?];
+    if dims.z {
+        p.extend(Some(cur.read_f64(le)?).filter(|z| z.is_finite()));
+    }
+    if dims.m {
+        let _ = cur.read_f64(le)?;
+    }
+    Some(p)
+}
+
+fn read_ring(cur: &mut Cursor<'_>, le: bool, extra_dims: Dims) -> Option<Vec<Vec<f64>>> {
     let n = cur.read_u32(le)? as usize;
     if n > 200_000 {
         return None;
@@ -406,14 +562,14 @@ fn decode_wkb(cur: &mut Cursor<'_>) -> Option<(Value, &'static str)> {
     let le = cur.read_u8()? == 1;
     let raw_type = cur.read_u32(le)?;
     let (base_type, extra_dims) = match raw_type {
-        1..=7 => (raw_type, 0usize),
-        1001..=1007 => (raw_type - 1000, 1),
-        2001..=2007 => (raw_type - 2000, 1),
-        3001..=3007 => (raw_type - 3000, 2),
+        1..=7 => (raw_type, Dims { z: false, m: false }),
+        1001..=1007 => (raw_type - 1000, Dims { z: true, m: false }),
+        2001..=2007 => (raw_type - 2000, Dims { z: false, m: true }),
+        3001..=3007 => (raw_type - 3000, Dims { z: true, m: true }),
         _ => {
             let z = (raw_type & 0x8000_0000) != 0;
             let m = (raw_type & 0x4000_0000) != 0;
-            (raw_type & 0x0FFF_FFFF, usize::from(z) + usize::from(m))
+            (raw_type & 0x0FFF_FFFF, Dims { z, m })
         }
     };
     match base_type {
@@ -485,95 +641,100 @@ fn encode_gpkg_geom(geom: &Value, srs_id: i32) -> Option<Vec<u8>> {
     out.push(0); // version
     out.push(1); // little-endian, no envelope
     out.extend_from_slice(&srs_id.to_le_bytes());
-    encode_wkb(geom, &mut out)?;
+    encode_wkb(geom, has_height(geom), &mut out)?;
     Some(out)
 }
 
-fn push_coord(v: &Value, out: &mut Vec<u8>) -> Option<()> {
-    let arr = v.as_array()?;
-    let x = arr.first()?.as_f64()?;
-    let y = arr.get(1)?.as_f64()?;
-    out.extend_from_slice(&x.to_le_bytes());
-    out.extend_from_slice(&y.to_le_bytes());
-    Some(())
+/// True when every position has a height (a geometry is written with heights
+/// for all of its positions or for none).
+fn has_height(geom: &Value) -> bool {
+    fn all(v: &Value) -> bool {
+        match v.as_array() {
+            Some(a) if a.first().is_some_and(Value::is_number) => {
+                a.get(2).is_some_and(Value::is_number)
+            }
+            Some(a) => !a.is_empty() && a.iter().all(all),
+            None => false,
+        }
+    }
+    geom.get("coordinates").is_some_and(all)
 }
 
-fn push_ring(v: &Value, out: &mut Vec<u8>) -> Option<()> {
+fn push_coord(v: &Value, z: bool, out: &mut Vec<u8>) -> Option<()> {
     let arr = v.as_array()?;
-    out.extend_from_slice(&(arr.len() as u32).to_le_bytes());
-    for pt in arr {
-        push_coord(pt, out)?;
+    for i in 0..if z { 3 } else { 2 } {
+        out.extend_from_slice(&arr.get(i)?.as_f64()?.to_le_bytes());
     }
     Some(())
 }
 
-fn encode_wkb(geom: &Value, out: &mut Vec<u8>) -> Option<()> {
+fn push_ring(v: &Value, z: bool, out: &mut Vec<u8>) -> Option<()> {
+    let arr = v.as_array()?;
+    out.extend_from_slice(&(arr.len() as u32).to_le_bytes());
+    for pt in arr {
+        push_coord(pt, z, out)?;
+    }
+    Some(())
+}
+
+fn encode_wkb(geom: &Value, z: bool, out: &mut Vec<u8>) -> Option<()> {
     let kind = geom.get("type")?.as_str()?;
     let coords = geom.get("coordinates")?;
-    out.push(1); // little-endian
-    match kind {
-        "Point" => {
-            out.extend_from_slice(&1u32.to_le_bytes());
-            push_coord(coords, out)?;
-        }
-        "LineString" => {
-            out.extend_from_slice(&2u32.to_le_bytes());
-            push_ring(coords, out)?;
-        }
-        "Polygon" => {
-            let rings = coords.as_array()?;
-            out.extend_from_slice(&3u32.to_le_bytes());
-            out.extend_from_slice(&(rings.len() as u32).to_le_bytes());
-            for ring in rings {
-                push_ring(ring, out)?;
-            }
-        }
-        "MultiPoint" => {
-            let pts = coords.as_array()?;
-            out.extend_from_slice(&4u32.to_le_bytes());
-            out.extend_from_slice(&(pts.len() as u32).to_le_bytes());
-            for p in pts {
-                encode_wkb(&json!({"type": "Point", "coordinates": p}), out)?;
-            }
-        }
-        "MultiLineString" => {
-            let lines = coords.as_array()?;
-            out.extend_from_slice(&5u32.to_le_bytes());
-            out.extend_from_slice(&(lines.len() as u32).to_le_bytes());
-            for l in lines {
-                encode_wkb(&json!({"type": "LineString", "coordinates": l}), out)?;
-            }
-        }
-        "MultiPolygon" => {
-            let polys = coords.as_array()?;
-            out.extend_from_slice(&6u32.to_le_bytes());
-            out.extend_from_slice(&(polys.len() as u32).to_le_bytes());
-            for p in polys {
-                encode_wkb(&json!({"type": "Polygon", "coordinates": p}), out)?;
-            }
-        }
+    let (code, part): (u32, &str) = match kind {
+        "Point" => (1, ""),
+        "LineString" => (2, ""),
+        "Polygon" => (3, ""),
+        "MultiPoint" => (4, "Point"),
+        "MultiLineString" => (5, "LineString"),
+        "MultiPolygon" => (6, "Polygon"),
         _ => return None,
+    };
+    out.push(1); // little-endian
+    out.extend_from_slice(&(code + if z { 1000 } else { 0 }).to_le_bytes());
+    match code {
+        1 => push_coord(coords, z, out)?,
+        2 => push_ring(coords, z, out)?,
+        _ => {
+            let items = coords.as_array()?;
+            out.extend_from_slice(&(items.len() as u32).to_le_bytes());
+            for item in items {
+                if code == 3 {
+                    push_ring(item, z, out)?;
+                } else {
+                    encode_wkb(&json!({"type": part, "coordinates": item}), z, out)?;
+                }
+            }
+        }
     }
     Some(())
 }
 
 fn collect_coords(v: &Value, out: &mut Vec<(f64, f64)>) {
     if let Some(arr) = v.as_array() {
-        if arr.len() >= 2 && arr[0].is_f64() && arr[1].is_f64() {
-            if let (Some(x), Some(y)) = (arr[0].as_f64(), arr[1].as_f64()) {
-                out.push((x, y));
-            }
-        } else {
-            for item in arr {
-                collect_coords(item, out);
-            }
+        match (
+            arr.first().and_then(Value::as_f64),
+            arr.get(1).and_then(Value::as_f64),
+        ) {
+            (Some(x), Some(y)) => out.push((x, y)),
+            _ => arr.iter().for_each(|item| collect_coords(item, out)),
         }
     }
 }
 
+/// The mean of the vertices; of areas, only the outer rings count (as in the
+/// GeoJSON import, so a file moved between formats keeps its centres).
 fn geom_centroid(geom: &Value) -> Option<(f64, f64)> {
     let mut pts = Vec::new();
-    collect_coords(geom.get("coordinates")?, &mut pts);
+    let coords = geom.get("coordinates")?;
+    match geom.get("type")?.as_str()? {
+        "Polygon" => collect_coords(coords.get(0)?, &mut pts),
+        "MultiPolygon" => coords
+            .as_array()?
+            .iter()
+            .filter_map(|p| p.get(0))
+            .for_each(|r| collect_coords(r, &mut pts)),
+        _ => collect_coords(coords, &mut pts),
+    }
     if pts.is_empty() {
         return None;
     }

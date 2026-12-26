@@ -10,8 +10,8 @@
 use crate::error::GisError;
 use crate::import::RawFeature;
 use geo::{
-    BooleanOps, Buffer, Contains, Coord, Geometry, LineString, MultiLineString, MultiPolygon,
-    Point, Polygon,
+    BooleanOps, Buffer, Contains, Coord, Geometry, LineString, MultiLineString, MultiPoint,
+    MultiPolygon, Point, Polygon,
 };
 
 /// UTM zone EPSG code for a point (north 326xx, south 327xx).
@@ -39,28 +39,39 @@ fn ring(v: &serde_json::Value) -> Option<LineString<f64>> {
     (pts.len() >= 2).then(|| LineString::new(pts))
 }
 
-/// A feature as a `geo` geometry (Point, LineString or Polygon with holes).
+fn polygon(c: &serde_json::Value) -> Option<Polygon<f64>> {
+    let rings = c.as_array()?;
+    let outer = ring(rings.first()?)?;
+    let holes = rings.iter().skip(1).filter_map(ring).collect();
+    Some(Polygon::new(outer, holes))
+}
+
+fn point(c: &serde_json::Value) -> Option<Point<f64>> {
+    Some(Point::new(c.get(0)?.as_f64()?, c.get(1)?.as_f64()?))
+}
+
+/// A feature as a `geo` geometry (points, lines, areas with holes, and the
+/// Multi* forms of each).
 pub fn to_geometry(f: &RawFeature) -> Option<Geometry<f64>> {
     let Some(raw) = f.geom_json.as_deref() else {
         return Some(Geometry::Point(Point::new(f.lng, f.lat)));
     };
     let v: serde_json::Value = serde_json::from_str(raw).ok()?;
     let c = v.get("coordinates")?;
+    let each = || c.as_array().into_iter().flatten();
     match v.get("type")?.as_str()? {
-        "Point" => {
-            let p = c.as_array()?;
-            Some(Geometry::Point(Point::new(
-                p.first()?.as_f64()?,
-                p.get(1)?.as_f64()?,
-            )))
-        }
+        "Point" => point(c).map(Geometry::Point),
         "LineString" => ring(c).map(Geometry::LineString),
-        "Polygon" => {
-            let rings = c.as_array()?;
-            let outer = ring(rings.first()?)?;
-            let holes = rings.iter().skip(1).filter_map(ring).collect();
-            Some(Geometry::Polygon(Polygon::new(outer, holes)))
-        }
+        "Polygon" => polygon(c).map(Geometry::Polygon),
+        "MultiPoint" => Some(Geometry::MultiPoint(MultiPoint::new(
+            each().filter_map(point).collect(),
+        ))),
+        "MultiLineString" => Some(Geometry::MultiLineString(MultiLineString::new(
+            each().filter_map(ring).collect(),
+        ))),
+        "MultiPolygon" => Some(Geometry::MultiPolygon(MultiPolygon::new(
+            each().filter_map(polygon).collect(),
+        ))),
         _ => None,
     }
 }
@@ -203,14 +214,20 @@ pub fn buffer_layer(
     Ok(out)
 }
 
+/// The polygons of a geometry; none for points and lines.
+fn areas(g: Geometry<f64>) -> Vec<Polygon<f64>> {
+    match g {
+        Geometry::Polygon(p) => vec![p],
+        Geometry::MultiPolygon(mp) => mp.0,
+        _ => Vec::new(),
+    }
+}
+
 fn clip_area(clip: &[RawFeature]) -> Result<MultiPolygon<f64>, GisError> {
     let polys: Vec<Polygon<f64>> = clip
         .iter()
         .filter_map(to_geometry)
-        .filter_map(|g| match g {
-            Geometry::Polygon(p) => Some(p),
-            _ => None,
-        })
+        .flat_map(areas)
         .collect();
     if polys.is_empty() {
         return Err(GisError::InvalidInput(
@@ -236,8 +253,36 @@ pub fn clip(
                     out.push(f.clone());
                 }
             }
-            Some(Geometry::LineString(l)) => {
-                let kept = area.clip(&MultiLineString::new(vec![l]), invert);
+            Some(Geometry::MultiPoint(mp)) => {
+                let kept: Vec<_> =
+                    mp.0.iter()
+                        .filter(|p| area.contains(*p) != invert)
+                        .map(|p| serde_json::json!([p.x(), p.y()]))
+                        .collect();
+                let n = kept.len() as f64;
+                let mean = |i: usize| {
+                    let at = |c: &serde_json::Value| c.get(i).and_then(|v| v.as_f64());
+                    kept.iter().filter_map(at).sum::<f64>() / n
+                };
+                if !kept.is_empty() {
+                    out.push(RawFeature {
+                        lng: mean(0),
+                        lat: mean(1),
+                        geom_json: Some(
+                            serde_json::json!({"type": "MultiPoint", "coordinates": kept})
+                                .to_string(),
+                        ),
+                        ..f.clone()
+                    });
+                }
+            }
+            Some(g @ (Geometry::LineString(_) | Geometry::MultiLineString(_))) => {
+                let lines = match g {
+                    Geometry::LineString(l) => MultiLineString::new(vec![l]),
+                    Geometry::MultiLineString(m) => m,
+                    _ => continue,
+                };
+                let kept = area.clip(&lines, invert);
                 let many = kept.0.len() > 1;
                 for (i, part) in kept.0.iter().enumerate() {
                     let n = if many {
@@ -248,7 +293,8 @@ pub fn clip(
                     out.extend(line_feature(&n, part, f.props.clone()));
                 }
             }
-            Some(Geometry::Polygon(p)) => {
+            Some(g @ (Geometry::Polygon(_) | Geometry::MultiPolygon(_))) => {
+                let p = MultiPolygon::new(areas(g));
                 let kept = if invert {
                     p.difference(&area)
                 } else {
@@ -268,14 +314,16 @@ pub fn dissolve(
     features: &[RawFeature],
     by_field: Option<&str>,
 ) -> Result<(Vec<RawFeature>, usize), GisError> {
-    let mut groups: std::collections::BTreeMap<String, Vec<Polygon<f64>>> =
+    // Per value: how many features, and all their polygons.
+    let mut groups: std::collections::BTreeMap<String, (usize, Vec<Polygon<f64>>)> =
         std::collections::BTreeMap::new();
     let mut skipped = 0;
     for f in features {
-        let Some(Geometry::Polygon(p)) = to_geometry(f) else {
+        let polys = to_geometry(f).map(areas).unwrap_or_default();
+        if polys.is_empty() {
             skipped += 1;
             continue;
-        };
+        }
         let key = match by_field {
             Some(k) => crate::classify::attr_map(f.props.as_deref())
                 .get(k)
@@ -283,7 +331,9 @@ pub fn dissolve(
                 .unwrap_or_else(|| "(no value)".to_string()),
             None => String::new(),
         };
-        groups.entry(key).or_default().push(p);
+        let group = groups.entry(key).or_default();
+        group.0 += 1;
+        group.1.extend(polys);
     }
     if groups.is_empty() {
         return Err(GisError::InvalidInput(
@@ -291,10 +341,10 @@ pub fn dissolve(
         ));
     }
     let mut out = Vec::new();
-    for (key, polys) in groups {
+    for (key, (count, polys)) in groups {
         let merged = geo::unary_union(polys.iter());
         let mut props = serde_json::Map::new();
-        props.insert("features".to_string(), serde_json::json!(polys.len()));
+        props.insert("features".to_string(), serde_json::json!(count));
         let name = match by_field {
             Some(k) => {
                 props.insert(k.to_string(), serde_json::json!(key));
