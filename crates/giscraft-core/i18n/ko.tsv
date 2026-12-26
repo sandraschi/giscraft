@@ -565,7 +565,6 @@
 	Drag to move the map, turn the wheel to zoom at the cursor. Ctrl+wheel makes the whole window larger or smaller, Ctrl+0 fits everything, F5 reloads the project.	끌어서 지도를 옮기고 휠로 커서 위치를 확대합니다. Ctrl+휠은 창 전체 크기를 바꾸고, Ctrl+0은 전체를 보여 주며, F5는 프로젝트를 다시 읽습니다.
 	F6 opens the attribute table; a click on a row highlights the feature on the map.	F6은 속성 테이블을 엽니다. 행을 클릭하면 지도에서 피처가 강조됩니다.
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J는 AI 도우미를 엽니다. 무엇이든 바꾸기 전에 먼저 묻습니다.
-	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	앱과 함께: giscraft --control 19250을 시작한 뒤 giscraft-mcp mcp --connect 19250을 실행하세요. 변경은 바로 지도에 나타나고, 파일은 한 프로그램만 씁니다.
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	질의를 먼저 확인: overpass.query와 map.forge는 보여 주기만 하며, live를 켜기 전에는 네트워크로 나가지 않습니다.
 	Watch an agent work: with --control and --connect its edits appear in this window.	에이전트의 작업 지켜보기: --control과 --connect를 쓰면 변경이 이 창에 나타납니다.
 	No network? Ctrl+G still knows 15 major cities.	네트워크가 없어도 Ctrl+G는 주요 도시 15곳을 압니다.
@@ -717,3 +716,6 @@
 	Open the earlier project	이전 프로젝트 열기
 	Keep the current one	현재 프로젝트 유지
 	It stays in the list of recent projects.	최근 프로젝트 목록에 남아 있습니다.
+	With the app: start giscraft --control 19250, then add --connect 19250 to the server. Every change shows on the map at once, and only one program writes the file.	앱과 함께: giscraft --control 19250을 시작한 뒤 서버 인수에 --connect 19250을 추가하세요. 변경은 바로 지도에 나타나고, 파일은 한 프로그램만 씁니다.
+	The server starts only with a folder to read and a folder to write. It opens nothing outside them, except GISCraft's own project. Replace the example folder with your folder:	서버는 읽기 폴더와 쓰기 폴더를 지정해야만 시작됩니다. GISCraft 자체 프로젝트를 제외하고 그 밖의 파일은 열지 않습니다. 예시 폴더를 사용할 폴더로 바꾸세요:
+	Copy client setup	클라이언트 설정 복사

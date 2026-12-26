@@ -386,8 +386,16 @@ pub fn ui_llm_settings(ui: &mut Ui, st: &mut SettingsState, chat: &mut ChatDockS
                     .and_then(|p| p.parent().map(|d| d.join("giscraft-mcp.exe")))
                     .map(|p| p.display().to_string())
                     .unwrap_or_else(|| "giscraft-mcp.exe".into());
-                ui.monospace(format!("Command: {exe_hint}"));
-                ui.monospace("CLI Smoke: .\\start.ps1 -Smoke | MCP: .\\start.ps1 -Mcp");
+                ui.label(tr("The server starts only with a folder to read and a folder to write. It opens nothing outside them, except GISCraft's own project. Replace the example folder with your folder:"));
+                let setup = serde_json::json!({"mcpServers": {"giscraft": {
+                    "command": exe_hint,
+                    "args": ["mcp", "--automation-read-root", "C:\\maps", "--automation-write-root", "C:\\maps"],
+                }}});
+                let setup = serde_json::to_string_pretty(&setup).unwrap_or_default();
+                ui.monospace(&setup);
+                if ui.button(tr("Copy client setup")).clicked() {
+                    ui.ctx().copy_text(setup);
+                }
             });
         });
     });

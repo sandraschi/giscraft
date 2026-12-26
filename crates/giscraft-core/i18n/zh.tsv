@@ -565,7 +565,6 @@
 	Drag to move the map, turn the wheel to zoom at the cursor. Ctrl+wheel makes the whole window larger or smaller, Ctrl+0 fits everything, F5 reloads the project.	拖动可移动地图,滚轮在光标处缩放。Ctrl+滚轮放大或缩小整个窗口,Ctrl+0 显示全部,F5 重新加载项目。
 	F6 opens the attribute table; a click on a row highlights the feature on the map.	F6 打开属性表;点击一行即可在地图上高亮该要素。
 	Ctrl+J opens the AI advisor; it asks before it changes anything.	Ctrl+J 打开 AI 顾问;更改任何内容前都会先询问。
-	With the app: start giscraft --control 19250, then giscraft-mcp mcp --connect 19250. Every change shows on the map at once, and only one program writes the file.	配合应用:先启动 giscraft --control 19250,再运行 giscraft-mcp mcp --connect 19250。每次更改都会立即显示在地图上,且只有一个程序写入文件。
 	See the query first: overpass.query and map.forge only show it; nothing goes over the network until live is set.	先看查询:overpass.query 和 map.forge 只显示查询内容;在设置 live 之前不会访问网络。
 	Watch an agent work: with --control and --connect its edits appear in this window.	观看代理工作:使用 --control 和 --connect 时,其更改会出现在本窗口中。
 	No network? Ctrl+G still knows 15 major cities.	没有网络?Ctrl+G 仍认识 15 个主要城市。
@@ -717,3 +716,6 @@
 	Open the earlier project	打开旧项目
 	Keep the current one	继续使用当前项目
 	It stays in the list of recent projects.	它会保留在最近项目列表中。
+	With the app: start giscraft --control 19250, then add --connect 19250 to the server. Every change shows on the map at once, and only one program writes the file.	配合应用:先启动 giscraft --control 19250,再给服务器加上 --connect 19250。每次更改都会立即显示在地图上,且只有一个程序写入文件。
+	The server starts only with a folder to read and a folder to write. It opens nothing outside them, except GISCraft's own project. Replace the example folder with your folder:	只有指定了读取文件夹和写入文件夹,服务器才会启动。除 GISCraft 自己的项目外,它不会打开这些文件夹之外的任何文件。请将示例文件夹替换为您的文件夹:
+	Copy client setup	复制客户端配置
