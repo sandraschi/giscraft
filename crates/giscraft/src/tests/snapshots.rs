@@ -167,7 +167,7 @@ fn snapshot_directions_dialog_german() {
         gtfs: String::new(),
         depart: String::new(),
     };
-    if let Some(mut h) = harness([560.0, 300.0], app, |ui, app| app.show_dialog(ui)) {
+    if let Some(mut h) = harness([560.0, 370.0], app, |ui, app| app.show_dialog(ui)) {
         check(&mut h, "directions_dialog_de");
     }
 }
@@ -239,7 +239,7 @@ fn snapshot_directions_dialog() {
         gtfs: String::new(),
         depart: String::new(),
     };
-    if let Some(mut h) = harness([560.0, 300.0], app, |ui, app| app.show_dialog(ui)) {
+    if let Some(mut h) = harness([560.0, 370.0], app, |ui, app| app.show_dialog(ui)) {
         check(&mut h, "directions_dialog");
     }
 }
@@ -392,6 +392,26 @@ fn snapshot_start_page_first_run() {
         h.run_steps(3);
         check(&mut h, "start_page");
     }
+}
+
+#[test]
+fn escape_leaves_the_start_page_and_missing_data_is_named() {
+    use egui_kittest::kittest::Queryable;
+    let page = |ui: &mut egui::Ui, app: &mut GisCraftApp| {
+        craft_biz_ui::theme::install_fonts(ui.ctx());
+        if app.show_start && ui.ctx().cumulative_pass_nr() > 0 {
+            app.start_page(ui);
+        }
+    };
+    let mut h = Harness::builder()
+        .with_size([1280.0, 860.0])
+        .build_ui_state(page, start_app());
+    h.run_steps(2);
+    let missing = "!  Offline routes: no map data yet (see Get directions)";
+    assert!(h.query_by_label(missing).is_some());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!h.state().show_start);
 }
 
 #[test]

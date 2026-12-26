@@ -228,7 +228,7 @@ impl GisCraftApp {
 
     /// Bottom status bar with the last log line.
     pub(crate) fn status_bar(&mut self, ui: &mut egui::Ui) {
-        // Bottom status + log (QGIS status bar + Log Messages parity)
+        // Bottom status + log
         egui::Panel::bottom("statusbar").show(ui, |ui| {
             let db_name = std::path::Path::new(&self.db_path)
                 .file_name()
@@ -261,7 +261,7 @@ impl GisCraftApp {
 
     /// Left stack: browser and layers docks.
     pub(crate) fn left_docks(&mut self, ui: &mut egui::Ui) {
-        // Left: Browser + Layers docks (QGIS default left stack)
+        // Left: Browser + Layers docks
         egui::Panel::left("browser_layers")
             .resizable(true)
             .default_size(270.0)
@@ -420,7 +420,7 @@ impl GisCraftApp {
 
     /// Right stack: layer styling and processing toolbox.
     pub(crate) fn right_docks(&mut self, ui: &mut egui::Ui) {
-        // Right: Layer Styling + Processing Toolbox (QGIS default right stack)
+        // Right: Layer Styling + Processing Toolbox
         egui::Panel::right("styling_processing")
             .resizable(true)
             .default_size(280.0)
@@ -878,7 +878,7 @@ impl GisCraftApp {
                 &self.skin.palette(),
                 tiles::nice_scale_bar(tiles::meters_per_pixel(self.center_lat, self.zoom), 140.0),
             );
-            // Wheel zoom (QGIS default: plain wheel zooms; Ctrl+wheel and
+            // Wheel zoom (plain wheel zooms; Ctrl+wheel and
             // pinch arrive as a multiplicative factor - egui routes
             // Ctrl+scroll into zoom_delta and leaves the scroll channel
             // empty by design, so both paths must be read).
@@ -916,7 +916,7 @@ impl GisCraftApp {
                 self.status = "pan".to_string();
             }
             // Identify on hover + click: topmost visible feature wins.
-            // QGIS behavior: tooltip on hover, click selects the layer
+            // Tooltip on hover, click selects the layer
             // and pins the details; empty click clears the selection.
             if let Some(pos) = hover {
                 if rect.contains(pos) && !resp.dragged() {
