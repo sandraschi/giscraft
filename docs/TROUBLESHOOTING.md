@@ -18,9 +18,12 @@ or set `GISCRAFT_TILES_URL` to a local mirror.
 with C++" workload, then rebuild.
 
 ## App opens empty / layers gone
-**Cause**: it opened a different `giscraft.db` (CWD-relative default).
-**Fix**: check the status bar project name, or set `GISCRAFT_DB` explicitly.
-Each DB file is a separate project.
+**Cause**: it opened a different project file. Up to 0.6.3 the project was
+`giscraft.db` in the folder the app was started from; since 0.7.0 it is always
+`%LOCALAPPDATA%\giscraft\projects\giscraft.db`.
+**Fix**: the start page offers an old project found in the start folder or beside
+the program. For one in another folder use File > Open Project; nothing was moved
+or deleted. The status bar shows the open project; each file is a separate project.
 
 ## `database is locked`
 **Cause**: two writers (e.g. app + CLI ingest at the same instant).

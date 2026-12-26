@@ -7,7 +7,7 @@ for side-by-side comparison.
 On first launch the start page (F2) offers a setup wizard (Start setup; later Help > First-run Setup): project file location, real checks of Photon, Overpass (with a mirror finder, since overpass-api.de is often unreachable) and the tile server, a home view for empty projects, and the skin. Answers go to `%LOCALAPPDATA%\giscraft\setup.json` (`GISCRAFT_HOME` overrides the folder). Skip shows it again next launch; Help > First-run Setup reopens it. Endpoint variables set at launch (`GISCRAFT_DB`, `GISCRAFT_OVERPASS_URL`, `GISCRAFT_PHOTON_URL`) always win over saved answers.
 
 1. **Build & run** (see [INSTALL.md](../INSTALL.md)): `cargo run -p giscraft --`.
-   The app creates `giscraft.db` next to where you launched it.
+   The app creates its project in the app data folder (see [CONFIGURATION.md](CONFIGURATION.md)).
 2. **Headless proof**: `cargo run -p giscraft -- --smoke` prints layers
    and writes a BMP map preview to temp. No window needed.
 3. **First live map**: ingest Vienna pharmacies via CLI (`--live --ingest`),

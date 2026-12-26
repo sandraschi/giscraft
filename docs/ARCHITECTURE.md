@@ -9,7 +9,7 @@ giscraft-mcp MCP (stdio) ─────────────┘
         │  hand-rolled JSON-RPC (MCP 2026-07-28), stdout pure
         ▼
 giscraft-store (SQLite): layers + features(+geom_json) + visible
-        ▲ DB file IS the project (our .qgz); default ./giscraft.db
+        ▲ DB file IS the project (our .qgz); default: app data folder
 ```
 
 - **L1 `giscraft-core`**: geo types, project model, `Command::dispatch`

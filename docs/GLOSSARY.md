@@ -103,7 +103,7 @@ geodata tools (buffer, download, geocode) with dialogs, runnable one by one.
 (menus, docks, canvas conventions). Clean-room: no QGIS code or assets here.
 
 **GISCRAFT_DB** - Env var pointing at our project database (default
-`giscraft.db` in the working directory). The file *is* the project.
+`projects/giscraft.db` in the app data folder). The file *is* the project.
 
 **raster / vector** - The two map data kinds. Vector = geometry with
 coordinates (points, lines, polygons: crisp at any zoom). Raster = pixels

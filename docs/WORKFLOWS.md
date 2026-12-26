@@ -33,7 +33,7 @@ The calling agent needs the MCP server (`giscraft-mcp mcp` on stdio):
    `/api/preview.png?width=640&height=480` for a PNG to embed.
 
 The caller's contract is JSON in / JSON out; the project DB
-(`GISCRAFT_DB`, default `./giscraft.db`) is the shared ground.
+(`GISCRAFT_DB`, else the standard project of the app) is the shared ground.
 
 ## Path B - by hand in the native app
 

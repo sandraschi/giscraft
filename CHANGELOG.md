@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed: GeoJSON, KML and GeoPackage files with multi-part shapes (MultiPoint, MultiLineString, MultiPolygon, collections) were refused or lost parts. All parts are now imported, drawn, clickable and used by buffer, clip and dissolve. Entries without a position are skipped and counted in the log.
+- Fixed: CSV files with quoted commas, line breaks inside cells, semicolons with decimal commas, or Windows text encoding are read correctly. Rows that cannot be placed are named instead of disappearing.
+- Fixed: a layer is never overwritten in silence. Opening a second file of the same name makes `name-2`; a tool that is given the id of an existing layer answers with an error. New routes and repeated searches still replace their own last result, and keep its colours.
+- Fixed: files saved by GISCraft open again with the same ids, attributes, heights and holes. GPX exports say what that format cannot hold. Excel text with `&` stays complete.
+- Changed: the project is now one file in the app data folder (`%LOCALAPPDATA%\giscraft\projects\giscraft.db`), the same for the app, the command line and AI assistants. It used to be `giscraft.db` in whatever folder the program was started from. A project from before is not moved or changed: the start page offers to open it, and it is listed under recent projects.
+- Fixed: undoing the removal of a layer could overwrite a newer layer with the same id.
+
 ## 0.6.3 - 2026-12-26
 
 - Timetables that have ended or start later say so, with the date, on the departures board, in reach areas, trips and the tools (`warning`). Before, the board was just empty.

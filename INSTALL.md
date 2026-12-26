@@ -46,7 +46,7 @@ cargo build -p giscraft -p giscraft-mcp
 .\target\debug\giscraft.exe
 ```
 
-The app opens (or creates) `giscraft.db` in the working directory.
+The app opens (or creates) its project, `%LOCALAPPDATA%\giscraft\projects\giscraft.db`; the command line uses the same one.
 First map in 30 seconds: use the CLI to ingest live pharmacies, then Fit data
 in the app (or press F5 after ingesting while it runs):
 
