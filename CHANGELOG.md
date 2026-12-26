@@ -2,6 +2,7 @@
 
 ## 0.7.0 - 2026-12-26
 
+- Fixed: an assistant's first import failed when the project folder did not exist yet and its path has two spellings, such as a short Windows name (`RUNNER~1`) or a link on macOS.
 - Fixed: the MCP server refused the first message when it was started from Windows PowerShell 5.1, which puts a byte-order mark before it.
 - Changed: an AI assistant can no longer change the Overpass and Photon servers that place searches go to; the app's setup and `giscraft-mcp setup-set` still can.
 - New: CSV files with the headings Breitengrad and Laengengrad (also with an umlaut), latitud and longitud are read. When no coordinate column is found, the message names the headings.

@@ -48,12 +48,26 @@ fn default_from(var: impl Fn(&str) -> Option<String>) -> PathBuf {
 /// Create the folder of the standard project. Folders the user names are not
 /// created: a typing error should be an error.
 pub(crate) fn make_room(path: &Path) -> std::io::Result<()> {
-    if path == standard_project(|v| std::env::var(v).ok()) {
+    make_room_for(path, &standard_project(|v| std::env::var(v).ok()))
+}
+
+fn make_room_for(path: &Path, standard: &Path) -> std::io::Result<()> {
+    if resolved(path) == resolved(standard) {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
     }
     Ok(())
+}
+
+/// The real name of a path whose last folders may not exist yet.
+fn resolved(path: &Path) -> PathBuf {
+    path.ancestors()
+        .find_map(|there| {
+            let real = std::fs::canonicalize(there).ok()?;
+            Some(real.join(path.strip_prefix(there).ok()?))
+        })
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 /// Projects of 0.6.3 and older in the start folder and beside the program.
@@ -131,6 +145,25 @@ mod tests {
         let own = [("LOCALAPPDATA", "C:/l"), ("GISCRAFT_DB", " D:/maps/a.db ")];
         assert_eq!(default_from(vars(&own)), PathBuf::from("D:/maps/a.db"));
         assert_ne!(default_db_path(), PathBuf::from(PROJECT_FILE));
+    }
+
+    /// An agent's paths arrive resolved: `RUNNER~1` as `runneradmin`, on macOS
+    /// `/var` as `/private/var`. It is still the same project.
+    #[test]
+    fn the_project_folder_is_made_under_either_spelling() {
+        let root = std::env::temp_dir().join(format!("gis-room-{}", std::process::id()));
+        assert!(std::fs::create_dir_all(root.join("other")).is_ok());
+        let standard = root.join("other/../home/projects").join(PROJECT_FILE);
+        let resolved = std::fs::canonicalize(&root).map(|r| r.join("home/projects"));
+        assert!(resolved.is_ok());
+        if let Ok(dir) = resolved {
+            assert!(make_room_for(&dir.join(PROJECT_FILE), &standard).is_ok());
+            assert!(dir.is_dir(), "{dir:?} was not made");
+            let typo = root.join("hoem/projects");
+            assert!(make_room_for(&typo.join(PROJECT_FILE), &standard).is_ok());
+            assert!(!typo.exists(), "a folder nobody meant was made");
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
