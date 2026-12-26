@@ -670,9 +670,9 @@ impl Graph {
         need: Option<Bbox>,
         profile: Profile,
     ) -> Result<(Self, bool), GisError> {
-        let cache = cache_path(pbf, profile);
+        let places = crate::setup::copy_places(cache_path(pbf, profile));
         let (len, mtime) = meta(pbf)?;
-        if let Ok(g) = Self::load(&cache, profile) {
+        for g in places.iter().filter_map(|p| Self::load(p, profile).ok()) {
             let same_source = g.s.source_len == len && g.s.source_mtime == mtime;
             let enough = match &need {
                 Some(b) => g.covers(b),
@@ -684,7 +684,12 @@ impl Graph {
         }
         let g = Self::build(pbf, need.and_then(|b| pad(&b, BUILD_PAD_M).ok()), profile)?;
         // A cache that cannot be written only costs time next run.
-        let _ = g.save(&cache);
+        if let Some(cache) = places.first() {
+            if let Some(dir) = cache.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = g.save(cache);
+        }
         Ok((g, false))
     }
 

@@ -2182,6 +2182,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "vulture",
+ "winapi-util",
  "windows",
  "zip",
 ]

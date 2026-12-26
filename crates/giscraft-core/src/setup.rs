@@ -212,6 +212,33 @@ pub fn apply_saved() -> Result<(Option<GisSetup>, Vec<String>), GisError> {
     Ok((saved, applied))
 }
 
+static COPIES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// From now on keep prepared graphs and timetables in the app data folder
+/// instead of beside the file they come from. For agents, which may read that
+/// place but not write to it.
+pub fn keep_copies_at_home() {
+    let _ = COPIES.set(data_dir().join("prepared"));
+}
+
+/// Where a prepared copy may be: first the place to write it, then others to
+/// look in. `beside` is the place next to its source.
+pub(crate) fn copy_places(beside: PathBuf) -> Vec<PathBuf> {
+    match COPIES.get() {
+        Some(dir) if !beside.starts_with(data_dir()) => vec![copy_in(dir, &beside), beside],
+        _ => vec![beside],
+    }
+}
+
+/// Name of the copy in `dir`; different sources of one name do not meet.
+pub fn copy_in(dir: &Path, beside: &Path) -> PathBuf {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    beside.hash(&mut h);
+    let name = beside.file_name().unwrap_or_default().to_string_lossy();
+    dir.join(format!("{:016x}-{name}", h.finish()))
+}
+
 fn client(timeout_s: u64) -> Result<reqwest::blocking::Client, GisError> {
     reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(timeout_s))

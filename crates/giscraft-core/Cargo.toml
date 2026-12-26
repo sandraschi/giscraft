@@ -36,6 +36,8 @@ quick-xml = "0.41"
 # version the desktop app already builds with.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Devices_Geolocation", "Foundation"] }
+# How many names a file has (agent folder limits).
+winapi-util = "0.1.11"
 
 [lints]
 workspace = true

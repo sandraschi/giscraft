@@ -275,21 +275,27 @@ impl Timetable {
             return Err(GisError::InvalidInput("no GTFS feed given".to_string()));
         }
         let sources: Vec<(u64, u64)> = feeds.iter().map(|p| stamp(p)).collect::<Result<_, _>>()?;
-        let copy = prepared_path(feeds);
-        if let Some(p) = copy
-            .as_deref()
-            .and_then(|p| std::fs::read(p).ok())
-            .and_then(|b| postcard::from_bytes::<Packed>(&b).ok())
-            .filter(|p| p.version == VERSION && p.sources == sources)
+        let places = prepared_path(feeds)
+            .map(crate::setup::copy_places)
+            .unwrap_or_default();
+        let fits = |p: &Packed| p.version == VERSION && p.sources == sources;
+        if let Some(p) = places
+            .iter()
+            .filter_map(|p| std::fs::read(p).ok())
+            .filter_map(|b| postcard::from_bytes::<Packed>(&b).ok())
+            .find(fits)
         {
             return Ok((Self { p }, true));
         }
         let p = pack(&read_feeds(feeds)?, sources);
         // A copy that cannot be written only costs time next run.
-        if let (Some(path), Ok(bytes)) = (copy, postcard::to_stdvec(&p)) {
+        if let (Some(path), Ok(bytes)) = (places.first(), postcard::to_stdvec(&p)) {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
             let part = path.with_extension("timetable.part");
             if std::fs::write(&part, bytes).is_ok() {
-                let _ = std::fs::rename(&part, &path);
+                let _ = std::fs::rename(&part, path);
             }
         }
         Ok((Self { p }, false))

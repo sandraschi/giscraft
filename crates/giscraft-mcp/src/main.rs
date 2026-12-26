@@ -17,10 +17,12 @@ mod route_ops;
 
 use clap::{Parser, Subcommand};
 use giscraft_core::control;
+use giscraft_core::roots::Roots;
 use giscraft_core::{dispatch, Command};
 use giscraft_store as store;
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use tokio::runtime::Runtime;
 
@@ -805,6 +807,12 @@ enum Commands {
     Mcp {
         #[arg(long)]
         connect: Option<u16>,
+        /// Folder the agent may read from (repeat for more). Required.
+        #[arg(long = "automation-read-root", value_name = "DIR")]
+        read_roots: Vec<PathBuf>,
+        /// Folder the agent may read from and write to (repeat for more). Required.
+        #[arg(long = "automation-write-root", value_name = "DIR")]
+        write_roots: Vec<PathBuf>,
     },
 }
 
@@ -1313,7 +1321,7 @@ fn tools_list() -> Value {
             {"name": "project.context", "description": "Read, set, or clear the project's saved spatial context (default CRS and active bbox inherited by overpass.query when bbox is omitted)", "inputSchema": {"type": "object", "properties": {"crs": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "clear": {"type": "boolean"}, "db": {"type": "string"}}}},
             {"name": "photos.import", "description": "Scan a JPEG file or folder for EXIF GPS coordinates (plus altitude, compass heading, timestamp, camera) and persist geotagged photos as a point layer", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "JPEG file or directory of JPEGs"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "mbtiles.add", "description": "Inspect an offline MBTiles (.mbtiles) raster archive and add it as a visible basemap layer (source xyz:mbtiles://...)", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to .mbtiles SQLite file"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
-            {"name": "processing.hillshade", "description": "Render an Esri ASCII Grid (.asc) DEM to a 2D Horn hillshade + exponential valley-haze RGBA PNG", "inputSchema": {"type": "object", "properties": {"dem": {"type": "string", "description": "Path to .asc DEM file"}, "output": {"type": "string", "description": "Output .png path (default temp folder)"}, "azimuth": {"type": "number", "description": "Sun azimuth deg clockwise from N (default 315)"}, "altitude": {"type": "number", "description": "Sun altitude deg 0..90 (default 45)"}, "z_factor": {"type": "number", "description": "Vertical exaggeration (default 1.0)"}, "haze": {"type": "number", "description": "Valley haze strength 0..1 (default 0.35)"}}, "required": ["dem"]}},
+            {"name": "processing.hillshade", "description": "Render an Esri ASCII Grid (.asc) DEM to a 2D Horn hillshade + exponential valley-haze RGBA PNG", "inputSchema": {"type": "object", "properties": {"dem": {"type": "string", "description": "Path to .asc DEM file"}, "output": {"type": "string", "description": "Output .png path (default: a new file in the first write folder)"}, "azimuth": {"type": "number", "description": "Sun azimuth deg clockwise from N (default 315)"}, "altitude": {"type": "number", "description": "Sun altitude deg 0..90 (default 45)"}, "z_factor": {"type": "number", "description": "Vertical exaggeration (default 1.0)"}, "haze": {"type": "number", "description": "Valley haze strength 0..1 (default 0.35)"}}, "required": ["dem"]}},
             {"name": "export.gpx", "description": "Export a stored layer to GPX 1.1 XML (.gpx waypoints and tracks, WGS84)", "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "description": "Layer id"}, "path": {"type": "string", "description": "Output .gpx file path"}, "db": {"type": "string"}}, "required": ["id", "path"]}},
             {"name": "processing.profile", "description": "Sample an elevation profile across an Esri ASCII (.asc) DEM transect (gain/loss/min/max) and optionally render a dark-slate alpine PNG chart", "inputSchema": {"type": "object", "properties": {"dem": {"type": "string", "description": "Path to .asc DEM file"}, "output": {"type": "string", "description": "Optional .png chart output path"}, "x0": {"type": "number", "description": "Start X normalized 0..1 (default 0.0)"}, "y0": {"type": "number", "description": "Start Y normalized 0..1 (default 0.5)"}, "x1": {"type": "number", "description": "End X normalized 0..1 (default 1.0)"}, "y1": {"type": "number", "description": "End Y normalized 0..1 (default 0.5)"}, "samples": {"type": "integer", "description": "Sample count 2..2000 (default 64)"}, "title": {"type": "string", "description": "Optional chart title"}}, "required": ["dem"]}},
             {"name": "gpkg.import", "description": "Import a vector feature table from an OGC GeoPackage (.gpkg) into the project DB", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to .gpkg file"}, "table": {"type": "string", "description": "Feature table name (default first)"}, "layer_id": {"type": "string", "description": "Target layer id"}, "db": {"type": "string"}}, "required": ["path"]}},
@@ -1346,7 +1354,7 @@ fn tools_list() -> Value {
             {"name": "map.forge", "description": "Forge a map from a MapSpec JSON file: path required; live=false dry-runs QL per layer else executes; ingest=true writes live hits to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "live": {"type": "boolean"}, "ingest": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["path"]}},
             {"name": "wkt.show", "description": "Show WKT geometry as a layer: wkt required (POINT/LINESTRING/POLYGON + MULTI, 2D only); layer_id, db optional; persists to db", "inputSchema": {"type": "object", "properties": {"wkt": {"type": "string"}, "layer_id": {"type": "string"}, "db": {"type": "string"}}, "required": ["wkt"]}},
             {"name": "doppler.locate", "description": "Doppler geolocation: rank grid candidates by matching curves to ADS-B tracks; path to capture JSON required; bbox, step_deg, top_n, terrain_m, output_layer, db optional; persists top candidates to db", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "step_deg": {"type": "number"}, "top_n": {"type": "integer"}, "terrain_m": {"type": "number"}, "output_layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["path"]}},
-            {"name": "export.png", "description": "Render the visible layers (polygons, lines, points over the basemap) to a PNG file; optional print layout with title, legend, scale bar and north arrow", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "output .png; default: temp folder"}, "width": {"type": "integer", "minimum": 64, "maximum": 4096}, "height": {"type": "integer", "minimum": 64, "maximum": 4096}, "tiles": {"type": "boolean", "description": "draw the basemap (default true)"}, "layer": {"type": "string", "description": "frame and draw only this layer"}, "layout": {"type": "boolean", "description": "add print layout chrome: scale bar, north arrow, legend, attribution (default false)"}, "title": {"type": "string", "description": "optional title banner above the map (implies layout=true)"}, "db": {"type": "string"}}}},
+            {"name": "export.png", "description": "Render the visible layers (polygons, lines, points over the basemap) to a PNG file; optional print layout with title, legend, scale bar and north arrow", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "output .png; default: a new file in the first write folder"}, "width": {"type": "integer", "minimum": 64, "maximum": 4096}, "height": {"type": "integer", "minimum": 64, "maximum": 4096}, "tiles": {"type": "boolean", "description": "draw the basemap (default true)"}, "layer": {"type": "string", "description": "frame and draw only this layer"}, "layout": {"type": "boolean", "description": "add print layout chrome: scale bar, north arrow, legend, attribution (default false)"}, "title": {"type": "string", "description": "optional title banner above the map (implies layout=true)"}, "db": {"type": "string"}}}},
             {"name": "places.categories", "description": "Plain-language place categories for places.find (Pharmacies, Supermarkets, Playgrounds...) with their OSM tags", "inputSchema": {"type": "object", "properties": {}}},
             {"name": "places.find", "description": "Find places of one category near a point (lat, lng, radius_m) or in a bbox (south, west, north, east); nearest first; ingest=true (default) stores them as a plainly named layer", "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "lat": {"type": "number"}, "lng": {"type": "number"}, "radius_m": {"type": "number", "minimum": 50, "maximum": 5000}, "south": {"type": "number"}, "west": {"type": "number"}, "north": {"type": "number"}, "east": {"type": "number"}, "ingest": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["category"]}},
             {"name": "layer.visible", "description": "Show or hide a layer (id, or \"all\")", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "visible": {"type": "boolean"}, "db": {"type": "string"}}, "required": ["id", "visible"]}},
@@ -1369,10 +1377,55 @@ fn str_arg(args: &Value, key: &str) -> Option<String> {
         .map(|s| s.to_string())
 }
 
+/// Run a tool for an agent: only with files in its folders. With `connect`
+/// the project is the one open in the app, for every tool.
+fn call_guarded(name: &str, args: &Value, connect: Option<u16>, roots: &Roots) -> Value {
+    let list = tools_list();
+    let takes: Vec<&str> = list["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|t| t["name"] == name)
+        .and_then(|t| t["inputSchema"]["properties"].as_object())
+        .map(|p| p.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    let refuse = |why: String| {
+        let text = json!({"error": why, "op": name}).to_string();
+        json!({"content": [{"type": "text", "text": text}], "isError": true})
+    };
+    let mut args = args.clone();
+    let project = match connect.filter(|_| takes.contains(&"db")) {
+        None => store::default_db_path(),
+        Some(port) => {
+            let status = forward_control(port, "project.status", json!({}));
+            let Some(db) = status["db"].as_str() else {
+                let why = status["error"].as_str().unwrap_or("no project path");
+                return refuse(format!("the app did not say which project is open: {why}"));
+            };
+            if let Some(a) = args.as_object_mut() {
+                a.remove("db");
+            }
+            // The app may name it relative to the folder it was started from.
+            if !Path::new(db).is_absolute() {
+                return refuse(format!("the app's project has no full path: {db}"));
+            }
+            PathBuf::from(db)
+        }
+    };
+    match roots.guard(name, &takes, &args, &project) {
+        Ok(checked) => call_tool(name, &checked, connect),
+        Err(why) => refuse(why),
+    }
+}
+
 /// Run a tool and mark failures with MCP `isError`, so a client never sees an error
 /// payload dressed up as a success. The payload itself is unchanged.
 fn call_tool(name: &str, args: &Value, connect: Option<u16>) -> Value {
     let mut resp = call_tool_inner(name, args, connect);
+    if resp.get("content").is_none() {
+        // Some error paths return the bare payload.
+        resp = json!({"content": [{"type": "text", "text": resp.to_string()}]});
+    }
     let failed = resp
         .pointer("/content/0/text")
         .and_then(Value::as_str)
@@ -1398,7 +1451,6 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 | "layer.color"
                 | "layer.style"
                 | "layer.visible"
-                | "layer.import"
                 | "processing.buffer"
         );
         if forward {
@@ -2125,7 +2177,8 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
 
 /// Minimal MCP 2026-07-28 server over stdio. Line-delimited JSON-RPC.
 /// With `connect`, the DB-touching tools run in the live app instead.
-fn run_mcp_stdio(connect: Option<u16>) {
+fn run_mcp_stdio(connect: Option<u16>, roots: &Roots) {
+    giscraft_core::setup::keep_copies_at_home();
     if let Some(port) = connect {
         eprintln!("giscraft-mcp: MCP server on stdio, connected to app 127.0.0.1:{port}");
     } else {
@@ -2171,7 +2224,7 @@ fn run_mcp_stdio(connect: Option<u16>) {
                 let params = req.get("params").cloned().unwrap_or(json!({}));
                 let tname = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
                 let targs = params.get("arguments").cloned().unwrap_or(json!({}));
-                Some(call_tool(tname, &targs, connect))
+                Some(call_guarded(tname, &targs, connect, roots))
             }
             "resources/list" => Some(json!({"resources": giscraft_core::skills::mcp_resources()})),
             "resources/read" => {
@@ -3208,7 +3261,17 @@ fn real_main() {
             };
             show(extras::setup_set(&change), json, "setup.set");
         }
-        Commands::Mcp { connect } => run_mcp_stdio(connect),
+        Commands::Mcp {
+            connect,
+            read_roots,
+            write_roots,
+        } => match Roots::new(&read_roots, &write_roots) {
+            Ok(roots) => run_mcp_stdio(connect, &roots),
+            Err(e) => {
+                eprintln!("giscraft-mcp: {e}");
+                std::process::exit(2);
+            }
+        },
     }
 }
 
