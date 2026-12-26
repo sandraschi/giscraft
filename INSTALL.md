@@ -2,20 +2,20 @@
 
 ## Windows: the installer (easiest)
 
-Download [giscraft-0.6.3-setup.exe](https://github.com/sandraschi/giscraft/releases/download/v0.6.3/giscraft-0.6.3-setup.exe)
+Download [giscraft-0.7.0-setup.exe](https://github.com/sandraschi/giscraft/releases/download/v0.7.0/giscraft-0.7.0-setup.exe)
 and run it. It installs for your user only, needs no admin rights, and adds a
 Start menu entry and an uninstaller. The file is not signed: if Windows warns
 you, choose "More info", then "Run anyway".
 
-Everything else is on the [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.6.3):
+Everything else is on the [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.7.0):
 
 | File | For |
 |------|-----|
 | `giscraft.exe`, `giscraft-mcp.exe` | The app and the command line / MCP server as plain files |
-| `giscraft-0.6.3-windows-x64-portable.zip` | Both without installing |
-| `giscraft-v0.6.3.mcpb` | Extension bundle for Claude Desktop on Windows |
-| `giscraft-linux-x64`, `giscraft-mcp-linux-x64` | Linux, 64-bit. Built automatically, not tried by hand |
-| `giscraft-macos-universal`, `giscraft-mcp-macos-universal` | Macs with Apple silicon only, despite the name. Built automatically, not tried by hand |
+| `giscraft-0.7.0-windows-x64-portable.zip` | Both without installing |
+| `giscraft-v0.7.0.mcpb` | Extension bundle for Claude Desktop on Windows |
+| `giscraft-0.7.0-linux-x64.tar.gz` | Linux, 64-bit: both programs, menu entry and icon. Built automatically, not tried by hand |
+| `giscraft-0.7.0-macos-arm64.tar.gz` | Macs with Apple silicon: both programs. Not signed, not tried by hand |
 | `SHA256SUMS.txt` | Checksums |
 
 The rest of this page is about building from source.
@@ -30,7 +30,6 @@ Install these if you don't have them already:
 | MSVC linker | Required: Rust on Windows links with it | Visual Studio Build Tools, "Desktop development with C++" workload |
 | Git | Clone the repo | `winget install Git.Git` |
 | Claude Desktop | MCP host (tool use only) | [download](https://claude.ai/download) |
-| QGIS LTR (optional) | Side-by-side oracle + cross-checks | `winget install -e --id OSGeo.QGIS_LTR` |
 
 > Windows: all installs via [winget](https://learn.microsoft.com/en-us/windows/package-manager/winget/).
 > Without the MSVC linker, `cargo build` fails with `link.exe not found` -
@@ -81,7 +80,7 @@ Claude Desktop: type
 
 > "List the project layers with feature counts"
 
-You should see a JSON layer list (possibly just `osm-basemap` on a fresh DB).
+(the Claude Desktop bundle asks for the two folders when you install it). You should see a JSON layer list (possibly just `osm-basemap` on a fresh DB).
 
 ## Troubleshooting
 

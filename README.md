@@ -18,9 +18,9 @@ AI agent (MCP). Full picture: [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md).
 
 ## Install
 
-**Windows 10 or 11:** download [giscraft-0.6.3-setup.exe](https://github.com/sandraschi/giscraft/releases/download/v0.6.3/giscraft-0.6.3-setup.exe) and run it. It needs no admin rights and adds a Start menu entry and an uninstaller. The file is not signed, so Windows may warn you: choose "More info", then "Run anyway".
+**Windows 10 or 11:** download [giscraft-0.7.0-setup.exe](https://github.com/sandraschi/giscraft/releases/download/v0.7.0/giscraft-0.7.0-setup.exe) and run it. It needs no admin rights and adds a Start menu entry and an uninstaller. The file is not signed, so Windows may warn you: choose "More info", then "Run anyway".
 
-The [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.6.3) also has plain `.exe` files, a portable zip, a Claude Desktop bundle (`.mcpb`), checksums, and builds for Linux (x64) and Macs with Apple silicon. The Linux and Mac builds come from the automatic build and have not been tried by hand.
+The [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.7.0) also has plain `.exe` files, a portable zip, a Claude Desktop bundle (`.mcpb`), checksums, and builds for Linux (x64) and Macs with Apple silicon. The Linux and Mac builds come from the automatic build and have not been tried by hand.
 
 > **Owner's Manual (Read on iPhone / Tablet / Desktop)**, written for 0.6.2: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-manual-v0.6.2.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-manual-v0.6.2.pdf) ([source files](docs/booklet/)).
 
@@ -31,11 +31,11 @@ The [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.6.3) a
 3. Click a layer on the left to change its colour and size on the right.
 4. Export it from the **File** menu, or drop a file of your own onto the window to add it.
 
-Directions and reach areas work offline, from a map extract you download once (an `.osm.pbf` file, for example from [Geofabrik](https://download.geofabrik.de/)). Trains and buses also need a timetable file (GTFS).
+Directions and reach areas work offline, once you have the map data for your region. The Directions window offers it from [Geofabrik](https://download.geofabrik.de/) and shows the size before anything is downloaded; an `.osm.pbf` file you already have works too. Trains and buses need a timetable (GTFS), which **Departures nearby > Timetable** can download for Vienna and Tokyo.
 
 ## Preview
 
-![Start page with place search, four large cards, recent projects and skins](docs/screenshots/01_giscraft_studio.png)
+![Start page with place search, cards for the common jobs, recent projects and skins](docs/screenshots/01_giscraft_studio.png)
 
 ![The same map in the light Daylight skin, with German menus](docs/screenshots/03_map_light_german.png)
 *Seven languages: English, German, French, Spanish, Japanese, Korean and Chinese. Eleven skins, light and dark. Demo data; streets: (c) OpenStreetMap contributors.*
@@ -45,9 +45,9 @@ Directions and reach areas work offline, from a map extract you download once (a
 
 ## What You Can Do
 
-- Start page (F2): place search, big cards for the common jobs, recent projects, language and skin
+- Start page (F2): place search, three cards for the common jobs, what is ready and what is missing, recent projects, language and skin
 - Find places (F3): pick "Pharmacies", "Playgrounds", "Public toilets" and 23 more in plain words; results for the visible area appear on the map and in a nearest-first list
-- Directions on foot, by bike, by car (Ctrl+D) from an offline `.osm.pbf` extract, or by train and bus from a GTFS timetable
+- Directions on foot, by bike, by car (Ctrl+D) from map data you download once for your region, or by train and bus from a GTFS timetable
 - How far can I get (Ctrl+R): the area within 10, 20 or 30 minutes, any way you travel
 - Departures nearby (Ctrl+Shift+D): the next trains and buses you can still reach on foot, from a timetable file
 - Geocode places (Photon live, offline table of 15 cities), search the map
@@ -61,10 +61,10 @@ Directions and reach areas work offline, from a map extract you download once (a
 - First-run setup wizard (project file, real Photon/Overpass/tile checks with mirror finder, home view, skin) and the craft skins shared with devcraft (View > Skin, Sun/Moon button)
 
 **How it runs**: native egui app + CLI + MCP server over stdio, one shared
-command bus. The project is one SQLite file on your computer. Zero ports
+command bus. The project is one SQLite file on your computer, the same for all three. Zero ports
 for the native track; no accounts, no keys (Photon/Overpass/tiles are keyless).
 
-**What goes online:** map tiles, place searches (Photon) and OpenStreetMap queries (Overpass) are fetched from public servers, so those see what you ask for. Your layers and projects stay on your computer. The optional chat panel (`Ctrl+J`) uses a model on your own computer (Ollama) unless you set another service.
+**What goes online:** map tiles, place searches (Photon) and OpenStreetMap queries (Overpass) are fetched from public servers, so those see what you ask for. Map data and timetables are downloaded only when you press Download. Your layers and projects stay on your computer. The optional chat panel (`Ctrl+J`) uses a model on your own computer (Ollama) unless you set another service.
 
 ## File formats
 
@@ -82,22 +82,22 @@ for the native track; no accounts, no keys (Photon/Overpass/tiles are keyless).
 
 ## Status
 
-The current download is 0.6.3 (26 December 2026). 335 automated tests pass on Windows (26 December 2026).
+This is version 0.7.0. 377 automated tests pass on Windows (26 December 2026).
 
-**Known limits:** live delays cover Vienna only. A live OpenStreetMap query returns at most 100 results, and a GeoJSON or CSV file may hold up to 10,000 features. Apart from English, the languages have not been checked by native speakers.
+**Known limits:** live delays cover Vienna only. A live OpenStreetMap query returns at most 100 results, and a data file may hold up to 50,000 features. Apart from English, the languages have not been checked by native speakers.
 
-**Non-goals:** not full QGIS parity (shell only, on purpose); web track
-reserved, not built.
+**Non-goals:** GISCraft does not try to cover everything a professional desktop
+GIS does; it is made for everyday map questions.
 
 **Track B (reserved, not built):** ports 11253/11254 are claimed for a future
-sandraschi webapp for users who never learned QGIS. The native app needs none.
+sandraschi webapp. The native app needs none.
 
 ## Example Prompts
 
-GISCraft is also a tool server for AI assistants such as Claude. [INSTALL.md](INSTALL.md) shows how to connect one, and [docs/TOOLS.md](docs/TOOLS.md) lists every tool. Then ask:
+GISCraft is also a tool server for AI assistants such as Claude. [INSTALL.md](INSTALL.md) shows how to connect one (you name the folders it may use), and [docs/TOOLS.md](docs/TOOLS.md) lists every tool. Then ask:
 
-> "Search for Stephansplatz and show it on the map"
-> *(geocode.search, offline city table or live with `--live`)*
+> "Search for Stephansplatz in Vienna and show it on the map"
+> *(geocode.search with `live`; without it only 15 large cities are known)*
 
 > "Find all pharmacies in Vienna's 1st district and ingest them as a layer"
 > *(overpass.query key=amenity value=pharmacy + bbox, `--live --ingest`)*
@@ -111,7 +111,7 @@ GISCraft is also a tool server for AI assistants such as Claude. [INSTALL.md](IN
 |-----|----------|
 | [Installation](INSTALL.md) | All install methods, prerequisites |
 | [Help](HELP.md) | Shortcuts, tips and pitfalls |
-| [Onboarding](docs/ONBOARDING.md) | First run: QGIS side-by-side, keyless APIs, smoke test |
+| [Onboarding](docs/ONBOARDING.md) | First run: keyless services, smoke test |
 | [Workflows](docs/WORKFLOWS.md) | Worked example: from a question to a map |
 | [Wrapped app](docs/WRAPPEE.md) | QGIS: what it is, official links, community |
 | [Plugin strategy](docs/plugins.md) | Why MCP tools are our plugin system |

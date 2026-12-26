@@ -64,9 +64,10 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 <!-- craft-agents:end -->
 ## This repository
 
-QGIS-class GIS: clean-room 1:1 clone for muscle memory, modern Rust backend,
-CLI + MCP first. Dual track: Track A native egui clone, Track B sandraschi
-webapp parallel on 11253/11254 for users who never learned QGIS.
+A desktop map workbench for everyday questions: find places, plan routes
+offline, keep the answers as layers. Clean room, Rust, CLI + MCP first. Dual
+track: Track A native egui app, Track B (reserved) a sandraschi webapp on
+11253/11254.
 
 ## 1. Safety and error handling (never crash)
 
@@ -107,7 +108,7 @@ webapp parallel on 11253/11254 for users who never learned QGIS.
   (Earlier doc claimed L2 "only dispatches Command IDs" - no longer true
   since 0.2, and that is intentional: it keeps core dispatch tests
   hermetic without temp-DB plumbing.)
-- L3 `giscraft`: eframe/egui native clone. Owns the project DB file
+- L3 `giscraft`: eframe/egui native app. Owns the project DB file
   directly (open/seed/list/add/remove/visible persist); calls core
   `project`/`project()` math in-process for rendering, never shells out
   to the MCP binary, never uses local HTTP/JSON-RPC for the desktop path.
@@ -119,11 +120,12 @@ webapp parallel on 11253/11254 for users who never learned QGIS.
 
 ## 3. Clean-room (storytold rule)
 
-- QGIS is installed and may be *observed* black-box: run it, use its UI with
-  synthetic documents, screenshots under `plan/qgis/` (never committed).
-- Never read, disassemble or copy anything inside the QGIS bundle beyond
-  feature names, never copy icons, artwork, presets or wording beyond
-  feature names, never commit files produced by QGIS. Never copy GPL code.
+- Rule 23 applies. The menu layout was compared with another desktop GIS by
+  running it black-box with synthetic documents (notes under `plan/`, never
+  committed). An agent that writes code here does not operate that program or
+  read its install.
+- Never copy icons, artwork, presets or wording from another product, never
+  commit files produced by one. Never read or copy GPL code.
 - `plan/` is gitignored (local only). Parity docs in `docs/` are committed.
 
 ## 4. MCP surface contract
@@ -155,9 +157,8 @@ webapp parallel on 11253/11254 for users who never learned QGIS.
   WIP branches. If a short branch is unavoidable, merge or delete it in the same session.
 - No em dash characters in any file (docs, code, commit messages): use a plain
   hyphen or restructure. They have corrupted file writes in the fleet toolchain.
-- The desktop app depends on `craft-biz-ui` (kanban board, skins) by sibling path
-  `../craft-biz` (and `craft-biz` needs `../egui_gantt` checked out too), as devcraft
-  and lenscraft do. CI and release workflows check both out next to this repo.
+- The desktop app depends on `craft-biz-ui` (kanban board, skins) from a pinned
+  craft-biz git tag (see `crates/giscraft/Cargo.toml`); no sibling checkout is needed.
   Call `craft_biz_ui::theme::install_fonts` before any kanban draws (it panics on the
   missing `semibold` family otherwise).
 

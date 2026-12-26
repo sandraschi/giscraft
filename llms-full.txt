@@ -1,8 +1,8 @@
 # giscraft (full)
 
-QGIS-class GIS in pure Rust: clean-room 1:1 clone shell for QGIS muscle
-memory (menus, docks, canvas, shortcuts), modern core, CLI + MCP first.
-No QGIS code inside; QGIS 3.44 LTR is the black-box oracle (plan/qgis/).
+Desktop map workbench in pure Rust: ask questions of OpenStreetMap, plan
+routes offline, keep the answers as layers. Clean room: no code, icons or
+texts of other map programs.
 
 ## Tracks
 
@@ -12,7 +12,7 @@ No QGIS code inside; QGIS 3.44 LTR is the black-box oracle (plan/qgis/).
 
 ## Architecture
 
-L1 `giscraft-core`: geo types, `Command::dispatch` (9 ids), Photon/Overpass
+L1 `giscraft-core`: geo types, `Command::dispatch`, Photon/Overpass
 clients (opt-in live), slippy tile math + cached fetch, ear-clip triangulation.
 L2 `giscraft-mcp`: CLI-first binary + MCP server (MCP 2026-07-28, hand-rolled
 line-delimited JSON-RPC, stdout pure). Owns SQLite persistence.
@@ -24,20 +24,21 @@ Store `giscraft-store`: rusqlite/bundled, layers + features(+geom_json).
 
 ## Tools (MCP + CLI)
 
-status, project.status, layer.add, layer.list, layer.remove,
-geocode.search (demo/live), overpass.query (builder/dry-run/live/ingest),
-features.list, export.png (typed unsupported). See docs/TOOLS.md.
+51 tools, each with a CLI twin; `giscraft-mcp status --json` names them all,
+docs/TOOLS.md describes them. The MCP server starts only with
+--automation-read-root and --automation-write-root and stays inside them.
 
 ## Config (env only)
 
-GISCRAFT_DB (default ./giscraft.db), GISCRAFT_TILES_URL,
+GISCRAFT_DB (default projects/giscraft.db in the app data folder),
+GISCRAFT_TILES_URL,
 GISCRAFT_PHOTON_URL, GISCRAFT_OVERPASS_URL. Shown live in Settings menu.
 
 ## Gates (AGENTS.md normative)
 
 cargo fmt --check; clippy --workspace --all-targets --all-features -- -D
 warnings (deny unwrap/expect/panic/todo/unimplemented); cargo test
---workspace (56 tests, offline, hermetic temp DBs); xtask ci/layers/parity.
+--workspace (offline, hermetic temp DBs); xtask ci/layers/parity.
 New capability = Command + test + MCP tool + CLI flag + menu entry.
 
 ## Docs

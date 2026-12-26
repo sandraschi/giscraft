@@ -1,6 +1,6 @@
 # Changelog - giscraft
 
-## Unreleased
+## 0.7.0 - 2026-12-26
 
 - Fixed: GeoJSON, KML and GeoPackage files with multi-part shapes (MultiPoint, MultiLineString, MultiPolygon, collections) were refused or lost parts. All parts are now imported, drawn, clickable and used by buffer, clip and dissolve. Entries without a position are skipped and counted in the log.
 - Fixed: CSV files with quoted commas, line breaks inside cells, semicolons with decimal commas, or Windows text encoding are read correctly. Rows that cannot be placed are named instead of disappearing.
@@ -9,6 +9,14 @@
 - Changed: the MCP server for AI assistants starts only with `--automation-read-root` and `--automation-write-root` and opens no file outside these folders, except GISCraft's own project and caches. **Existing client setups need the two arguments**; Settings in the app shows and copies the new setup, and the Claude Desktop bundle asks for the folders. The bundle now lists all 51 tools.
 - Fixed: with `--connect`, importing a file failed, and tools the app does not run itself worked on another project than the one open.
 - Changed: the project is now one file in the app data folder (`%LOCALAPPDATA%\giscraft\projects\giscraft.db`), the same for the app, the command line and AI assistants. It used to be `giscraft.db` in whatever folder the program was started from. A project from before is not moved or changed: the start page offers to open it, and it is listed under recent projects.
+- New: the Directions and How far can I get windows offer the map data for your region (74 regions, OpenStreetMap extracts from download.geofabrik.de). The size and the source are shown first; nothing is downloaded before you press Download, and it can be stopped.
+- New: a welcome screen with three cards and three marks that tell what is ready: offline routes, trains and buses, and the server for assistants. `Esc` closes it, Help > Welcome Screen opens it, and `giscraft --welcome` starts with it.
+- New: an app icon, and the window is called GISCraft.
+- Changed: every map picture carries "(c) OpenStreetMap contributors", not only those with a print layout. Very small ones say "(c) OSM".
+- Changed: a server on 127.0.0.1:11264 is no longer asked by default. Set `GISCRAFT_OVERPASS_LOCAL` to use an Overpass server of your own.
+- Changed: data files may hold 50,000 features (was 10,000).
+- Fixed: `processing-buffer --distance -100` was refused by the command line and by a connected app, although negative distances shrink polygons. `status` lists all commands, not 18. The control port reads at most 4 MiB for one line.
+- Changed: Linux and macOS downloads are `.tar.gz` files named by version and system; the macOS one no longer says "universal", it runs on Apple silicon only.
 - Fixed: undoing the removal of a layer could overwrite a newer layer with the same id.
 
 ## 0.6.3 - 2026-12-26

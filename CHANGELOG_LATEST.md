@@ -1,3 +1,40 @@
+# GISCraft v0.7.0
+
+Your files stay whole, your project stays put, and assistants stay in the
+folders you name.
+
+- Offline routes without hunting for files: Directions offers the map data for
+  your region and shows the size and the source first.
+- A welcome screen that says what is ready and what is missing, and an icon.
+- Files with multi-part shapes, real-world CSV files and GISCraft's own exports
+  open without losing anything. What cannot be read is named.
+- Nothing is overwritten in silence: a second file of the same name becomes
+  `name-2`.
+- One project for the app, the command line and assistants, wherever you start
+  them. A project from before is not moved or changed: the start page offers to
+  open it.
+- Every exported map carries the OpenStreetMap credit.
+
+**If you use GISCraft with Claude or another assistant:** the server now needs
+two folders, `--automation-read-root` and `--automation-write-root`. The
+settings in the app show the new setup and copy it. The Claude Desktop bundle
+asks for the folders.
+
+**If you use your own Overpass server on this computer:** set
+`GISCRAFT_OVERPASS_LOCAL` to its address. It is no longer found by itself.
+
+Details in CHANGELOG.md.
+
+## Install
+
+Download the per-user `giscraft-0.7.0-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The owner's manual of 0.6.2 is with
+that release (PDF and EPUB). The exes are unsigned: Windows SmartScreen may
+ask, choose "More info" then "Run anyway".
+
+---
+
 # GisCraft v0.6.3
 
 Current timetables, live delays in Vienna, and two more file formats.

@@ -11,8 +11,8 @@ Web Mercator canvas with tiles, live Overpass/Photon ingest.
 - Config (`GISCRAFT_*` env): docs/CONFIGURATION.md
 - Architecture (L1/L2/L3, command bus): docs/ARCHITECTURE.md
 - Data ecosystem (sources, standards, where your maps go): docs/ECOSYSTEM.md
-- QGIS wrappee + plugin strategy: docs/WRAPPEE.md, docs/plugins.md
+- Plugin strategy (MCP tools): docs/plugins.md
 - Dev gates (clippy deny unwrap/panic, tests): docs/DEVELOPMENT.md, AGENTS.md
 
-Status: 0.6.3 released, track A (native) working; track B webapp reserved.
+Status: 0.7.0, track A (native) working; track B webapp reserved.
 License: MIT OR Apache-2.0.
