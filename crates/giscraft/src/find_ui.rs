@@ -51,12 +51,13 @@ impl FindState {
     }
 
     /// A download landed; claim it when it is ours.
-    pub fn finished(&mut self, layer_id: &str, count: usize) {
+    /// `stored` is the id it got in the project.
+    pub fn finished(&mut self, layer_id: &str, stored: &str, count: usize) {
         if let Some((label, id, from)) = self.searching.take() {
             if id == layer_id {
                 self.outcome = Some(Outcome::Found {
                     label,
-                    layer_id: id,
+                    layer_id: stored.to_string(),
                     count,
                     from,
                 });
@@ -296,7 +297,7 @@ mod tests {
 
         find.started(&pharmacy, (16.3725, 48.2085));
         assert!(find.busy());
-        find.finished("places-pharmacy", 2);
+        find.finished("places-pharmacy", "places-pharmacy", 2);
         assert!(!find.busy());
         let mut h = harness(St {
             find,
@@ -350,7 +351,7 @@ mod tests {
         let c = places::category("Dog parks").unwrap_or(places::PLACE_CATEGORIES[0]);
         let mut f = FindState::default();
         f.started(&c, (16.35, 48.22));
-        f.finished("places-dog-park", 0);
+        f.finished("places-dog-park", "places-dog-park", 0);
         assert!(matches!(
             f.outcome,
             Some(Outcome::Found { count: 0, from, .. }) if from == (16.35, 48.22)
@@ -360,7 +361,7 @@ mod tests {
         assert!(matches!(f.outcome, Some(Outcome::Failed(ref e)) if e.contains("Dog parks")));
         // A download for another layer does not end our search.
         f.started(&c, (16.35, 48.22));
-        f.finished("amenity-cafe", 5);
+        f.finished("amenity-cafe", "amenity-cafe", 5);
         assert!(f.busy());
     }
 }

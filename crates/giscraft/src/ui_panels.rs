@@ -687,39 +687,78 @@ impl GisCraftApp {
                 let color = base.gamma_multiply(sym.opacity);
                 let selected = self.selected.as_ref() == Some(&feat.layer_id);
                 let feature_selected = self.selected_feature == Some(feat_idx);
-                match parse_geom(feat) {
-                    Some(Geom::Poly(rings)) => {
-                        // Ear-clipped fill (concave-safe, holes left open) + outlines.
-                        let (ring, tris) = triangulate::fill(&rings);
-                        let mut mesh = egui::Mesh::default();
-                        let fill = egui::Color32::from_rgba_unmultiplied(
-                            base.r(),
-                            base.g(),
-                            base.b(),
-                            (70.0 * sym.opacity).round() as u8,
-                        );
-                        for &(lng, lat) in &ring {
-                            mesh.colored_vertex(
-                                project(
-                                    lng,
-                                    lat,
-                                    self.center_lng,
-                                    self.center_lat,
-                                    self.zoom,
-                                    &rect,
-                                ),
-                                fill,
+                for part in geom_parts(feat) {
+                    match part {
+                        Part::Poly(rings) => {
+                            // Ear-clipped fill (concave-safe, holes left open) + outlines.
+                            let (ring, tris) = triangulate::fill(&rings);
+                            let mut mesh = egui::Mesh::default();
+                            let fill = egui::Color32::from_rgba_unmultiplied(
+                                base.r(),
+                                base.g(),
+                                base.b(),
+                                (70.0 * sym.opacity).round() as u8,
                             );
-                        }
-                        // Without its triangles a mesh draws nothing.
-                        for t in tris.as_chunks::<3>().0 {
-                            if let [Ok(ia), Ok(ib), Ok(ic)] = t.map(u32::try_from) {
-                                mesh.add_triangle(ia, ib, ic);
+                            for &(lng, lat) in &ring {
+                                mesh.colored_vertex(
+                                    project(
+                                        lng,
+                                        lat,
+                                        self.center_lng,
+                                        self.center_lat,
+                                        self.zoom,
+                                        &rect,
+                                    ),
+                                    fill,
+                                );
+                            }
+                            // Without its triangles a mesh draws nothing.
+                            for t in tris.as_chunks::<3>().0 {
+                                if let [Ok(ia), Ok(ib), Ok(ic)] = t.map(u32::try_from) {
+                                    mesh.add_triangle(ia, ib, ic);
+                                }
+                            }
+                            painter.add(mesh);
+                            for ring in &rings {
+                                let pts: Vec<egui::Pos2> = ring
+                                    .iter()
+                                    .map(|(lng, lat)| {
+                                        project(
+                                            *lng,
+                                            *lat,
+                                            self.center_lng,
+                                            self.center_lat,
+                                            self.zoom,
+                                            &rect,
+                                        )
+                                    })
+                                    .collect();
+                                if egui::Rect::from_points(&pts).intersects(rect) {
+                                    if feature_selected {
+                                        painter.add(egui::Shape::closed_line(
+                                            pts.clone(),
+                                            egui::Stroke::new(
+                                                sym.line_width + 3.0,
+                                                egui::Color32::WHITE,
+                                            ),
+                                        ));
+                                    }
+                                    painter.add(egui::Shape::closed_line(
+                                        pts.clone(),
+                                        egui::Stroke::new(
+                                            sym.line_width + 2.5,
+                                            crate::look::casing(sym.opacity),
+                                        ),
+                                    ));
+                                    painter.add(egui::Shape::closed_line(
+                                        pts,
+                                        egui::Stroke::new(sym.line_width, color),
+                                    ));
+                                }
                             }
                         }
-                        painter.add(mesh);
-                        for ring in &rings {
-                            let pts: Vec<egui::Pos2> = ring
+                        Part::Line(line) => {
+                            let pts: Vec<egui::Pos2> = line
                                 .iter()
                                 .map(|(lng, lat)| {
                                     project(
@@ -732,9 +771,9 @@ impl GisCraftApp {
                                     )
                                 })
                                 .collect();
-                            if egui::Rect::from_points(&pts).intersects(rect) {
+                            if pts.iter().any(|p| rect.contains(*p)) {
                                 if feature_selected {
-                                    painter.add(egui::Shape::closed_line(
+                                    painter.add(egui::Shape::line(
                                         pts.clone(),
                                         egui::Stroke::new(
                                             sym.line_width + 3.0,
@@ -742,102 +781,72 @@ impl GisCraftApp {
                                         ),
                                     ));
                                 }
-                                painter.add(egui::Shape::closed_line(
-                                    pts.clone(),
-                                    egui::Stroke::new(
-                                        sym.line_width + 2.5,
-                                        crate::look::casing(sym.opacity),
-                                    ),
-                                ));
-                                painter.add(egui::Shape::closed_line(
-                                    pts,
-                                    egui::Stroke::new(sym.line_width, color),
-                                ));
+                                if feat.layer_id == "route" {
+                                    let leg_color = feat
+                                        .props
+                                        .as_deref()
+                                        .and_then(|p| {
+                                            serde_json::from_str::<serde_json::Value>(p).ok()
+                                        })
+                                        .and_then(|v| {
+                                            v.get("color")
+                                                .and_then(|c| c.as_str())
+                                                .map(str::to_string)
+                                        });
+                                    let (line, casing) = crate::look::route_colors(
+                                        &self.skin.palette(),
+                                        leg_color.as_deref(),
+                                        self.dark_map(),
+                                    );
+                                    crate::look::route_line(
+                                        &painter,
+                                        pts,
+                                        sym.line_width,
+                                        line,
+                                        casing,
+                                    );
+                                } else {
+                                    painter.add(egui::Shape::line(
+                                        pts.clone(),
+                                        egui::Stroke::new(
+                                            sym.line_width + 2.5,
+                                            crate::look::casing(sym.opacity),
+                                        ),
+                                    ));
+                                    painter.add(egui::Shape::line(
+                                        pts,
+                                        egui::Stroke::new(sym.line_width, color),
+                                    ));
+                                }
                             }
                         }
-                    }
-                    Some(Geom::Line(line)) => {
-                        let pts: Vec<egui::Pos2> = line
-                            .iter()
-                            .map(|(lng, lat)| {
-                                project(
-                                    *lng,
-                                    *lat,
-                                    self.center_lng,
-                                    self.center_lat,
-                                    self.zoom,
-                                    &rect,
-                                )
-                            })
-                            .collect();
-                        if pts.iter().any(|p| rect.contains(*p)) {
-                            if feature_selected {
-                                painter.add(egui::Shape::line(
-                                    pts.clone(),
-                                    egui::Stroke::new(sym.line_width + 3.0, egui::Color32::WHITE),
-                                ));
-                            }
-                            if feat.layer_id == "route" {
-                                let leg_color = feat
-                                    .props
-                                    .as_deref()
-                                    .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
-                                    .and_then(|v| {
-                                        v.get("color").and_then(|c| c.as_str()).map(str::to_string)
-                                    });
-                                let (line, casing) = crate::look::route_colors(
-                                    &self.skin.palette(),
-                                    leg_color.as_deref(),
-                                    self.dark_map(),
-                                );
-                                crate::look::route_line(
-                                    &painter,
-                                    pts,
-                                    sym.line_width,
-                                    line,
-                                    casing,
-                                );
-                            } else {
-                                painter.add(egui::Shape::line(
-                                    pts.clone(),
-                                    egui::Stroke::new(
-                                        sym.line_width + 2.5,
-                                        crate::look::casing(sym.opacity),
-                                    ),
-                                ));
-                                painter.add(egui::Shape::line(
-                                    pts,
-                                    egui::Stroke::new(sym.line_width, color),
-                                ));
-                            }
-                        }
-                    }
-                    None => {
-                        let pos = project(
-                            feat.lng,
-                            feat.lat,
-                            self.center_lng,
-                            self.center_lat,
-                            self.zoom,
-                            &rect,
-                        );
-                        if !rect.contains(pos) {
-                            continue;
-                        }
-                        let r = sym.point_radius;
-                        painter.circle_filled(pos, r + 2.7, crate::look::casing(sym.opacity));
-                        painter.circle_filled(
-                            pos,
-                            r + 1.5,
-                            egui::Color32::WHITE.gamma_multiply(sym.opacity),
-                        );
-                        painter.circle_filled(pos, r, color);
-                        if feature_selected {
-                            painter.circle_stroke(
-                                pos,
-                                r + 4.0,
-                                egui::Stroke::new(2.0, egui::Color32::WHITE),
+                        Part::Point(lng, lat) => {
+                            let pos = project(
+                                lng,
+                                lat,
+                                self.center_lng,
+                                self.center_lat,
+                                self.zoom,
+                                &rect,
                             );
+                            if !rect.contains(pos) {
+                                continue;
+                            }
+                            let r = sym.point_radius;
+                            painter.circle_filled(pos, r + 2.7, crate::look::casing(sym.opacity));
+                            painter.circle_filled(
+                                pos,
+                                r + 1.5,
+                                egui::Color32::WHITE.gamma_multiply(sym.opacity),
+                            );
+                            painter.circle_filled(pos, r, color);
+                            if feature_selected {
+                                painter.circle_stroke(
+                                    pos,
+                                    r + 4.0,
+                                    egui::Stroke::new(2.0, egui::Color32::WHITE),
+                                );
+                            }
                         }
                     }
                 }

@@ -67,6 +67,7 @@ use giscraft_store as store;
 use std::collections::HashMap;
 
 use dialogs::Dialog;
+use giscraft_core::geometry::Part;
 use preview::{fit_view, render_preview};
 use toast_kind::{toast_kind, ToastKind};
 
@@ -74,6 +75,8 @@ use toast_kind::{toast_kind, ToastKind};
 struct IngestBatch {
     layer_id: String,
     layer_name: String,
+    /// What made it, as in `StoredLayer::source`.
+    source: String,
     features: Vec<store::StoredFeature>,
 }
 
@@ -558,40 +561,10 @@ fn near_polyline(lng: f64, lat: f64, pts: &[(f64, f64)], closed: bool, tol: f64)
     false
 }
 
-/// Drawable geometry parsed from a feature's `geom_json`.
-/// Points (None) fall back to the centroid dot.
-enum Geom {
-    Line(Vec<(f64, f64)>),
-    /// Closed rings, the outer one first, then holes.
-    Poly(Vec<Vec<(f64, f64)>>),
-}
-
-fn parse_geom(feat: &store::StoredFeature) -> Option<Geom> {
-    let raw = feat.geom_json.as_ref()?;
-    let v: serde_json::Value = serde_json::from_str(raw).ok()?;
-    let ty = v.get("type").and_then(|t| t.as_str())?;
-    let rings = v.get("coordinates")?;
-    if ty == "Polygon" {
-        return giscraft_core::render::polygon_rings(rings).map(Geom::Poly);
-    }
-    if ty != "LineString" {
-        return None;
-    }
-    let arr = rings.as_array()?;
-    let mut pts = Vec::new();
-    for pt in arr {
-        let lng = pt.get(0).and_then(|n| n.as_f64());
-        let lat = pt.get(1).and_then(|n| n.as_f64());
-        match (lng, lat) {
-            (Some(lng), Some(lat))
-                if (-180.0..=180.0).contains(&lng) && (-90.0..=90.0).contains(&lat) =>
-            {
-                pts.push((lng, lat))
-            }
-            _ => continue,
-        }
-    }
-    (pts.len() >= 2).then_some(Geom::Line(pts))
+/// The parts of a feature to draw or hit; a dot at its centre when it has no
+/// readable geometry.
+fn geom_parts(feat: &store::StoredFeature) -> Vec<Part> {
+    giscraft_core::geometry::feature_parts(feat.geom_json.as_deref(), feat.lng, feat.lat)
 }
 
 /// Hit-test result: what the cursor points at (module scope by necessity:
@@ -639,32 +612,24 @@ impl GisCraftApp {
             if !self.is_visible(f.layer_id.as_str()) {
                 continue;
             }
-            match parse_geom(f) {
-                Some(Geom::Poly(rings)) => {
+            let on_part = |part: &Part| match part {
+                Part::Poly(rings) => {
                     let within = |r: &Vec<(f64, f64)>| tiles::point_in_ring(glng, glat, r);
                     let mut holes = rings.iter();
-                    if holes.next().is_some_and(within) && !holes.any(within) {
-                        return Some((index, hit(f)));
-                    }
-                    if rings
-                        .iter()
-                        .any(|r| near_polyline(glng, glat, r, true, tol))
-                    {
-                        return Some((index, hit(f)));
-                    }
+                    (holes.next().is_some_and(within) && !holes.any(within))
+                        || rings
+                            .iter()
+                            .any(|r| near_polyline(glng, glat, r, true, tol))
                 }
-                Some(Geom::Line(line)) => {
-                    if near_polyline(glng, glat, &line, false, tol) {
-                        return Some((index, hit(f)));
-                    }
+                Part::Line(line) => near_polyline(glng, glat, line, false, tol),
+                Part::Point(lng, lat) => {
+                    let dx = (lng - glng) * cos_lat;
+                    let dy = lat - glat;
+                    dx * dx + dy * dy <= tol * tol
                 }
-                None => {
-                    let dx = (f.lng - glng) * cos_lat;
-                    let dy = f.lat - glat;
-                    if dx * dx + dy * dy <= tol * tol {
-                        return Some((index, hit(f)));
-                    }
-                }
+            };
+            if geom_parts(f).iter().any(on_part) {
+                return Some((index, hit(f)));
             }
         }
         None
@@ -1471,33 +1436,65 @@ mod tests {
     }
 
     #[test]
-    fn parse_geom_accepts_line_and_polygon() {
+    fn geom_parts_reads_every_type() {
         let line =
             geom_feature(r#"{"type":"LineString","coordinates":[[16.3,48.2],[16.4,48.25]]}"#);
-        assert!(matches!(parse_geom(&line), Some(Geom::Line(_))));
+        assert!(matches!(geom_parts(&line)[..], [Part::Line(_)]));
         let poly = geom_feature(
             r#"{"type":"Polygon","coordinates":[[[16.3,48.2],[16.4,48.2],[16.4,48.25],[16.3,48.2]]]}"#,
         );
-        assert!(matches!(parse_geom(&poly), Some(Geom::Poly(_))));
+        assert!(matches!(geom_parts(&poly)[..], [Part::Poly(_)]));
+        let two = geom_feature(r#"{"type":"MultiPoint","coordinates":[[16.3,48.2],[16.4,48.3]]}"#);
+        assert_eq!(
+            geom_parts(&two),
+            [Part::Point(16.3, 48.2), Part::Point(16.4, 48.3)]
+        );
     }
 
     #[test]
-    fn parse_geom_rejects_garbage() {
+    fn every_part_of_a_multi_polygon_can_be_clicked() {
+        let square = |x: f64| {
+            format!(
+                "[[[{x},48.0],[{},48.0],[{},48.1],[{x},48.1],[{x},48.0]]]",
+                x + 0.1,
+                x + 0.1
+            )
+        };
+        let mut f = geom_feature(&format!(
+            r#"{{"type":"MultiPolygon","coordinates":[{},{}]}}"#,
+            square(16.0),
+            square(16.4)
+        ));
+        (f.lng, f.lat) = (16.25, 48.05);
+        let mut app = test_app(vec![f], true);
+        app.layers[0].id = "rx".to_string();
+        app.rebuild_index();
+        (app.center_lng, app.center_lat, app.zoom) = (16.25, 48.05, 10.0);
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(800.0, 600.0));
+        let at = |lng: f64| project(lng, 48.05, 16.25, 48.05, 10.0, &rect);
+        assert!(app.pick_at(at(16.05), &rect).is_some(), "first part");
+        assert!(app.pick_at(at(16.45), &rect).is_some(), "second part");
+        assert!(app.pick_at(at(16.25), &rect).is_none(), "gap between them");
+    }
+
+    #[test]
+    fn unreadable_geometry_is_a_dot_at_the_centre() {
+        let dot = |f: &store::StoredFeature| geom_parts(f) == [Part::Point(f.lng, f.lat)];
         let no_geom = store::StoredFeature {
             geom_json: None,
             ..test_features()[0].clone()
         };
-        assert!(parse_geom(&no_geom).is_none());
-        let bad_type = geom_feature(r#"{"type":"MultiPoint","coordinates":[[16.3,48.2]]}"#);
-        assert!(parse_geom(&bad_type).is_none());
+        assert!(dot(&no_geom));
+        let bad_type = geom_feature(r#"{"type":"Blob","coordinates":[[16.3,48.2]]}"#);
+        assert!(dot(&bad_type));
         let bad_json = geom_feature("{not json");
-        assert!(parse_geom(&bad_json).is_none());
+        assert!(dot(&bad_json));
         let short_line = geom_feature(r#"{"type":"LineString","coordinates":[[16.3,48.2]]}"#);
-        assert!(parse_geom(&short_line).is_none());
+        assert!(dot(&short_line));
         let oob =
             geom_feature(r#"{"type":"LineString","coordinates":[[999.0,48.2],[16.4,48.25]]}"#);
         // One bad point skipped, one good point left -> too short.
-        assert!(parse_geom(&oob).is_none());
+        assert!(dot(&oob));
     }
 
     #[test]
@@ -1598,6 +1595,36 @@ mod tests {
             geom_json: None,
             props: None,
         }
+    }
+
+    #[test]
+    fn opening_two_files_of_the_same_name_keeps_both_layers() {
+        let dir = std::env::temp_dir().join(format!("gis-app-twice-{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        let mut app = test_app(Vec::new(), true);
+        app.db_path = dir.join("p.db").to_string_lossy().to_string();
+        let file = dir.join("shops.csv");
+        for name in ["first", "second"] {
+            // The bad row must be reported, not dropped in silence.
+            let text = format!("name,lat,lng\n{name},48.2,16.3\nnowhere,,\n");
+            assert!(std::fs::write(&file, text).is_ok());
+            app.import_file(&file, None);
+        }
+        let mut names: Vec<(String, String)> = app
+            .features
+            .iter()
+            .map(|f| (f.layer_id.clone(), f.name.clone()))
+            .collect();
+        names.sort();
+        let want = [("shops", "first"), ("shops-2", "second")];
+        assert_eq!(names, want.map(|(a, b)| (a.to_string(), b.to_string())));
+        assert_eq!(app.selected.as_deref(), Some("shops-2"));
+        assert!(
+            app.log.iter().any(|l| l.contains("without coordinates")),
+            "{:?}",
+            app.log
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

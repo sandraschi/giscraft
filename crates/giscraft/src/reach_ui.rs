@@ -206,6 +206,7 @@ impl GisCraftApp {
                 Ok(IngestBatch {
                     layer_id: reach::LAYER.to_string(),
                     layer_name: format!("{}, {}", start.label, reach::describe(&r)),
+                    source: format!("route:reach:{}", r.mode),
                     features: reach::features(&r, &start)
                         .into_iter()
                         .map(|f| store::StoredFeature {

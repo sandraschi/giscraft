@@ -374,6 +374,7 @@ impl GisCraftApp {
                 Ok(IngestBatch {
                     layer_id: "route".to_string(),
                     layer_name: format!("To {}: {summary}", b.label),
+                    source: format!("route:{}", mode.name()),
                     features,
                 })
             })();
@@ -474,6 +475,7 @@ impl GisCraftApp {
                 Ok(IngestBatch {
                     layer_id: "route".to_string(),
                     layer_name: format!("To {}: {}", b.label, trip.describe()),
+                    source: "route:transit".to_string(),
                     features,
                 })
             })();

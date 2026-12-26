@@ -43,60 +43,82 @@ impl GisCraftApp {
         }
     }
 
-    /// Persist one batch of parsed/imported features under `layer_id`
-    /// (replace semantics). Shared by file import and background downloads.
+    /// Save a new layer, select it and fit the view. An id that belongs to
+    /// another layer is not taken: the next free one is used and named in
+    /// the log. Returns the id, or None when nothing was saved.
+    pub(crate) fn save_and_show(
+        &mut self,
+        mut layer: store::StoredLayer,
+        rows: &[store::StoredFeature],
+        what: &str,
+    ) -> Option<String> {
+        layer.geom_type =
+            giscraft_core::formats::stored_geom_type(rows.iter().map(|r| r.geom_json.as_deref()))
+                .to_string();
+        let saved = match self
+            .open_db()
+            .and_then(|c| store::save_layer(&c, &layer, rows, false))
+        {
+            Ok(s) => s,
+            Err(e) => {
+                self.push_log(format!("{what} failed: {e}"));
+                return None;
+            }
+        };
+        self.selected = Some(saved.id.clone());
+        self.refresh();
+        self.fit_only = Some(saved.id.clone());
+        self.fit_requested = true;
+        self.push_log(format!("{what}: {} into {}", saved.stored, saved.id));
+        if saved.id != layer.id {
+            self.push_log(format!(
+                "a layer '{}' was already there and is unchanged",
+                layer.id
+            ));
+        }
+        if saved.skipped > 0 {
+            self.push_log(format!(
+                "{} features left out: position outside the map",
+                saved.skipped
+            ));
+        }
+        Some(saved.id)
+    }
+
+    /// Persist one file's features as a new layer, then log its notes.
     pub(crate) fn persist_batch(
         &mut self,
         layer_id: &str,
         layer_name: &str,
         source: &str,
-        geom_type: &str,
-        feats: &[import::RawFeature],
+        parsed: &import::Parsed,
     ) {
-        let outcome = match self.open_db() {
-            Ok(conn) => {
-                let layer = store::StoredLayer {
-                    id: layer_id.to_string(),
-                    name: layer_name.to_string(),
-                    source: source.to_string(),
-                    geom_type: geom_type.to_string(),
-                    crs: "EPSG:4326".to_string(),
-                    visible: true,
-                    color: String::new(),
-                    symbology: Default::default(),
-                    classify: String::new(),
-                };
-                match store::add_layer(&conn, &layer) {
-                    Ok(()) => {
-                        let rows: Vec<store::StoredFeature> = feats
-                            .iter()
-                            .map(|f| store::StoredFeature {
-                                layer_id: layer_id.to_string(),
-                                name: f.name.clone(),
-                                kind: f.kind.clone(),
-                                lng: f.lng,
-                                lat: f.lat,
-                                geom_json: f.geom_json.clone(),
-                                props: f.props.clone(),
-                            })
-                            .collect();
-                        match store::replace_features(&conn, layer_id, &rows) {
-                            Ok(n) => format!("imported {n} into {layer_id}"),
-                            Err(e) => format!("features failed: {e}"),
-                        }
-                    }
-                    Err(e) => format!("layer failed: {e}"),
-                }
+        let rows: Vec<store::StoredFeature> = parsed
+            .features
+            .iter()
+            .map(|f| store::StoredFeature {
+                layer_id: layer_id.to_string(),
+                name: f.name.clone(),
+                kind: f.kind.clone(),
+                lng: f.lng,
+                lat: f.lat,
+                geom_json: f.geom_json.clone(),
+                props: f.props.clone(),
+            })
+            .collect();
+        let layer = store::StoredLayer::new(
+            layer_id.to_string(),
+            layer_name.to_string(),
+            Some(source.to_string()),
+            None,
+            None,
+        );
+        if self.save_and_show(layer, &rows, "imported").is_some() {
+            for n in &parsed.notes {
+                self.push_log(format!("{layer_name}: {n}"));
             }
-            Err(e) => format!("db open failed: {e}"),
-        };
-        self.selected = Some(layer_id.to_string());
-        self.refresh();
-        self.fit_only = Some(layer_id.to_string());
-        self.fit_requested = true;
-        self.push_log(outcome);
+        }
     }
-
     /// Vector > Add Vector Layer (GeoJSON via file picker).
     pub(crate) fn import_geojson_file(&mut self, path: &std::path::Path) {
         self.import_file(path, None);
@@ -127,14 +149,19 @@ impl GisCraftApp {
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| "import".to_string());
         let layer_id = slug(&stem);
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
+        let bytes = match std::fs::read(path) {
+            Ok(b) => b,
             Err(e) => return self.push_log(format!("read failed: {e}")),
         };
-        match giscraft_core::formats::parse_file(&text, format, crs) {
-            Ok(feats) => {
-                let geom = giscraft_core::formats::geom_type_of(&feats);
-                self.persist_batch(&layer_id, &stem, "import", geom, &feats);
+        let parsed =
+            giscraft_core::formats::decode_text(&bytes, format).and_then(|(text, guess)| {
+                let mut p = giscraft_core::formats::parse_file_report(&text, format, crs)?;
+                p.notes.extend(guess);
+                Ok(p)
+            });
+        match parsed {
+            Ok(parsed) => {
+                self.persist_batch(&layer_id, &stem, "import", &parsed);
                 if let Some(c) = crs.filter(|c| *c != giscraft_core::crs::WGS84) {
                     self.push_log(format!(
                         "{stem}: transformed from EPSG:{c} ({})",
@@ -238,7 +265,13 @@ impl GisCraftApp {
                         .collect();
                     match giscraft_core::formats::export_gpx(&refs, "giscraft") {
                         Ok(text) => match std::fs::write(path, text) {
-                            Ok(()) => format!("exported {} features to GPX", pairs.len()),
+                            Ok(()) => {
+                                let mut said = format!("exported {} features to GPX", pairs.len());
+                                if let Some(loss) = giscraft_core::formats::gpx_loss(&refs) {
+                                    said = format!("{said}. {loss}");
+                                }
+                                said
+                            }
                             Err(e) => format!("write failed: {e}"),
                         },
                         Err(e) => format!("GPX export failed: {e}"),
@@ -271,7 +304,7 @@ impl GisCraftApp {
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| "photos".to_string());
         let layer_id = slug(&stem);
-        let feats: Vec<import::RawFeature> = report
+        let features: Vec<import::RawFeature> = report
             .photos
             .iter()
             .map(|p| {
@@ -299,7 +332,11 @@ impl GisCraftApp {
                 }
             })
             .collect();
-        self.persist_batch(&layer_id, &stem, "photos", "point", &feats);
+        let parsed = import::Parsed {
+            features,
+            notes: Vec::new(),
+        };
+        self.persist_batch(&layer_id, &stem, "photos", &parsed);
         self.push_log(format!(
             "imported {} geotagged photos ({} skipped without GPS)",
             report.photos.len(),
@@ -333,7 +370,7 @@ impl GisCraftApp {
 
     /// Import the first feature table from an OGC GeoPackage (`.gpkg`).
     pub(crate) fn import_gpkg_file(&mut self, path: &std::path::Path) {
-        let (info, feats) = match giscraft_core::gpkg::read_gpkg(
+        let (info, parsed) = match giscraft_core::gpkg::read_gpkg_report(
             path,
             None,
             giscraft_core::gpkg::MAX_GPKG_FEATURES,
@@ -342,13 +379,12 @@ impl GisCraftApp {
             Err(e) => return self.push_log(format!("gpkg import failed: {e}")),
         };
         let layer_id = slug(&info.table_name);
-        let geom = giscraft_core::formats::geom_type_of(&feats);
-        self.persist_batch(&layer_id, &info.table_name, "gpkg", geom, &feats);
+        self.persist_batch(&layer_id, &info.table_name, "gpkg", &parsed);
     }
 
     /// Import point rows from an Excel (`.xlsx`) spreadsheet.
     pub(crate) fn import_xlsx_file(&mut self, path: &std::path::Path) {
-        let feats = match giscraft_core::xlsx::read_xlsx(path, None, None) {
+        let parsed = match giscraft_core::xlsx::read_xlsx_report(path, None, None) {
             Ok(f) => f,
             Err(e) => return self.push_log(format!("xlsx import failed: {e}")),
         };
@@ -357,7 +393,7 @@ impl GisCraftApp {
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| "spreadsheet".to_string());
         let layer_id = slug(&stem);
-        self.persist_batch(&layer_id, &stem, "xlsx", "point", &feats);
+        self.persist_batch(&layer_id, &stem, "xlsx", &parsed);
     }
 
     /// Raster > Add XYZ Tile Layer (validated template).
@@ -384,8 +420,8 @@ impl GisCraftApp {
                     symbology: Default::default(),
                     classify: String::new(),
                 };
-                match store::add_layer(&conn, &layer) {
-                    Ok(()) => format!("xyz layer {id} added"),
+                match store::save_layer(&conn, &layer, &[], false) {
+                    Ok(s) => format!("xyz layer {} added", s.id),
                     Err(e) => format!("add failed: {e}"),
                 }
             }
@@ -405,7 +441,7 @@ impl GisCraftApp {
             self.push_log("geometry must be point/line/polygon".to_string());
             return;
         }
-        let id = slug(name);
+        let mut id = slug(name);
         let outcome = match self.open_db() {
             Ok(conn) => {
                 let layer = store::StoredLayer::new(
@@ -415,8 +451,11 @@ impl GisCraftApp {
                     Some(geom.to_string()),
                     None,
                 );
-                match store::add_layer(&conn, &layer) {
-                    Ok(()) => format!("scratch layer {id} ({geom}) ready"),
+                match store::save_layer(&conn, &layer, &[], false) {
+                    Ok(s) => {
+                        id = s.id;
+                        format!("scratch layer {id} ({geom}) ready")
+                    }
                     Err(e) => format!("add failed: {e}"),
                 }
             }
@@ -442,16 +481,16 @@ impl GisCraftApp {
                     symbology: Default::default(),
                     classify: String::new(),
                 };
-                match store::add_layer(&conn, &layer) {
-                    Ok(()) => {
+                match store::save_layer(&conn, &layer, &[], false) {
+                    Ok(saved) => {
                         if let Ok(layers) = store::list_layers(&conn) {
                             for l in layers {
-                                if l.geom_type == "raster" && l.id != id {
+                                if l.geom_type == "raster" && l.id != saved.id {
                                     let _ = store::set_visible(&conn, l.id.as_str(), false);
                                 }
                             }
                         }
-                        format!("basemap {id}")
+                        format!("basemap {}", saved.id)
                     }
                     Err(e) => format!("add failed: {e}"),
                 }

@@ -66,10 +66,13 @@ impl GisCraftApp {
                     opt_str("geom_type"),
                     opt_str("crs"),
                 );
-                match self.open_db().and_then(|c| store::add_layer(&c, &layer)) {
-                    Ok(()) => {
+                match self
+                    .open_db()
+                    .and_then(|c| store::save_layer(&c, &layer, &[], true))
+                {
+                    Ok(s) => {
                         self.refresh();
-                        serde_json::json!({"added": layer.id})
+                        serde_json::json!({"added": s.id})
                     }
                     Err(e) => serde_json::json!({"error": e.to_string()}),
                 }
@@ -356,6 +359,7 @@ impl GisCraftApp {
                         Ok(b) => b,
                         Err(e) => return serde_json::json!({"error": e.to_string()}),
                     };
+                let chosen = output_layer.is_some();
                 let out_id = output_layer.unwrap_or_else(|| format!("{layer_id}-buffer"));
                 let out_name = format!("{layer_id} buffer ({distance_m}m)");
                 let new_layer = store::StoredLayer::new(
@@ -365,9 +369,7 @@ impl GisCraftApp {
                     Some("polygon".to_string()),
                     None,
                 );
-                if let Err(e) = store::add_layer(&conn, &new_layer) {
-                    return serde_json::json!({"error": e.to_string()});
-                }
+
                 let stored_feats: Vec<store::StoredFeature> = buffered
                     .into_iter()
                     .map(|f| store::StoredFeature {
@@ -380,14 +382,14 @@ impl GisCraftApp {
                         props: f.props.clone(),
                     })
                     .collect();
-                match store::replace_features(&conn, &out_id, &stored_feats) {
-                    Ok(n) => {
+                match store::save_layer(&conn, &new_layer, &stored_feats, chosen) {
+                    Ok(s) => {
                         self.refresh();
                         serde_json::json!({
                             "input_layer": layer_id,
-                            "output_layer": out_id,
+                            "output_layer": s.id,
                             "distance_m": distance_m,
-                            "buffered": n,
+                            "buffered": s.stored,
                         })
                     }
                     Err(e) => serde_json::json!({"error": e.to_string()}),

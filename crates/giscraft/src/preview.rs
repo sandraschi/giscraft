@@ -39,12 +39,7 @@ pub(crate) fn fit_view(
         max_lat = max_lat.max(feat.lat);
         // Lines and polygons fit their whole extent, not just the centroid
         // (a ring road fitted to its centre point opened at z19 on empty streets).
-        let pts = match parse_geom(feat) {
-            Some(Geom::Line(pts)) => pts,
-            Some(Geom::Poly(mut rings)) => rings.swap_remove(0),
-            None => Vec::new(),
-        };
-        for (lng, lat) in pts {
+        for (lng, lat) in geom_parts(feat).iter().flat_map(Part::outline) {
             min_lng = min_lng.min(lng);
             max_lng = max_lng.max(lng);
             min_lat = min_lat.min(lat);
@@ -219,75 +214,78 @@ pub(crate) fn render_preview(
         // Stored color wins, else the palette (same rule as the canvas).
         let c = layer_draw_color(layers, feat.layer_id.as_str());
         let (cr, cg, cb) = (c.r(), c.g(), c.b());
-        match parse_geom(feat) {
-            Some(Geom::Poly(rings)) => {
-                // Ear-clipped fill first, outline on top.
-                let (ring, tris) = triangulate::fill(&rings);
-                for t in tris.as_chunks::<3>().0 {
-                    let [ia, ib, ic] = *t;
-                    if let (Some(a), Some(b), Some(c)) = (ring.get(ia), ring.get(ib), ring.get(ic))
-                    {
-                        let pa = project(a.0, a.1, clng, clat, zoom, &rect);
-                        let pb = project(b.0, b.1, clng, clat, zoom, &rect);
-                        let pc = project(c.0, c.1, clng, clat, zoom, &rect);
-                        fill_tri(
-                            &mut px,
-                            pa.x.round() as i32,
-                            pa.y.round() as i32,
-                            pb.x.round() as i32,
-                            pb.y.round() as i32,
-                            pc.x.round() as i32,
-                            pc.y.round() as i32,
-                            cb,
-                            cg,
-                            cr,
-                        );
+        for part in geom_parts(feat) {
+            match part {
+                Part::Poly(rings) => {
+                    // Ear-clipped fill first, outline on top.
+                    let (ring, tris) = triangulate::fill(&rings);
+                    for t in tris.as_chunks::<3>().0 {
+                        let [ia, ib, ic] = *t;
+                        if let (Some(a), Some(b), Some(c)) =
+                            (ring.get(ia), ring.get(ib), ring.get(ic))
+                        {
+                            let pa = project(a.0, a.1, clng, clat, zoom, &rect);
+                            let pb = project(b.0, b.1, clng, clat, zoom, &rect);
+                            let pc = project(c.0, c.1, clng, clat, zoom, &rect);
+                            fill_tri(
+                                &mut px,
+                                pa.x.round() as i32,
+                                pa.y.round() as i32,
+                                pb.x.round() as i32,
+                                pb.y.round() as i32,
+                                pc.x.round() as i32,
+                                pc.y.round() as i32,
+                                cb,
+                                cg,
+                                cr,
+                            );
+                        }
+                    }
+                    for ring in &rings {
+                        let pts: Vec<(i32, i32)> = ring
+                            .iter()
+                            .map(|(lng, lat)| {
+                                let p = project(*lng, *lat, clng, clat, zoom, &rect);
+                                (p.x.round() as i32, p.y.round() as i32)
+                            })
+                            .collect();
+                        for w in pts.windows(2) {
+                            seg(&mut px, w[0].0, w[0].1, w[1].0, w[1].1, cb, cg, cr);
+                        }
                     }
                 }
-                for ring in &rings {
-                    let pts: Vec<(i32, i32)> = ring
+                Part::Line(line) => {
+                    let pts: Vec<(i32, i32)> = line
                         .iter()
                         .map(|(lng, lat)| {
                             let p = project(*lng, *lat, clng, clat, zoom, &rect);
                             (p.x.round() as i32, p.y.round() as i32)
                         })
                         .collect();
-                    for w in pts.windows(2) {
-                        seg(&mut px, w[0].0, w[0].1, w[1].0, w[1].1, cb, cg, cr);
+                    let n = pts.len();
+                    for i in 0..n.saturating_sub(1) {
+                        seg(
+                            &mut px,
+                            pts[i].0,
+                            pts[i].1,
+                            pts[i + 1].0,
+                            pts[i + 1].1,
+                            cb,
+                            cg,
+                            cr,
+                        );
                     }
                 }
-            }
-            Some(Geom::Line(line)) => {
-                let pts: Vec<(i32, i32)> = line
-                    .iter()
-                    .map(|(lng, lat)| {
-                        let p = project(*lng, *lat, clng, clat, zoom, &rect);
-                        (p.x.round() as i32, p.y.round() as i32)
-                    })
-                    .collect();
-                let n = pts.len();
-                for i in 0..n.saturating_sub(1) {
-                    seg(
-                        &mut px,
-                        pts[i].0,
-                        pts[i].1,
-                        pts[i + 1].0,
-                        pts[i + 1].1,
-                        cb,
-                        cg,
-                        cr,
-                    );
-                }
-            }
-            None => {
-                let pos = project(feat.lng, feat.lat, clng, clat, zoom, &rect);
-                let cx = pos.x.round() as i32;
-                let cy = pos.y.round() as i32;
-                // 4px disk.
-                for dy in -2..=2 {
-                    for dx in -2..=2 {
-                        if dx * dx + dy * dy <= 6 {
-                            plot(&mut px, cx + dx, cy + dy, cb, cg, cr);
+                Part::Point(lng, lat) => {
+                    let pos = project(lng, lat, clng, clat, zoom, &rect);
+                    let cx = pos.x.round() as i32;
+                    let cy = pos.y.round() as i32;
+                    // 4px disk.
+                    for dy in -2..=2 {
+                        for dx in -2..=2 {
+                            if dx * dx + dy * dy <= 6 {
+                                plot(&mut px, cx + dx, cy + dy, cb, cg, cr);
+                            }
                         }
                     }
                 }

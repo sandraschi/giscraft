@@ -150,7 +150,10 @@ pub(crate) fn snapshot(conn: &store::Connection, id: &str) -> Result<LayerSnapsh
     Ok(LayerSnapshot { layer, features })
 }
 
-fn restore(conn: &store::Connection, s: &LayerSnapshot) -> Result<(), String> {
+/// Put a layer back. When a newer layer has taken its id meanwhile, that one
+/// stays and `s` gets the next free id.
+fn restore(conn: &store::Connection, s: &mut LayerSnapshot) -> Result<(), String> {
+    s.layer.id = store::free_id(conn, &s.layer.id).map_err(|e| e.to_string())?;
     store::add_layer(conn, &s.layer).map_err(|e| e.to_string())?;
     store::replace_features(conn, &s.layer.id, &s.features).map_err(|e| e.to_string())?;
     Ok(())
@@ -179,9 +182,9 @@ pub(crate) fn apply(conn: &store::Connection, edit: Edit, undo: bool) -> Result<
             store::set_classify(conn, &id, if undo { &before } else { &after }).map_err(err)?;
             Ok(Edit::Classify { id, before, after })
         }
-        Edit::Removed(s) => {
+        Edit::Removed(mut s) => {
             if undo {
-                restore(conn, &s)?;
+                restore(conn, &mut s)?;
             } else {
                 store::remove_layer(conn, &s.layer.id).map_err(err)?;
             }
@@ -201,10 +204,10 @@ pub(crate) fn apply(conn: &store::Connection, edit: Edit, undo: bool) -> Result<
                     snapshot: Some(s),
                 })
             } else {
-                let s = snap.ok_or_else(|| format!("{name}: nothing kept to redo"))?;
-                restore(conn, &s)?;
+                let mut s = snap.ok_or_else(|| format!("{name}: nothing kept to redo"))?;
+                restore(conn, &mut s)?;
                 Ok(Edit::Added {
-                    id,
+                    id: s.layer.id.clone(),
                     name,
                     snapshot: Some(s),
                 })
@@ -437,6 +440,29 @@ mod tests {
         let redone = back.and_then(|e| apply(&conn, e, false));
         assert!(redone.is_ok());
         assert!(snapshot(&conn, "cafes").is_err(), "redo removes it again");
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn undo_does_not_overwrite_a_newer_layer_of_the_same_id() {
+        let path = temp_db("taken");
+        let Ok(conn) = store::open_at(Some(&path)) else {
+            return;
+        };
+        layer_with_points(&conn, "cafes", 3);
+        let Ok(old) = snapshot(&conn, "cafes") else {
+            return;
+        };
+        assert!(store::remove_layer(&conn, "cafes").is_ok());
+        layer_with_points(&conn, "cafes", 1);
+        let count = |id: &str| snapshot(&conn, id).map(|s| s.features.len()).ok();
+        let undone = apply(&conn, Edit::Removed(old), true);
+        assert_eq!(count("cafes"), Some(1), "the newer layer is untouched");
+        assert_eq!(count("cafes-2"), Some(3), "the old one is back beside it");
+        assert!(undone.and_then(|e| apply(&conn, e, false)).is_ok());
+        assert_eq!(count("cafes"), Some(1), "redo removes the restored one");
+        assert_eq!(count("cafes-2"), None);
         drop(conn);
         let _ = std::fs::remove_file(&path);
     }

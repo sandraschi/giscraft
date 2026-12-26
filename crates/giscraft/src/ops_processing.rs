@@ -20,16 +20,6 @@ impl GisCraftApp {
             self.push_log("wkt: empty geometry, nothing added".to_string());
             return;
         }
-        let mut geom_type = "point";
-        for f in &feats {
-            if f.geojson.contains("\"Polygon\"") {
-                geom_type = "polygon";
-                break;
-            }
-            if f.geojson.contains("\"LineString\"") {
-                geom_type = "line";
-            }
-        }
         let rows: Vec<store::StoredFeature> = feats
             .iter()
             .map(|f| store::StoredFeature {
@@ -42,34 +32,14 @@ impl GisCraftApp {
                 props: None,
             })
             .collect();
-        let n = rows.len();
-        let outcome = match self.open_db() {
-            Ok(conn) => {
-                let layer = store::StoredLayer {
-                    id: layer_id.to_string(),
-                    name: layer_id.to_string(),
-                    source: "wkt".to_string(),
-                    geom_type: geom_type.to_string(),
-                    crs: "EPSG:4326".to_string(),
-                    visible: true,
-                    color: String::new(),
-                    symbology: Default::default(),
-                    classify: String::new(),
-                };
-                match store::add_layer(&conn, &layer)
-                    .and_then(|()| store::replace_features(&conn, layer_id, &rows).map(|_| ()))
-                {
-                    Ok(()) => format!("wkt: {n} features into {layer_id}"),
-                    Err(e) => format!("wkt ingest failed: {e}"),
-                }
-            }
-            Err(e) => format!("db open failed: {e}"),
-        };
-        self.selected = Some(layer_id.to_string());
-        self.refresh();
-        self.fit_only = Some(layer_id.to_string());
-        self.fit_requested = true;
-        self.push_log(outcome);
+        let layer = store::StoredLayer::new(
+            layer_id.to_string(),
+            layer_id.to_string(),
+            Some("wkt".to_string()),
+            None,
+            None,
+        );
+        self.save_and_show(layer, &rows, "wkt");
     }
 
     /// Processing toolbox > Create grid: build rect/hex cells, persist, fit.
@@ -119,34 +89,14 @@ impl GisCraftApp {
                 props: f.props.clone(),
             })
             .collect();
-        let n = rows.len();
-        let outcome = match self.open_db() {
-            Ok(conn) => {
-                let layer = store::StoredLayer {
-                    id: layer_id.clone(),
-                    name: layer_id.clone(),
-                    source: "processing:grid".to_string(),
-                    geom_type: "polygon".to_string(),
-                    crs: "EPSG:4326".to_string(),
-                    visible: true,
-                    color: String::new(),
-                    symbology: Default::default(),
-                    classify: String::new(),
-                };
-                match store::add_layer(&conn, &layer)
-                    .and_then(|()| store::replace_features(&conn, &layer_id, &rows).map(|_| ()))
-                {
-                    Ok(()) => format!("grid: {n} cells into {layer_id}"),
-                    Err(e) => format!("grid ingest failed: {e}"),
-                }
-            }
-            Err(e) => format!("db open failed: {e}"),
-        };
-        self.selected = Some(layer_id.clone());
-        self.refresh();
-        self.fit_only = Some(layer_id.clone());
-        self.fit_requested = true;
-        self.push_log(outcome);
+        let layer = store::StoredLayer::new(
+            layer_id.clone(),
+            layer_id,
+            Some("processing:grid".to_string()),
+            None,
+            None,
+        );
+        self.save_and_show(layer, &rows, "grid");
     }
 
     /// Processing toolbox > Nearest neighbor join: hub lines, persist, fit.
@@ -161,71 +111,48 @@ impl GisCraftApp {
         } else {
             output.trim().to_string()
         };
-        let outcome = match self.open_db() {
-            Ok(conn) => {
-                let load = |id: &str| -> Result<Vec<giscraft_core::import::RawFeature>, String> {
-                    match store::list_features_all(&conn, Some(id)) {
-                        Ok(rows) => Ok(rows
-                            .into_iter()
-                            .map(|f| giscraft_core::import::RawFeature {
-                                name: f.name,
-                                kind: f.kind,
-                                lng: f.lng,
-                                lat: f.lat,
-                                geom_json: f.geom_json,
-                                props: f.props.clone(),
-                            })
-                            .collect()),
-                        Err(e) => Err(e.to_string()),
-                    }
-                };
-                let joined = load(source.trim()).and_then(|s| load(target.trim()).map(|t| (s, t)));
-                match joined {
-                    Err(e) => format!("nearest failed: {e}"),
-                    Ok((s, t)) => match giscraft_core::processing::nearest_join(&s, &t) {
-                        Err(e) => format!("nearest failed: {e}"),
-                        Ok(lines) => {
-                            let rows: Vec<store::StoredFeature> = lines
-                                .iter()
-                                .map(|f| store::StoredFeature {
-                                    layer_id: out_id.clone(),
-                                    name: f.name.clone(),
-                                    kind: "way".to_string(),
-                                    lng: f.lng,
-                                    lat: f.lat,
-                                    geom_json: f.geom_json.clone(),
-                                    props: f.props.clone(),
-                                })
-                                .collect();
-                            let n = rows.len();
-                            let layer = store::StoredLayer {
-                                id: out_id.clone(),
-                                name: out_id.clone(),
-                                source: "processing:nearest".to_string(),
-                                geom_type: "line".to_string(),
-                                crs: "EPSG:4326".to_string(),
-                                visible: true,
-                                color: String::new(),
-                                symbology: Default::default(),
-                                classify: String::new(),
-                            };
-                            match store::add_layer(&conn, &layer).and_then(|()| {
-                                store::replace_features(&conn, &out_id, &rows).map(|_| ())
-                            }) {
-                                Ok(()) => format!("nearest: {n} hub lines into {out_id}"),
-                                Err(e) => format!("nearest ingest failed: {e}"),
-                            }
-                        }
-                    },
-                }
-            }
-            Err(e) => format!("db open failed: {e}"),
+        let joined = self.open_db().map_err(|e| e.to_string()).and_then(|conn| {
+            let load = |id: &str| -> Result<Vec<giscraft_core::import::RawFeature>, String> {
+                Ok(store::list_features_all(&conn, Some(id))
+                    .map_err(|e| e.to_string())?
+                    .into_iter()
+                    .map(|f| giscraft_core::import::RawFeature {
+                        name: f.name,
+                        kind: f.kind,
+                        lng: f.lng,
+                        lat: f.lat,
+                        geom_json: f.geom_json,
+                        props: f.props,
+                    })
+                    .collect())
+            };
+            giscraft_core::processing::nearest_join(&load(source.trim())?, &load(target.trim())?)
+                .map_err(|e| e.to_string())
+        });
+        let lines = match joined {
+            Ok(l) => l,
+            Err(e) => return self.push_log(format!("nearest failed: {e}")),
         };
-        self.selected = Some(out_id.clone());
-        self.refresh();
-        self.fit_only = Some(out_id.clone());
-        self.fit_requested = true;
-        self.push_log(outcome);
+        let rows: Vec<store::StoredFeature> = lines
+            .into_iter()
+            .map(|f| store::StoredFeature {
+                layer_id: out_id.clone(),
+                name: f.name,
+                kind: "way".to_string(),
+                lng: f.lng,
+                lat: f.lat,
+                geom_json: f.geom_json,
+                props: f.props,
+            })
+            .collect();
+        let layer = store::StoredLayer::new(
+            out_id.clone(),
+            out_id,
+            Some("processing:nearest".to_string()),
+            None,
+            None,
+        );
+        self.save_and_show(layer, &rows, "nearest");
     }
 
     /// Processing toolbox > Geodesic shape: true-distance circle/ellipse/line.
@@ -300,7 +227,6 @@ impl GisCraftApp {
                 }
             }
         };
-        let geom_kind = if shape == "line" { "line" } else { "polygon" };
         let mut closed = ring.clone();
         if shape != "line" {
             if let Some(first) = ring.first().copied() {
@@ -315,7 +241,7 @@ impl GisCraftApp {
         } else {
             format!("[[{}]]", inner.join(","))
         };
-        let geojson = if geom_kind == "line" {
+        let geojson = if shape == "line" {
             format!("{{\"type\":\"LineString\",\"coordinates\":{coords}}}")
         } else {
             format!("{{\"type\":\"Polygon\",\"coordinates\":{coords}}}")
@@ -329,33 +255,14 @@ impl GisCraftApp {
             geom_json: Some(geojson),
             props: None,
         }];
-        let outcome = match self.open_db() {
-            Ok(conn) => {
-                let layer = store::StoredLayer {
-                    id: layer_id.clone(),
-                    name: layer_id.clone(),
-                    source: "processing:geodesic".to_string(),
-                    geom_type: geom_kind.to_string(),
-                    crs: "EPSG:4326".to_string(),
-                    visible: true,
-                    color: String::new(),
-                    symbology: Default::default(),
-                    classify: String::new(),
-                };
-                match store::add_layer(&conn, &layer)
-                    .and_then(|()| store::replace_features(&conn, &layer_id, &rows).map(|_| ()))
-                {
-                    Ok(()) => format!("geodesic: {shape} into {layer_id}"),
-                    Err(e) => format!("geodesic ingest failed: {e}"),
-                }
-            }
-            Err(e) => format!("db open failed: {e}"),
-        };
-        self.selected = Some(layer_id.clone());
-        self.refresh();
-        self.fit_only = Some(layer_id.clone());
-        self.fit_requested = true;
-        self.push_log(outcome);
+        let layer = store::StoredLayer::new(
+            layer_id.clone(),
+            layer_id,
+            Some("processing:geodesic".to_string()),
+            None,
+            None,
+        );
+        self.save_and_show(layer, &rows, &format!("geodesic {shape}"));
     }
 
     /// Processing toolbox > Doppler locate: rank candidates, persist top hits.
@@ -421,36 +328,18 @@ impl GisCraftApp {
                 props: None,
             })
             .collect();
-        let n = rows.len();
-        let outcome = match self.open_db() {
-            Ok(conn) => {
-                let layer = store::StoredLayer {
-                    id: layer_id.to_string(),
-                    name: layer_id.to_string(),
-                    source: "doppler".to_string(),
-                    geom_type: "point".to_string(),
-                    crs: "EPSG:4326".to_string(),
-                    visible: true,
-                    color: String::new(),
-                    symbology: Default::default(),
-                    classify: String::new(),
-                };
-                match store::add_layer(&conn, &layer)
-                    .and_then(|()| store::replace_features(&conn, layer_id, &rows).map(|_| ()))
-                {
-                    Ok(()) => {
-                        format!("doppler: top {n} into {layer_id} (terrain 200m, step {step:.4})")
-                    }
-                    Err(e) => format!("doppler ingest failed: {e}"),
-                }
-            }
-            Err(e) => format!("db open failed: {e}"),
-        };
-        self.selected = Some(layer_id.to_string());
-        self.refresh();
-        self.fit_only = Some(layer_id.to_string());
-        self.fit_requested = true;
-        self.push_log(outcome);
+        let layer = store::StoredLayer::new(
+            layer_id.to_string(),
+            layer_id.to_string(),
+            Some("doppler".to_string()),
+            None,
+            None,
+        );
+        self.save_and_show(
+            layer,
+            &rows,
+            &format!("doppler (terrain 200m, step {step:.4})"),
+        );
     }
 
     /// Processing: OSM download in a worker thread (UI never freezes).
@@ -504,6 +393,7 @@ impl GisCraftApp {
                 Ok(IngestBatch {
                     layer_id: slug.clone(),
                     layer_name,
+                    source: "overpass".to_string(),
                     features: feats,
                 })
             })();
@@ -553,6 +443,7 @@ impl GisCraftApp {
                 Ok(IngestBatch {
                     layer_id: slug,
                     layer_name: query.clone(),
+                    source: "geocode".to_string(),
                     features: feats,
                 })
             })();
@@ -608,6 +499,7 @@ impl GisCraftApp {
                 Ok(IngestBatch {
                     layer_id: format!("{id}-buffer"),
                     layer_name: format!("{id} buffered {radius_m}m"),
+                    source: "processing:buffer".to_string(),
                     features,
                 })
             })();
@@ -680,6 +572,7 @@ impl GisCraftApp {
                 Ok(IngestBatch {
                     layer_id: format!("{id}-{out_suffix}"),
                     layer_name: format!("{id} {out_name}"),
+                    source: format!("processing:{out_suffix}"),
                     features,
                 })
             })();
@@ -737,6 +630,7 @@ impl GisCraftApp {
                     Ok(IngestBatch {
                         layer_id: format!("pbf-{slug}"),
                         layer_name: format!("{filter} (pbf){note}"),
+                        source: "osm-pbf".to_string(),
                         features: l
                             .features
                             .into_iter()
@@ -805,43 +699,20 @@ impl GisCraftApp {
             match result {
                 Ok(batch) => {
                     let n = batch.features.len();
-                    let outcome = match self.open_db() {
-                        Ok(conn) => {
-                            let layer = store::StoredLayer {
-                                id: batch.layer_id.clone(),
-                                name: batch.layer_name.clone(),
-                                source: "processing".to_string(),
-                                geom_type: "point".to_string(),
-                                crs: "EPSG:4326".to_string(),
-                                visible: true,
-                                color: String::new(),
-                                symbology: Default::default(),
-                                classify: if batch.layer_id == giscraft_core::reach::LAYER {
-                                    giscraft_core::reach::classification().to_json()
-                                } else {
-                                    String::new()
-                                },
-                            };
-                            match store::add_layer(&conn, &layer).and_then(|()| {
-                                store::replace_features(
-                                    &conn,
-                                    batch.layer_id.as_str(),
-                                    &batch.features,
-                                )
-                                .map(|_| ())
-                            }) {
-                                Ok(()) => format!("downloaded {n} into {}", batch.layer_id),
-                                Err(e) => format!("ingest failed: {e}"),
-                            }
-                        }
-                        Err(e) => format!("db open failed: {e}"),
-                    };
-                    self.find.finished(&batch.layer_id, n);
-                    self.selected = Some(batch.layer_id.clone());
-                    self.refresh();
-                    self.fit_only = Some(batch.layer_id);
-                    self.fit_requested = true;
-                    self.push_log(outcome);
+                    let mut layer = store::StoredLayer::new(
+                        batch.layer_id.clone(),
+                        batch.layer_name,
+                        Some(batch.source),
+                        None,
+                        None,
+                    );
+                    if batch.layer_id == giscraft_core::reach::LAYER {
+                        layer.classify = giscraft_core::reach::classification().to_json();
+                    }
+                    match self.save_and_show(layer, &batch.features, "downloaded") {
+                        Some(id) => self.find.finished(&batch.layer_id, &id, n),
+                        None => self.find.failed("the project could not be written"),
+                    }
                 }
                 Err(e) => {
                     self.find.failed(&e);
