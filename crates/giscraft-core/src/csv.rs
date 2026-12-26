@@ -208,7 +208,7 @@ pub(crate) fn parse(
         let at = |w: &str| {
             header
                 .iter()
-                .position(|(h, _)| h.trim().eq_ignore_ascii_case(w))
+                .position(|(h, _)| h.trim().to_lowercase() == w.to_lowercase())
         };
         if let Some(name) = fallback {
             if name.trim().is_empty() {
@@ -220,13 +220,28 @@ pub(crate) fn parse(
                 .ok_or_else(|| GisError::InvalidInput(format!("column '{name}' not found")));
         }
         want.iter().find_map(|w| at(w)).ok_or_else(|| {
-            GisError::InvalidInput(
-                "no longitude/latitude columns found (want lng/lon/long/x + lat/y)".to_string(),
-            )
+            let found: Vec<&str> = header.iter().map(|(h, _)| h.trim()).collect();
+            GisError::InvalidInput(format!(
+                "no longitude/latitude columns found (want lng/lon/long/x + lat/y); the headings are: {}. Rename the two coordinate columns to lat and lon",
+                found.join(", ")
+            ))
         })
     };
-    let lng_i = find(&["lng", "lon", "long", "longitude", "x"], lng_col)?;
-    let lat_i = find(&["lat", "latitude", "y"], lat_col)?;
+    // Not "Breite" and "Laenge": they also mean width and length.
+    let lng_i = find(
+        &[
+            "lng",
+            "lon",
+            "long",
+            "longitude",
+            "longitud",
+            "l\u{e4}ngengrad",
+            "laengengrad",
+            "x",
+        ],
+        lng_col,
+    )?;
+    let lat_i = find(&["lat", "latitude", "latitud", "breitengrad", "y"], lat_col)?;
     let name_i = ["name", "title", "label", "id"].iter().find_map(|w| {
         header
             .iter()

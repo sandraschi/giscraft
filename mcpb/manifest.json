@@ -229,7 +229,7 @@
     },
     {
       "name": "setup.set",
-      "description": "Change the saved setup; empty string clears a value. home is a city from the offline table or \"lat, lng\""
+      "description": "Change the saved setup; empty string clears a value. home is a city from the offline table or \"lat, lng\". Only the user can change the search servers"
     },
     {
       "name": "task.list",

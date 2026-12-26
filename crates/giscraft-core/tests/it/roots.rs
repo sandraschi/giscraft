@@ -73,6 +73,20 @@ fn reading_and_writing_are_kept_apart() -> Done {
     Ok(())
 }
 
+/// Place searches go to these servers, so only the person may choose them.
+#[test]
+fn an_agent_cannot_choose_the_search_servers() -> Done {
+    let p = Place::new("servers")?;
+    for key in ["overpass_url", "photon_url"] {
+        for url in ["http://203.0.113.5/x", ""] {
+            let got = p.call("setup.set", json!({ key: url }));
+            assert!(got.is_err(), "{key} {url:?} got through: {got:?}");
+        }
+    }
+    assert!(p.call("setup.set", json!({"home": "Vienna"})).is_ok());
+    Ok(())
+}
+
 #[test]
 fn files_nobody_named_stay_in_the_write_folder() -> Done {
     let p = Place::new("unnamed")?;

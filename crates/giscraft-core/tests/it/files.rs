@@ -205,6 +205,25 @@ fn semicolon_files_with_decimal_comma() -> Result<(), GisError> {
 }
 
 #[test]
+fn coordinate_headings_in_german_french_and_spanish() -> Result<(), GisError> {
+    for head in [
+        "Name;Breitengrad;L\u{e4}ngengrad",
+        "Name;BREITENGRAD;L\u{c4}NGENGRAD",
+        "Name;Breitengrad;Laengengrad",
+        "nom;latitude;longitude",
+        "nombre;latitud;longitud",
+    ] {
+        let f = parse_csv(&format!("{head}\nDom;48,2085;16,3731\n"), None, None)?;
+        assert!((f[0].lat - 48.2085).abs() < 1e-9 && (f[0].lng - 16.3731).abs() < 1e-9);
+    }
+    // Width and length of a board are not a place; the answer names the headings.
+    let got = parse_csv("Teil;Breite;L\u{e4}nge\nBrett;20;50\n", None, None);
+    let said = got.err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(said.contains("Breite, L\u{e4}nge"), "{said}");
+    Ok(())
+}
+
+#[test]
 fn csv_loses_no_column() -> Result<(), GisError> {
     let csv = "name,tag,tag,,lat,lon\nA,x,y,z,48.2,16.3,extra\nB,,,,,\n";
     let f = parse_csv(csv, None, None)?;

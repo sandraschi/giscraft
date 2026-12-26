@@ -1371,7 +1371,7 @@ fn tools_list() -> Value {
         {"name": "layer.style", "description": "Set a layer's point size, line width and/or opacity (only what is given changes), colour it by an attribute (categorized or graduated, returns the legend), or reset to the default look", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "point_radius": {"type": "number", "description": "1..20 px"}, "line_width": {"type": "number", "description": "0.5..12 px"}, "opacity": {"type": "number", "description": "0.05..1"}, "reset": {"type": "boolean", "description": "default look, clears a classification"}, "classify_mode": {"type": "string", "enum": ["single", "categorized", "graduated"]}, "classify_field": {"type": "string", "description": "attribute (GeoJSON property, CSV column, OSM tag)"}, "classes": {"type": "integer", "description": "graduated: 2..9, default 5"}, "method": {"type": "string", "enum": ["equal_interval", "quantile"]}, "db": {"type": "string"}}, "required": ["id"]}},
             {"name": "setup.show", "description": "The saved first-run setup (project file, Overpass/Photon URLs, home view) and its path", "inputSchema": {"type": "object", "properties": {}}},
             {"name": "setup.check", "description": "Real requests to Photon, the tile server and each Overpass mirror; reports which answer", "inputSchema": {"type": "object", "properties": {}}},
-            {"name": "setup.set", "description": "Change the saved setup; empty string clears a value. home is a city from the offline table or \"lat, lng\"", "inputSchema": {"type": "object", "properties": {"project_db": {"type": "string"}, "overpass_url": {"type": "string"}, "photon_url": {"type": "string"}, "home": {"type": "string"}, "home_zoom": {"type": "number", "minimum": 2, "maximum": 19}}}},
+            {"name": "setup.set", "description": "Change the saved setup; empty string clears a value. home is a city from the offline table or \"lat, lng\". Only the user can change the search servers", "inputSchema": {"type": "object", "properties": {"project_db": {"type": "string"}, "home": {"type": "string"}, "home_zoom": {"type": "number", "minimum": 2, "maximum": 19}}}},
             {"name": "task.list", "description": "List the map-project board (columns ideas, todo, doing, review, done), optionally one column (SQLite project DB; db optional)", "inputSchema": {"type": "object", "properties": {"column": {"type": "string"}, "db": {"type": "string"}}}},
             {"name": "task.add", "description": "Add a card to the map-project board; column defaults to todo; layer links it to a layer id that must exist", "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}, "column": {"type": "string", "enum": ["ideas", "todo", "doing", "review", "done"]}, "note": {"type": "string"}, "layer": {"type": "string"}, "db": {"type": "string"}}, "required": ["title"]}},
             {"name": "task.move", "description": "Move a board card to another column (appended at the end)", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}, "column": {"type": "string", "enum": ["ideas", "todo", "doing", "review", "done"]}, "db": {"type": "string"}}, "required": ["id", "column"]}},
@@ -2201,10 +2201,12 @@ fn run_mcp_stdio(connect: Option<u16>, roots: &Roots) {
             Ok(line) => line,
             Err(_) => break,
         };
+        // Windows PowerShell 5.1 pipes a byte-order mark before the first line.
+        let line = line.trim_start_matches('\u{feff}');
         if line.trim().is_empty() {
             continue;
         }
-        let req: Value = match serde_json::from_str(&line) {
+        let req: Value = match serde_json::from_str(line) {
             Ok(value) => value,
             Err(e) => {
                 let resp = json!({

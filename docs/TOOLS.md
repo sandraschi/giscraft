@@ -46,7 +46,7 @@ stdio, MCP 2026-07-28, `initialize` / `tools/list` / `tools/call` / `ping`.
 | `layer.style` | `id` | `point_radius` (1..20 px), `line_width` (0.5..12 px), `opacity` (0.05..1), `classify_mode` (single, categorized, graduated), `classify_field`, `classes` (2..9, def 5), `method` (equal_interval, quantile), `reset`, `db` | Point size, line width, opacity and colour by attribute; only what is given changes; out-of-range is an error, never clamped. Returns the style before and after, the classification and its legend (label, colour, count; features without the field are counted as "(no value)"). `reset` also clears the classification |
 | `setup.show` | - | - | The saved first-run setup (`setup.json`), its path and the effective env plan |
 | `setup.check` | - | - | Live probes: Photon, tile server and each Overpass candidate (pinned URL or the mirror chain), with `overpass_usable` |
-| `setup.set` | - | `project_db`, `overpass_url`, `photon_url`, `home` (`lat, lng`), `home_zoom` | Change the saved setup; empty string clears a field; used from the next launch |
+| `setup.set` | - | `project_db`, `home` (`lat, lng`), `home_zoom` | Change the saved setup; empty string clears a field; used from the next launch. The search servers can only be changed by the user, in the app or with `setup-set` |
 | `task.list` | - | `column`, `db` | Project board cards (columns ideas, todo, doing, review, done) in board order |
 | `task.add` | `title` | `column` (def todo), `note`, `layer`, `db` | Add a card; `layer` links it to an existing layer id |
 | `task.move` | `id`, `column` | `db` | Move a card to the end of another column |

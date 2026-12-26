@@ -94,6 +94,17 @@ impl Roots {
             Value::Null => json!({}),
             _ => return Err("invalid input: arguments must be an object".into()),
         };
+        // Place searches go to these servers: whoever sets them reads along.
+        if tool == "setup.set" {
+            if let Some(key) = ["overpass_url", "photon_url"]
+                .into_iter()
+                .find(|k| checked.get(*k).is_some_and(|v| !v.is_null()))
+            {
+                return Err(format!(
+                    "not allowed to change {key}: only the user chooses the search servers, in the app's setup or with giscraft-mcp setup-set"
+                ));
+            }
+        }
         let given = |v: &Value, key: &str| {
             v.get(key)
                 .and_then(Value::as_str)

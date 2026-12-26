@@ -73,6 +73,26 @@ fn hello() -> Value {
     json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
 }
 
+/// Windows PowerShell 5.1 puts a byte-order mark before the first line it pipes.
+#[test]
+fn a_byte_order_mark_before_the_first_message_is_accepted() -> Done {
+    let p = Place::new("bom")?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_giscraft-mcp"))
+        .args(["mcp", READ, &p.at("read"), WRITE, &p.at("write")])
+        .env("GISCRAFT_HOME", p.0.join("home"))
+        .env_remove("GISCRAFT_DB")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut stdin = child.stdin.take().ok_or("no stdin")?;
+    writeln!(stdin, "\u{feff}{}", hello())?;
+    drop(stdin);
+    let said: Value = serde_json::from_slice(&child.wait_with_output()?.stdout)?;
+    assert!(said["result"].is_object(), "{said}");
+    Ok(())
+}
+
 #[test]
 fn an_agent_starts_only_with_both_folders() -> Done {
     let p = Place::new("start")?;
