@@ -17,13 +17,10 @@ jobs:
         include:
           - os: ubuntu-latest
             target: linux-x64
-            ext: ""
           - os: macos-latest
-            target: macos-universal
-            ext: ""
+            target: macos-arm64
           - os: windows-latest
             target: windows-x64
-            ext: ".exe"
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -50,9 +47,29 @@ jobs:
       - name: Stage release assets
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p dist
-          cp "target/release/giscraft${{ matrix.ext }}" "dist/giscraft-${{ matrix.target }}${{ matrix.ext }}"
-          cp "target/release/giscraft-mcp${{ matrix.ext }}" "dist/giscraft-mcp-${{ matrix.target }}${{ matrix.ext }}"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp target/release/giscraft.exe dist/giscraft-windows-x64.exe
+            cp target/release/giscraft-mcp.exe dist/giscraft-mcp-windows-x64.exe
+            exit 0
+          fi
+          # <app>-<version>-<os>-<arch>.tar.gz with bin/ and share/: the name and
+          # layout the ArtCraft launcher looks for.
+          version=$(sed -n -E 's/^version *= *"([^"]+)".*/\1/p' Cargo.toml | head -1)
+          stem="giscraft-$version-${{ matrix.target }}"
+          root="stage/$stem"
+          mkdir -p "$root/bin" "$root/share/doc/giscraft"
+          cp target/release/giscraft target/release/giscraft-mcp "$root/bin/"
+          cp README.md HELP.md LICENSE-MIT LICENSE-APACHE NOTICE "$root/share/doc/giscraft/"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            id=io.github.sandraschi.giscraft
+            mkdir -p "$root/share/applications" "$root/share/icons/hicolor/256x256/apps"
+            cp "packaging/linux/$id.desktop" "$root/share/applications/"
+            cp assets/icon.png "$root/share/icons/hicolor/256x256/apps/$id.png"
+          fi
+          tar -C stage -czf "dist/$stem.tar.gz" "$stem"
+          tar -tzf "dist/$stem.tar.gz"
       - uses: actions/upload-artifact@v4
         with:
           name: giscraft-${{ matrix.target }}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GISCraft
+GenericName=Map workbench
+Comment=Find places, plan routes offline and work with map layers
+Exec=giscraft
+Icon=io.github.sandraschi.giscraft
+Terminal=false
+Categories=Science;Geography;Maps;
+Keywords=map;maps;OpenStreetMap;route;GIS;GPX;
+StartupWMClass=giscraft

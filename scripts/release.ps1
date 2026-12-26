@@ -182,7 +182,8 @@ if ($cfg.LauncherZip) {
     $za = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($file in Get-ChildItem $zdir -Recurse -File) {
-            $entry = $zipRoot + '/' + $file.FullName.Substring($zdir.Length + 1).Replace('\', '/')
+            # Flat: the launcher expects the program at the top level of the zip.
+            $entry = $file.FullName.Substring($zdir.Length + 1).Replace('\', '/')
             $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $file.FullName, $entry, [IO.Compression.CompressionLevel]::Optimal)
         }
     } finally { $za.Dispose() }
