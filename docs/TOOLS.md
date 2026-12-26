@@ -26,7 +26,7 @@ stdio, MCP 2026-07-28, `initialize` / `tools/list` / `tools/call` / `ping`.
 | `transit.departures` | - | `near` (def `here`), `here`, `gtfs` (def `$GISCRAFT_TRANSIT_GTFS`), `at` (`HH:MM`), `date`, `radius_m` (10 to 5000, def 500), `limit` (def 20), `live` (def true) | Next departures from stops nearby: time, line, direction, stop, walking minutes and whether it can still be reached. Asked for now, stops in Vienna get live times (`delay_s`; null: timetable time). `warning` tells when the timetable has ended |
 | `transit.timetables` | - | `id` | Without `id`: public timetable sources (built in, plus those of gtfs-mcp when it runs on this computer; `$GISCRAFT_GTFS_MCP_URL`). With `id`: downloads the current one into the data folder and returns its path and first and last day |
 | `layer.remove` | `id` | `db` | Remove a layer and its features |
-| `geocode.search` | `query` | `limit` 1..50, `live` | Photon demo (Stephansplatz) or live lookup |
+| `geocode.search` | `query` | `limit` 1..50, `live` | Finds one of 15 large cities offline; with `live` any place or address (Photon) |
 | `overpass.query` | `key`, `value` | `south/west/north/east`, `live`, `ingest`, `db` | Fenced tag builder; dry-run QL by default; `live` executes (cap 100); `ingest` writes hits to DB (requires `live`) |
 | `features.list` | - | `layer_id`, `db` | Ingested point features (cap 500), GeoJSON in `geom_json` |
 | `processing.buffer` | `layer_id` | `distance` (meters, def 200; negative shrinks polygons), `segments` (8..256, points), `output_layer`, `db` | Buffer a layer: points become great-circle circles, lines and polygons are buffered in meters (UTM zone of the data); attributes kept; persists to DB |

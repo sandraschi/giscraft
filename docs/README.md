@@ -2,7 +2,7 @@
 
 | Doc | Contents |
 |-----|----------|
-| [ONBOARDING.md](ONBOARDING.md) | First 10 minutes: smoke, live ingest, QGIS side-by-side |
+| [ONBOARDING.md](ONBOARDING.md) | First 10 minutes: smoke, live ingest |
 | [WRAPPEE.md](WRAPPEE.md) | QGIS: what it is, official links, community |
 | [plugins.md](plugins.md) | Plugin strategy: MCP tools are the plugin system |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | L1/L2/L3, command bus, DB-as-project, stdio framing |
