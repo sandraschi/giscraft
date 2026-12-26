@@ -205,10 +205,7 @@ pub fn overpass_url() -> String {
     pinned_url().unwrap_or_else(|| MIRRORS[0].1.to_string())
 }
 
-/// URL of the local Overpass from `deploy/overpass/compose.yaml`.
-pub const LOCAL_DEFAULT_URL: &str = "http://127.0.0.1:11264/api/interpreter";
-
-/// What the default local instance holds: the Geofabrik Austria extract, as
+/// What the instance of `deploy/overpass/compose.yaml` holds: the Geofabrik Austria extract, as
 /// Austria's bounding box (south, west, north, east). Coarse: the box also
 /// covers bits of the neighbours, which the extract does not hold.
 pub const LOCAL_DEFAULT_COVERAGE: (f64, f64, f64, f64) = (46.37, 9.53, 49.02, 17.16);
@@ -221,18 +218,19 @@ pub struct LocalOverpass {
     pub coverage: (f64, f64, f64, f64),
 }
 
-/// The local instance: `GISCRAFT_OVERPASS_LOCAL` (URL, or `off`), default
-/// [`LOCAL_DEFAULT_URL`]; coverage from `GISCRAFT_OVERPASS_LOCAL_BBOX`
-/// ("south,west,north,east"), default Austria. When nothing listens there the
-/// connection is refused at once and the query moves on to the mirrors.
+/// The user's own instance, only when `GISCRAFT_OVERPASS_LOCAL` gives its URL;
+/// coverage from `GISCRAFT_OVERPASS_LOCAL_BBOX` ("south,west,north,east"),
+/// default Austria. When nothing listens there the connection is refused at
+/// once and the query moves on to the mirrors.
 pub fn local_overpass() -> Option<LocalOverpass> {
-    let url = match std::env::var("GISCRAFT_OVERPASS_LOCAL") {
-        Ok(v) if v.trim().eq_ignore_ascii_case("off") => return None,
-        Ok(v) if !v.trim().is_empty() => v.trim().to_string(),
-        _ => LOCAL_DEFAULT_URL.to_string(),
-    };
-    let coverage = std::env::var("GISCRAFT_OVERPASS_LOCAL_BBOX")
-        .ok()
+    local_from(|v| std::env::var(v).ok())
+}
+
+fn local_from(var: impl Fn(&str) -> Option<String>) -> Option<LocalOverpass> {
+    let url = var("GISCRAFT_OVERPASS_LOCAL")
+        .map(|v| v.trim().to_string())
+        .filter(|v| v.starts_with("http://") || v.starts_with("https://"))?;
+    let coverage = var("GISCRAFT_OVERPASS_LOCAL_BBOX")
         .and_then(|s| parse_bbox4(&s))
         .unwrap_or(LOCAL_DEFAULT_COVERAGE);
     Some(LocalOverpass { url, coverage })
@@ -525,6 +523,16 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn no_private_server_is_asked_unless_named() {
+        assert_eq!(super::local_from(|_| None), None);
+        assert_eq!(super::local_from(|_| Some("off".to_string())), None);
+        let own = super::local_from(|v| {
+            (v == "GISCRAFT_OVERPASS_LOCAL").then(|| "http://127.0.0.1:9/api".to_string())
+        });
+        assert!(own.is_some_and(|o| o.url.ends_with(":9/api")));
+    }
 
     #[test]
     fn overpass_html_errors_are_quoted() {

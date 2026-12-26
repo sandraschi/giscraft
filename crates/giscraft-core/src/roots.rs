@@ -8,7 +8,7 @@
 //! filled in and checked the same way.
 //!
 //! GISCraft's own data folder is used without being asked for: the standard project, saved
-//! setup, map tile and routing caches, and timetables it downloaded.
+//! setup, map tile and routing caches, and the timetables and map data it downloaded.
 //!
 //! Not covered, and said so in `docs/TOOLS.md`: hard links among the files of a folder that is
 //! read as a whole, and a folder swapped between the check and the opening.
@@ -239,7 +239,10 @@ fn own_file(real: &Path, access: Access) -> bool {
         return false;
     };
     real == home.join("projects").join(giscraft_store::PROJECT_FILE)
-        || access == Access::Read && real.starts_with(home.join("timetables"))
+        || access == Access::Read
+            && ["timetables", "regions"]
+                .iter()
+                .any(|d| real.starts_with(home.join(d)))
 }
 
 /// How many names (hard links) a file has. `None` when the system does not say.

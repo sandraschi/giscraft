@@ -358,6 +358,9 @@ pub fn render(
         }
         cv.paint(&px, col, opacity);
     }
+    for (x, y, c) in crate::layout::credit_pixels(width, height) {
+        cv.put(x, y, c);
+    }
     Ok((
         Raster {
             width,
@@ -391,6 +394,24 @@ impl Raster {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_picture_carries_the_credit() -> Result<(), GisError> {
+        let view = View {
+            lng: 16.37,
+            lat: 48.21,
+            zoom: 12.0,
+        };
+        for (w, h) in [(640, 480), (64, 64)] {
+            let (img, _, _) = render(&[], &[], w, h, Some(view), None, None)?;
+            let strip: std::collections::HashSet<_> = (w - 40..w)
+                .flat_map(|x| (h - 11..h).map(move |y| (x, y)))
+                .filter_map(|(x, y)| img.rgb(x, y))
+                .collect();
+            assert!(strip.len() > 1, "no text in the corner of {w} x {h}");
+        }
+        Ok(())
+    }
 
     fn styles() -> Vec<LayerStyle> {
         vec![
@@ -442,6 +463,8 @@ mod tests {
     #[test]
     fn a_wide_line_is_wider_and_translucent_lines_are_even() -> Result<(), GisError> {
         const LINE: &str = r#"{"type":"LineString","coordinates":[[16.36,48.21],[16.38,48.21]]}"#;
+        /// Left of the map credit, which covers the lower right.
+        const X: u32 = 5;
         let feats = [Feature {
             layer_id: "ln",
             lng: 16.37,
@@ -473,12 +496,12 @@ mod tests {
         };
         let (thin, _, _) = draw(1.0, 1.0)?;
         let (wide, _, _) = draw(9.0, 1.0)?;
-        assert_eq!(column(&thin, 100), 1);
-        assert_eq!(column(&wide, 100), 9);
+        assert_eq!(column(&thin, X), 1);
+        assert_eq!(column(&wide, X), 9);
         // Translucent: every covered pixel gets the same colour (blended once).
         let (half, _, _) = draw(9.0, 0.5)?;
         let shades: std::collections::HashSet<_> = (0..half.height)
-            .filter_map(|y| half.rgb(100, y))
+            .filter_map(|y| half.rgb(X, y))
             .filter(|p| *p != BACKGROUND)
             .collect();
         assert_eq!(shades.len(), 1, "{shades:?}");

@@ -67,7 +67,7 @@ pub async fn photon_search_near(
     }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
-        .user_agent("giscraft-mcp/0.1 (Photon live; OSM attribution)")
+        .user_agent(crate::overpass::USER_AGENT)
         .build()
         .map_err(|e| GisError::Offline(format!("http client: {e}")))?;
     let resp = client
@@ -302,7 +302,7 @@ pub async fn photon_best(query: &str, near: Option<(f64, f64)>) -> Result<Hit, G
     }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
-        .user_agent("giscraft-mcp/0.1 (Photon live; OSM attribution)")
+        .user_agent(crate::overpass::USER_AGENT)
         .build()
         .map_err(|e| GisError::Offline(format!("http client: {e}")))?;
     let mut params: Vec<(&str, String)> =

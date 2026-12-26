@@ -99,7 +99,7 @@ pub fn sources() -> (Vec<Source>, bool) {
     (merge(builtin(), more.unwrap_or_default()), answered)
 }
 
-fn client(timeout: Duration) -> Result<reqwest::blocking::Client, GisError> {
+pub(crate) fn client(timeout: Duration) -> Result<reqwest::blocking::Client, GisError> {
     reqwest::blocking::Client::builder()
         .timeout(timeout)
         .connect_timeout(Duration::from_secs(10))
@@ -125,14 +125,52 @@ pub fn folder() -> PathBuf {
 /// one is complete and looks like a timetable. `progress` gets the bytes so
 /// far and, when known, the total.
 pub fn download(s: &Source, progress: impl Fn(u64, Option<u64>)) -> Result<PathBuf, GisError> {
-    let dir = folder();
-    let io = |e: std::io::Error| GisError::Offline(format!("{}: {e}", s.city));
-    std::fs::create_dir_all(&dir).map_err(io)?;
-    let target = dir.join(format!("{}.zip", file_name(&s.id)));
-    let part = target.with_extension("zip.part");
-    let web = |e: reqwest::Error| GisError::Offline(format!("{}: {e}", s.city));
-    let mut resp = client(Duration::from_secs(900))?
-        .get(&s.url)
+    let wanted = Wanted {
+        url: &s.url,
+        label: &s.city,
+        target: folder().join(format!("{}.zip", file_name(&s.id))),
+        max_bytes: MAX_BYTES,
+        timeout: Duration::from_secs(900),
+    };
+    fetch(
+        &wanted,
+        |done, total| {
+            progress(done, total);
+            true
+        },
+        check,
+    )
+}
+
+/// A file to download.
+pub(crate) struct Wanted<'a> {
+    pub url: &'a str,
+    /// Named in error messages.
+    pub label: &'a str,
+    pub target: PathBuf,
+    pub max_bytes: u64,
+    pub timeout: Duration,
+}
+
+/// Download to `target`, replacing an older copy only when the new one is
+/// complete and passes `check`. `go_on` gets the bytes so far and the total
+/// when known, and stops the download by returning false.
+pub(crate) fn fetch(
+    want: &Wanted<'_>,
+    go_on: impl Fn(u64, Option<u64>) -> bool,
+    check: impl Fn(&std::path::Path) -> Result<(), String>,
+) -> Result<PathBuf, GisError> {
+    let label = want.label;
+    let io = |e: std::io::Error| GisError::Offline(format!("{label}: {e}"));
+    let web = |e: reqwest::Error| GisError::Offline(format!("{label}: {e}"));
+    if let Some(dir) = want.target.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    let mut part = want.target.clone().into_os_string();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    let mut resp = client(want.timeout)?
+        .get(want.url)
         .send()
         .and_then(reqwest::blocking::Response::error_for_status)
         .map_err(web)?;
@@ -146,34 +184,34 @@ pub fn download(s: &Source, progress: impl Fn(u64, Option<u64>)) -> Result<PathB
             if n == 0 {
                 break;
             }
-            out.write_all(&buf[..n]).map_err(io)?;
+            out.write_all(buf.get(..n).unwrap_or_default())
+                .map_err(io)?;
             done += n as u64;
-            if done > MAX_BYTES {
+            if done > want.max_bytes {
                 return Err(GisError::InvalidInput(format!(
-                    "{}: larger than {} MB, stopped",
-                    s.city,
-                    MAX_BYTES / 1_000_000
+                    "{label}: larger than {} MB, stopped",
+                    want.max_bytes / 1_000_000
                 )));
             }
-            progress(done, total);
+            if !go_on(done, total) {
+                return Err(GisError::InvalidInput(format!("{label}: stopped")));
+            }
         }
         if total.is_some_and(|t| t != done) {
             return Err(GisError::Offline(format!(
-                "{}: the download broke off",
-                s.city
+                "{label}: the download broke off"
             )));
         }
         out.sync_all().map_err(io)?;
-        check(&part).map_err(|e| GisError::InvalidInput(format!("{}: {e}", s.city)))
+        check(&part).map_err(|e| GisError::InvalidInput(format!("{label}: {e}")))
     })();
     if let Err(e) = result {
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }
-    std::fs::rename(&part, &target).map_err(io)?;
-    Ok(target)
+    std::fs::rename(&part, &want.target).map_err(io)?;
+    Ok(want.target.clone())
 }
-
 /// Is this a GTFS zip (and not an error page)?
 fn check(path: &std::path::Path) -> Result<(), String> {
     let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
@@ -206,6 +244,39 @@ mod tests {
         }
     }
 
+    /// A tiny server on this computer: nothing is asked from the internet.
+    #[test]
+    fn a_stopped_or_wrong_download_keeps_the_old_file() {
+        let Ok(listener) = std::net::TcpListener::bind("127.0.0.1:0") else {
+            return;
+        };
+        let port = listener.local_addr().map(|a| a.port()).unwrap_or_default();
+        std::thread::spawn(move || {
+            for mut s in listener.incoming().flatten() {
+                let _ = s.read(&mut [0u8; 2048]);
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nnew");
+            }
+        });
+        let target = std::env::temp_dir().join(format!("giscraft-fetch-{}", std::process::id()));
+        assert!(std::fs::write(&target, "old").is_ok());
+        let url = format!("http://127.0.0.1:{port}/x");
+        let run = |go_on: bool, good: bool| {
+            let want = Wanted {
+                url: &url,
+                label: "x",
+                target: target.clone(),
+                max_bytes: 10,
+                timeout: Duration::from_secs(20),
+            };
+            let check = |_: &std::path::Path| good.then_some(()).ok_or("wrong".to_string());
+            let done = fetch(&want, |_, _| go_on, check).is_ok();
+            (done, std::fs::read_to_string(&target).unwrap_or_default())
+        };
+        assert_eq!(run(false, true), (false, "old".to_string()));
+        assert_eq!(run(true, false), (false, "old".to_string()));
+        assert_eq!(run(true, true), (true, "new".to_string()));
+        let _ = std::fs::remove_file(&target);
+    }
     #[test]
     fn more_sources_join_without_replacing_ours() {
         let more = vec![

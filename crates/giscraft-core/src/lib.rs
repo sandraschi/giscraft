@@ -42,6 +42,7 @@ pub mod position;
 pub mod processing;
 pub mod project;
 pub mod reach;
+pub mod regions;
 pub mod render;
 pub mod roots;
 pub mod routing;

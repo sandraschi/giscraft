@@ -400,7 +400,7 @@ pub fn fetch_tile_png_as(tile: Tile, template: &str) -> Result<Vec<u8>, GisError
     }
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
-        .user_agent("giscraft-mcp/0.1 (dev spike, few tiles; OSM attribution shown)")
+        .user_agent(crate::overpass::USER_AGENT)
         .build()
         .map_err(|e| GisError::Offline(format!("http client: {e}")))?;
     let resp = client

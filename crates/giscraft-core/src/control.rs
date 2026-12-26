@@ -9,7 +9,7 @@
 //! only enable it while you use it.
 
 use serde_json::Value;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
@@ -87,15 +87,19 @@ fn write_error(stream: &TcpStream, id: &Value, msg: &str) -> std::io::Result<()>
 }
 
 fn handle_conn(stream: TcpStream, app_tx: Sender<ControlRequest>) {
-    let reader = BufReader::new(match stream.try_clone() {
+    let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
         Err(_) => return,
     });
     let mut writer = stream;
     let _ = writer.set_write_timeout(Some(Duration::from_secs(10)));
-    for raw in reader.lines() {
-        let line = match raw {
-            Ok(line) => line,
+    loop {
+        // One byte over the limit is enough to know: never hold more.
+        let mut line = String::new();
+        let mut part = (&mut reader).take(MAX_LINE_BYTES as u64 + 1);
+        let line = match part.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => line,
             // Invalid UTF-8 (or I/O error): error + close, per contract.
             Err(_) => {
                 let resp = serde_json::json!({"id": Value::Null, "ok": false, "error": "invalid UTF-8: closing the connection"});
@@ -218,6 +222,22 @@ mod tests {
         assert!(validate_line(r#"{"id":1}"#).is_err());
         assert!(validate_line(r#"{"id":1,"method":""}"#).is_err());
         assert!(validate_line(r#"{"id":1,"method":42}"#).is_err());
+    }
+
+    /// A line that never ends is answered and closed, not collected forever.
+    #[test]
+    fn an_endless_line_is_cut_off() -> std::io::Result<()> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let addr = listener.local_addr()?;
+        let (tx, _rx) = channel::<ControlRequest>();
+        std::thread::spawn(move || serve(listener, tx));
+        let mut s = TcpStream::connect(addr)?;
+        s.set_read_timeout(Some(Duration::from_secs(20)))?;
+        s.write_all(&vec![b'a'; MAX_LINE_BYTES + 1])?;
+        let mut line = String::new();
+        BufReader::new(s).read_line(&mut line)?;
+        assert!(line.contains("4 MiB"), "{line}");
+        Ok(())
     }
 
     #[test]

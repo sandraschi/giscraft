@@ -1,6 +1,6 @@
 //! Cartographic print layout compositor: wraps a rendered map [`render::Raster`]
-//! with a title banner, north arrow, dynamic scale bar, layer legend, and OSM
-//! attribution using a pure-Rust, zero-dependency 5x7 bitmap font.
+//! with a title banner, north arrow, dynamic scale bar and layer legend, plus the OSM
+//! credit every map picture carries, using a pure-Rust, zero-dependency 5x7 bitmap font.
 //!
 //! Pure CPU, `#![forbid(unsafe_code)]`, panic-free, deterministic across OSes.
 use crate::error::GisError;
@@ -18,8 +18,6 @@ pub struct PrintLayout {
     pub scale_bar: bool,
     /// Draw a top-right north arrow badge.
     pub north_arrow: bool,
-    /// Draw OpenStreetMap attribution along the bottom edge.
-    pub attribution: bool,
 }
 
 impl PrintLayout {
@@ -32,7 +30,6 @@ impl PrintLayout {
             legend: true,
             scale_bar: true,
             north_arrow: true,
-            attribution: true,
         }
     }
 }
@@ -183,27 +180,35 @@ pub fn compose(
         }
     }
 
-    // 5. Attribution footer (bottom-left above/beside scale bar if room)
-    if layout.attribution && map_w >= 240 && map_h >= 64 {
-        let attr = "(c) OpenStreetMap contributors";
-        let aw = (attr.chars().count() as i32) * 6 + 12;
-        let ax = 12;
-        let ay = if layout.scale_bar {
-            map_top + map_h - 54
-        } else {
-            map_top + map_h - 24
-        };
-        if ay > map_top + 8 {
-            buf.fill_rect(ax, ay, aw, 14, (16, 18, 24), 0.70);
-            buf.draw_text(ax + 6, ay + 4, attr, 1, (205, 210, 220));
-        }
-    }
-
     Ok(Raster {
         width: map.width,
         height: out_h,
         rgba: buf.px,
     })
+}
+
+/// The credit OpenStreetMap's licence asks for, as opaque pixels for the
+/// bottom right corner of a map picture `w` x `h`. Every renderer draws it
+/// last; the print layout leaves this strip free.
+pub fn credit_pixels(w: u32, h: u32) -> Vec<(i32, i32, (u8, u8, u8))> {
+    const FULL: &str = "(c) OpenStreetMap contributors";
+    let text_w = |t: &str| t.len() as u32 * 6 + 5;
+    let text = if w >= text_w(FULL) { FULL } else { "(c) OSM" };
+    let (tw, th) = (text_w(text), 11);
+    if w < tw || h < th {
+        return Vec::new();
+    }
+    let mut buf = PaintBuf::new(tw, th);
+    buf.fill_rect(0, 0, tw as i32, th as i32, (16, 18, 24), 1.0);
+    buf.draw_text(3, 2, text, 1, (225, 228, 235));
+    let (x0, y0) = ((w - tw) as i32, (h - th) as i32);
+    buf.px
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(0..)
+        .map(|(p, i)| (x0 + i % tw as i32, y0 + i / tw as i32, (p[0], p[1], p[2])))
+        .collect()
 }
 
 struct PaintBuf {
