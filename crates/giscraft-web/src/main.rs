@@ -228,11 +228,8 @@ fn ingest_hits(db: Option<&str>, layer_id: &str, layer_name: &str, hits: &Value)
         None,
         None,
     );
-    if let Err(e) = giscraft_store::add_layer(&conn, &layer) {
-        return json!({"error": e.to_string()});
-    }
-    match giscraft_store::replace_features(&conn, layer_id, &feats) {
-        Ok(n) => json!({"layer": layer_id, "ingested": n}),
+    match giscraft_store::save_layer(&conn, &layer, &feats, false) {
+        Ok(s) => json!({"layer": s.id, "ingested": s.stored, "skipped": items.len() - s.stored}),
         Err(e) => json!({"error": e.to_string()}),
     }
 }

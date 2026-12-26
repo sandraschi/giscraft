@@ -862,8 +862,8 @@ fn layer_add(
     };
     let mut row = store::StoredLayer::new(id.to_string(), name.to_string(), source, geom_type, crs);
     row.visible = visible.unwrap_or(true);
-    match store::add_layer(&conn, &row) {
-        Ok(()) => {
+    match store::save_layer(&conn, &row, &[], true) {
+        Ok(_) => {
             json!({"id": row.id, "name": row.name, "source": row.source, "geom_type": row.geom_type, "crs": row.crs, "visible": row.visible, "added": true})
         }
         Err(e) => json!({"error": e.to_string(), "op": "layer.add"}),
@@ -942,9 +942,10 @@ fn reports_error(v: &Value) -> bool {
 /// not flood the caller).
 fn import_summary(out: &Value, ingest: Value) -> Value {
     json!({
-        "layer": out.get("layer"),
+        "layer": ingest.get("layer").or(out.get("layer")),
         "name": out.get("name"),
         "parsed": out.get("count"),
+        "notes": out.get("notes"),
         "ingest": ingest,
     })
 }
@@ -1045,34 +1046,41 @@ fn layer_color_set(db: Option<&str>, id: &str, color: &str) -> Value {
     }
 }
 
-/// Sniff the layer geometry type from ingested hits: any Polygon wins,
-/// else any LineString, else points. Shared by layer.import and wkt.show.
+/// Layer type of ingested hits, from their GeoJSON geometries.
 fn infer_geom_type(hits: &Value) -> &'static str {
-    hits.as_array()
-        .map(|arr| {
-            let mut kind = "point";
-            for h in arr {
-                if let Some(t) = h
-                    .get("geom")
-                    .and_then(|g| g.get("type"))
-                    .and_then(|t| t.as_str())
-                {
-                    if t == "Polygon" {
-                        kind = "polygon";
-                        break;
-                    }
-                    if t == "LineString" {
-                        kind = "line";
-                    }
-                }
-            }
-            kind
-        })
-        .unwrap_or("point")
+    let types = hits.as_array().into_iter().flatten().filter_map(|h| {
+        h.get("geom")
+            .and_then(|g| g.get("type"))
+            .and_then(Value::as_str)
+    });
+    giscraft_core::geometry::layer_type(types)
 }
 
-/// Ingest dispatch-result hits into the project DB under `layer_id`.
-/// Pure-DB seam: tested with temp DBs, no network.
+/// True when the caller named the output layer (core sets the flag).
+fn chosen(out: &Value) -> bool {
+    out.get("chosen_id")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Store the hits of a core result under the layer id and name it carries.
+fn ingest_result(db: Option<&str>, out: &Value, source: &str, op: &str) -> Value {
+    let text = |k: &str| out.get(k).and_then(Value::as_str).unwrap_or("import");
+    let hits = out.get("hits").unwrap_or(&Value::Null);
+    let geom = infer_geom_type(hits);
+    save_hits(
+        db,
+        text("layer"),
+        text("name"),
+        source,
+        geom,
+        hits,
+        op,
+        chosen(out),
+    )
+}
+
+/// `save_hits` under an id the program made up.
 fn ingest_hits(
     db: Option<&str>,
     layer_id: &str,
@@ -1081,6 +1089,22 @@ fn ingest_hits(
     geom_type: &str,
     hits: &Value,
     op: &str,
+) -> Value {
+    save_hits(db, layer_id, layer_name, source, geom_type, hits, op, false)
+}
+/// Ingest dispatch-result hits into the project DB under `layer_id`.
+/// Pure-DB seam: tested with temp DBs, no network. `chosen_id`: the caller
+/// named the id, so an existing layer is an error.
+#[allow(clippy::too_many_arguments)]
+fn save_hits(
+    db: Option<&str>,
+    layer_id: &str,
+    layer_name: &str,
+    source: &str,
+    geom_type: &str,
+    hits: &Value,
+    op: &str,
+    chosen_id: bool,
 ) -> Value {
     if layer_id.trim().is_empty() {
         return serde_json::json!({"error": "invalid input: layer id must not be empty", "op": op});
@@ -1137,11 +1161,10 @@ fn ingest_hits(
         Some(geom_type.to_string()),
         None,
     );
-    if let Err(e) = store::add_layer(&conn, &layer) {
-        return serde_json::json!({"error": e.to_string(), "op": op});
-    }
-    match store::replace_features(&conn, layer_id, &feats) {
-        Ok(n) => serde_json::json!({"layer": layer_id, "ingested": n, "skipped": skipped}),
+    match store::save_layer(&conn, &layer, &feats, chosen_id) {
+        Ok(s) => {
+            serde_json::json!({"layer": s.id, "ingested": s.stored, "skipped": skipped + s.skipped})
+        }
         Err(e) => serde_json::json!({"error": e.to_string(), "op": op}),
     }
 }
@@ -1224,9 +1247,7 @@ fn layer_buffer(
         Some("polygon".to_string()),
         None,
     );
-    if let Err(e) = store::add_layer(&conn, &new_layer) {
-        return json!({"error": e.to_string(), "op": "processing.buffer"});
-    }
+
     let stored_feats: Vec<store::StoredFeature> = buffered
         .into_iter()
         .map(|f| store::StoredFeature {
@@ -1239,12 +1260,12 @@ fn layer_buffer(
             props: f.props.clone(),
         })
         .collect();
-    match store::replace_features(&conn, &out_id, &stored_feats) {
-        Ok(n) => json!({
+    match store::save_layer(&conn, &new_layer, &stored_feats, output_layer.is_some()) {
+        Ok(s) => json!({
             "input_layer": layer_id,
-            "output_layer": out_id,
+            "output_layer": s.id,
             "distance_m": distance_m,
-            "buffered": n,
+            "buffered": s.stored,
         }),
         Err(e) => json!({"error": e.to_string(), "op": "processing.buffer"}),
     }
@@ -1566,22 +1587,7 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 return json!({"content": [{"type": "text", "text": out.to_string()}]});
             }
             let db = str_arg(args, "db");
-            let layer = out
-                .get("layer")
-                .and_then(|v| v.as_str())
-                .unwrap_or("import");
-            let name = out.get("name").and_then(|v| v.as_str()).unwrap_or("import");
-            let hits = out.get("hits").cloned().unwrap_or(Value::Null);
-            let geom = infer_geom_type(&hits);
-            let stored = ingest_hits(
-                db.as_deref(),
-                layer,
-                name,
-                "import",
-                geom,
-                &hits,
-                "layer.import",
-            );
+            let stored = ingest_result(db.as_deref(), &out, "import", "layer.import");
             import_summary(&out, stored)
         }
         "wkt.show" => {
@@ -1593,11 +1599,7 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 return json!({"content": [{"type": "text", "text": out.to_string()}]});
             }
             let db = str_arg(args, "db");
-            let layer = out.get("layer").and_then(|v| v.as_str()).unwrap_or("wkt");
-            let name = out.get("name").and_then(|v| v.as_str()).unwrap_or("wkt");
-            let hits = out.get("hits").cloned().unwrap_or(Value::Null);
-            let geom = infer_geom_type(&hits);
-            let stored = ingest_hits(db.as_deref(), layer, name, "wkt", geom, &hits, "wkt.show");
+            let stored = ingest_result(db.as_deref(), &out, "wkt", "wkt.show");
             json!({"wkt_result": out, "ingest": stored})
         }
         "doppler.locate" => {
@@ -1619,24 +1621,7 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 return json!({"content": [{"type": "text", "text": out.to_string()}]});
             }
             let db = str_arg(args, "db");
-            let layer = out
-                .get("layer")
-                .and_then(|v| v.as_str())
-                .unwrap_or("doppler-hits");
-            let name = out
-                .get("name")
-                .and_then(|v| v.as_str())
-                .unwrap_or("doppler-hits");
-            let hits = out.get("hits").cloned().unwrap_or(Value::Null);
-            let stored = ingest_hits(
-                db.as_deref(),
-                layer,
-                name,
-                "doppler",
-                "point",
-                &hits,
-                "doppler.locate",
-            );
+            let stored = ingest_result(db.as_deref(), &out, "doppler", "doppler.locate");
             json!({"doppler_result": out, "ingest": stored})
         }
         "processing.buffer" => {
@@ -1677,18 +1662,7 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 return json!({"content": [{"type": "text", "text": out.to_string()}]});
             }
             let db = str_arg(args, "db");
-            let layer = out.get("layer").and_then(|v| v.as_str()).unwrap_or("grid");
-            let name = out.get("name").and_then(|v| v.as_str()).unwrap_or("grid");
-            let hits = out.get("hits").cloned().unwrap_or(Value::Null);
-            let stored = ingest_hits(
-                db.as_deref(),
-                layer,
-                name,
-                "processing:grid",
-                "polygon",
-                &hits,
-                "processing.grid",
-            );
+            let stored = ingest_result(db.as_deref(), &out, "processing:grid", "processing.grid");
             json!({"grid_result": out, "ingest": stored})
         }
         "processing.nearest" => {
@@ -1759,17 +1733,17 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                     json!({"name": f.name, "kind": f.kind, "lng": f.lng, "lat": f.lat, "geom": geom})
                 })
                 .collect();
-            let hits = Value::Array(hits_vec);
-            let stored = ingest_hits(
+            let stored = save_hits(
                 db.as_deref(),
                 &out_id,
                 &out_id,
                 "processing:nearest",
                 "line",
-                &hits,
+                &Value::Array(hits_vec),
                 "processing.nearest",
+                chosen(&out),
             );
-            json!({"nearest_result": out, "layer": out_id, "count": count, "ingest": stored})
+            json!({"nearest_result": out, "layer": stored.get("layer"), "count": count, "ingest": stored})
         }
         "processing.geodesic" => {
             let out = run(Command::ProcessingGeodesic {
@@ -1792,23 +1766,10 @@ fn call_tool_inner(name: &str, args: &Value, connect: Option<u16>) -> Value {
                 return json!({"content": [{"type": "text", "text": out.to_string()}]});
             }
             let db = str_arg(args, "db");
-            let layer = out
-                .get("layer")
-                .and_then(|v| v.as_str())
-                .unwrap_or("geodesic");
-            let name = out
-                .get("name")
-                .and_then(|v| v.as_str())
-                .unwrap_or("geodesic");
-            let hits = out.get("hits").cloned().unwrap_or(Value::Null);
-            let geom = infer_geom_type(&hits);
-            let stored = ingest_hits(
+            let stored = ingest_result(
                 db.as_deref(),
-                layer,
-                name,
+                &out,
                 "processing:geodesic",
-                geom,
-                &hits,
                 "processing.geodesic",
             );
             json!({"geodesic_result": out, "ingest": stored})
@@ -2578,27 +2539,7 @@ fn real_main() {
             if out.get("error").is_some() {
                 show(out, json, "layer.import");
             } else {
-                let layer = out
-                    .get("layer")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("import")
-                    .to_string();
-                let name = out
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("import")
-                    .to_string();
-                let hits = out.get("hits").cloned().unwrap_or(Value::Null);
-                let geom = infer_geom_type(&hits);
-                let stored = ingest_hits(
-                    db.as_deref(),
-                    &layer,
-                    &name,
-                    "import",
-                    geom,
-                    &hits,
-                    "layer.import",
-                );
+                let stored = ingest_result(db.as_deref(), &out, "import", "layer.import");
                 show(import_summary(&out, stored), json, "layer.import");
             }
         }
@@ -2642,26 +2583,8 @@ fn real_main() {
             if out.get("error").is_some() {
                 show(out, json, "processing.grid");
             } else {
-                let layer = out
-                    .get("layer")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("grid")
-                    .to_string();
-                let name = out
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("grid")
-                    .to_string();
-                let hits = out.get("hits").cloned().unwrap_or(Value::Null);
-                let stored = ingest_hits(
-                    db.as_deref(),
-                    &layer,
-                    &name,
-                    "processing:grid",
-                    "polygon",
-                    &hits,
-                    "processing.grid",
-                );
+                let stored =
+                    ingest_result(db.as_deref(), &out, "processing:grid", "processing.grid");
                 show(
                     json!({"grid_result": out, "ingest": stored}),
                     json,
@@ -2739,18 +2662,18 @@ fn real_main() {
                                 json!({"name": f.name, "kind": f.kind, "lng": f.lng, "lat": f.lat, "geom": geom})
                             })
                             .collect();
-                        let hits = Value::Array(hits_vec);
-                        let stored = ingest_hits(
+                        let stored = save_hits(
                             db.as_deref(),
                             &out_id,
                             &out_id,
                             "processing:nearest",
                             "line",
-                            &hits,
+                            &Value::Array(hits_vec),
                             "processing.nearest",
+                            chosen(&out),
                         );
                         show(
-                            json!({"nearest_result": out, "layer": out_id, "count": count, "ingest": stored}),
+                            json!({"nearest_result": out, "layer": stored.get("layer"), "count": count, "ingest": stored}),
                             json,
                             "processing.nearest",
                         );
@@ -2789,25 +2712,10 @@ fn real_main() {
             if out.get("error").is_some() {
                 show(out, json, "processing.geodesic");
             } else {
-                let layer = out
-                    .get("layer")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("geodesic")
-                    .to_string();
-                let name = out
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("geodesic")
-                    .to_string();
-                let hits = out.get("hits").cloned().unwrap_or(Value::Null);
-                let geom = infer_geom_type(&hits);
-                let stored = ingest_hits(
+                let stored = ingest_result(
                     db.as_deref(),
-                    &layer,
-                    &name,
+                    &out,
                     "processing:geodesic",
-                    geom,
-                    &hits,
                     "processing.geodesic",
                 );
                 show(
@@ -2875,20 +2783,7 @@ fn real_main() {
             if out.get("error").is_some() {
                 show(out, json, "wkt.show");
             } else {
-                let layer = out
-                    .get("layer")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("wkt")
-                    .to_string();
-                let name = out
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("wkt")
-                    .to_string();
-                let hits = out.get("hits").cloned().unwrap_or(Value::Null);
-                let geom = infer_geom_type(&hits);
-                let stored =
-                    ingest_hits(db.as_deref(), &layer, &name, "wkt", geom, &hits, "wkt.show");
+                let stored = ingest_result(db.as_deref(), &out, "wkt", "wkt.show");
                 show(
                     json!({"wkt_result": out, "ingest": stored}),
                     json,
@@ -2923,26 +2818,7 @@ fn real_main() {
             if out.get("error").is_some() {
                 show(out, json, "doppler.locate");
             } else {
-                let layer = out
-                    .get("layer")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("doppler-hits")
-                    .to_string();
-                let name = out
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("doppler-hits")
-                    .to_string();
-                let hits = out.get("hits").cloned().unwrap_or(Value::Null);
-                let stored = ingest_hits(
-                    db.as_deref(),
-                    &layer,
-                    &name,
-                    "doppler",
-                    "point",
-                    &hits,
-                    "doppler.locate",
-                );
+                let stored = ingest_result(db.as_deref(), &out, "doppler", "doppler.locate");
                 show(
                     json!({"doppler_result": out, "ingest": stored}),
                     json,
@@ -3316,6 +3192,8 @@ fn real_main() {
     }
 }
 
+#[cfg(test)]
+mod layer_id_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

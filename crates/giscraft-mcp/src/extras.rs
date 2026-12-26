@@ -7,6 +7,11 @@ use giscraft_core::{geo, places, render, setup, tiles, Command};
 use giscraft_store as store;
 use serde_json::{json, Value};
 
+/// True when the caller named the layer id.
+fn named(id: Option<&str>) -> bool {
+    id.is_some_and(|s| !s.trim().is_empty())
+}
+
 fn fail(op: &str, e: impl std::fmt::Display) -> Value {
     json!({"error": e.to_string(), "op": op})
 }
@@ -69,11 +74,12 @@ pub fn mbtiles_add(db: Option<&str>, path: &str, layer_id: Option<&str>) -> Valu
         Some("raster".to_string()),
         Some("EPSG:3857".to_string()),
     );
-    if let Err(e) = store::add_layer(&conn, &layer) {
-        return fail(op, e);
-    }
+    let saved = match store::save_layer(&conn, &layer, &[], named(layer_id)) {
+        Ok(s) => s,
+        Err(e) => return fail(op, e),
+    };
     json!({
-        "layer": lid,
+        "layer": saved.id,
         "source": source,
         "meta": meta,
     })
@@ -282,9 +288,6 @@ pub fn photos_import(db: Option<&str>, path: &str, layer_id: Option<&str>) -> Va
         Some("point".to_string()),
         None,
     );
-    if let Err(e) = store::add_layer(&conn, &layer) {
-        return fail(op, e);
-    }
     let feats: Vec<store::StoredFeature> = report
         .photos
         .iter()
@@ -314,10 +317,10 @@ pub fn photos_import(db: Option<&str>, path: &str, layer_id: Option<&str>) -> Va
             }
         })
         .collect();
-    match store::replace_features(&conn, &lid, &feats) {
-        Ok(n) => json!({
-            "layer": lid,
-            "ingested": n,
+    match store::save_layer(&conn, &layer, &feats, named(layer_id)) {
+        Ok(s) => json!({
+            "layer": s.id,
+            "ingested": s.stored,
             "scanned": report.scanned,
             "skipped_no_gps": report.skipped_no_gps,
             "skipped_other": report.skipped_other,
@@ -659,7 +662,10 @@ pub fn places_find(db: Option<&str>, category: &str, area: Area, ingest: bool) -
     if let Some(e) = out.get("error") {
         return json!({"error": e, "op": op});
     }
-    let hits = out.get("hits").cloned().unwrap_or(Value::Null);
+    let mut hits = out.get("hits").cloned().unwrap_or(Value::Null);
+    let capped = hits
+        .as_array()
+        .is_some_and(|a| a.len() >= places::MAX_RESULTS);
     let from = match area {
         Area::Near { lat, lng, .. } => (lng, lat),
         Area::Bbox { .. } => (
@@ -685,6 +691,16 @@ pub fn places_find(db: Option<&str>, category: &str, area: Area, ingest: bool) -
         .collect();
     if let Area::Near { radius_m, .. } = area {
         rows.retain(|(d, _)| *d <= radius_m);
+        // The lookup asks for a box; the corners are farther away.
+        if let Some(a) = hits.as_array_mut() {
+            a.retain(|h| {
+                let at = |k: &str| h.get(k).and_then(Value::as_f64);
+                at("lng")
+                    .zip(at("lat"))
+                    .and_then(|(lng, lat)| places::distance_m(from, lng, lat))
+                    .is_some_and(|d| d <= radius_m)
+            });
+        }
     }
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
     let count = rows.len();
@@ -692,7 +708,7 @@ pub fn places_find(db: Option<&str>, category: &str, area: Area, ingest: bool) -
         "category": c.label,
         "tag": format!("{}={}", c.key, c.value),
         "count": count,
-        "capped": hits.as_array().is_some_and(|a| a.len() >= places::MAX_RESULTS),
+        "capped": capped,
         "distances_from": {"lng": from.0, "lat": from.1},
         "nearest": rows.into_iter().take(20).map(|(_, v)| v).collect::<Vec<_>>(),
     });
@@ -841,6 +857,7 @@ pub fn export_gpx(db: Option<&str>, id: &str, path: &str) -> Value {
             "path": path,
             "features": rows.len(),
             "format": "gpx",
+            "note": giscraft_core::formats::gpx_loss(&rows),
             "bytes": text.len(),
         }),
         Err(e) => fail(op, format!("{path}: {e}")),
@@ -859,7 +876,7 @@ pub fn gpkg_import(
     if p.is_empty() {
         return fail(op, "invalid input: path must not be empty");
     }
-    let (info, feats) = match giscraft_core::gpkg::read_gpkg(
+    let (info, parsed) = match giscraft_core::gpkg::read_gpkg_report(
         std::path::Path::new(p),
         table,
         giscraft_core::gpkg::MAX_GPKG_FEATURES,
@@ -889,7 +906,8 @@ pub fn gpkg_import(
                 s
             }
         });
-    let geom_type = giscraft_core::formats::geom_type_of(&feats);
+    let feats = &parsed.features;
+    let geom_type = giscraft_core::formats::geom_type_of(feats);
     let conn = match store::open_at(db) {
         Ok(c) => c,
         Err(e) => return fail(op, e),
@@ -901,9 +919,6 @@ pub fn gpkg_import(
         Some(geom_type.to_string()),
         Some("EPSG:4326".to_string()),
     );
-    if let Err(e) = store::add_layer(&conn, &layer) {
-        return fail(op, e);
-    }
     let stored: Vec<store::StoredFeature> = feats
         .iter()
         .map(|f| store::StoredFeature {
@@ -916,16 +931,17 @@ pub fn gpkg_import(
             props: f.props.clone(),
         })
         .collect();
-    let count = match store::replace_features(&conn, &id, &stored) {
-        Ok(n) => n,
+    let saved = match store::save_layer(&conn, &layer, &stored, named(layer_id)) {
+        Ok(s) => s,
         Err(e) => return fail(op, e),
     };
     json!({
-        "layer_id": id,
+        "layer_id": saved.id,
+        "notes": parsed.notes,
         "table": info.table_name,
         "srs_id": info.srs_id,
         "geom_type": geom_type,
-        "features": count,
+        "features": saved.stored,
     })
 }
 
@@ -996,10 +1012,11 @@ pub fn xlsx_import(
         },
         None => None,
     };
-    let feats = match giscraft_core::xlsx::read_xlsx(std::path::Path::new(p), sheet, epsg) {
+    let parsed = match giscraft_core::xlsx::read_xlsx_report(std::path::Path::new(p), sheet, epsg) {
         Ok(f) => f,
         Err(e) => return fail(op, e),
     };
+    let feats = &parsed.features;
     let stem = std::path::Path::new(p)
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
@@ -1036,9 +1053,6 @@ pub fn xlsx_import(
         Some("point".to_string()),
         Some("EPSG:4326".to_string()),
     );
-    if let Err(e) = store::add_layer(&conn, &layer) {
-        return fail(op, e);
-    }
     let stored: Vec<store::StoredFeature> = feats
         .iter()
         .map(|f| store::StoredFeature {
@@ -1051,14 +1065,15 @@ pub fn xlsx_import(
             props: f.props.clone(),
         })
         .collect();
-    let count = match store::replace_features(&conn, &id, &stored) {
-        Ok(n) => n,
+    let saved = match store::save_layer(&conn, &layer, &stored, named(layer_id)) {
+        Ok(s) => s,
         Err(e) => return fail(op, e),
     };
     json!({
-        "layer_id": id,
+        "layer_id": saved.id,
+        "notes": parsed.notes,
         "path": p,
-        "features": count,
+        "features": saved.stored,
         "format": "xlsx",
     })
 }

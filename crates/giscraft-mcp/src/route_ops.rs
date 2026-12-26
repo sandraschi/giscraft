@@ -107,10 +107,7 @@ fn route(trip: &Trip<'_>, profile: Profile, op: &str) -> Value {
         Ok(r) => r,
         Err(e) => return fail(&e),
     };
-    let out_id = layer_id
-        .filter(|l| !l.trim().is_empty())
-        .unwrap_or("route")
-        .to_string();
+
     let conn = match store::open_at(db) {
         Ok(c) => c,
         Err(e) => return fail(&e),
@@ -118,9 +115,10 @@ fn route(trip: &Trip<'_>, profile: Profile, op: &str) -> Value {
     let feats = navigate::route_features(&r, &a, &b);
     let name = format!("{} to {}", routing::describe(&r), b.label);
     let source = format!("route:{}", profile.name());
-    if let Err(e) = crate::overlay_ops::save(&conn, &out_id, name, &source, feats) {
-        return fail(&e);
-    }
+    let saved = match crate::overlay_ops::save(&conn, layer_id, "route", name, &source, feats) {
+        Ok(s) => s,
+        Err(e) => return fail(&e),
+    };
     let (nodes, edges) = graph.size();
     json!({
         "mode": profile.name(),
@@ -130,7 +128,7 @@ fn route(trip: &Trip<'_>, profile: Profile, op: &str) -> Value {
         "from": {"label": a.label, "lng": a.lng, "lat": a.lat},
         "to": {"label": b.label, "lng": b.lng, "lat": b.lat},
         "snap_m": {"from": r.snap_from_m.round(), "to": r.snap_to_m.round()},
-        "layer_id": out_id,
+        "layer_id": saved.id,
         "graph": {"cached": cached, "seconds": (graph_s * 10.0).round() / 10.0, "junctions": nodes, "edges": edges},
     })
 }
@@ -252,20 +250,18 @@ pub fn route_transit(a: &TransitArgs<'_>) -> Value {
         Ok(t) => t,
         Err(e) => return fail(OP, e),
     };
-    let out_id = a
-        .layer_id
-        .filter(|l| !l.trim().is_empty())
-        .unwrap_or("route")
-        .to_string();
+
     let conn = match store::open_at(a.db) {
         Ok(c) => c,
         Err(e) => return fail(OP, e),
     };
     let feats = transit::trip_features(&trip, &from, &to);
     let name = format!("{} min by transit to {}", trip.minutes(), to.label);
-    if let Err(e) = crate::overlay_ops::save(&conn, &out_id, name, "route:transit", feats) {
-        return fail(OP, e);
-    }
+    let saved =
+        match crate::overlay_ops::save(&conn, a.layer_id, "route", name, "route:transit", feats) {
+            Ok(s) => s,
+            Err(e) => return fail(OP, e),
+        };
     let legs: Vec<Value> = trip
         .legs
         .iter()
@@ -287,7 +283,7 @@ pub fn route_transit(a: &TransitArgs<'_>) -> Value {
         "legs": legs,
         "from": {"label": from.label, "lng": from.lng, "lat": from.lat},
         "to": {"label": to.label, "lng": to.lng, "lat": to.lat},
-        "layer_id": out_id,
+        "layer_id": saved.id,
         "timetable": {"stops": net.stop_count(), "time_zone": tz, "seconds": (load_s * 10.0).round() / 10.0},
         "walks": if walk_graph.is_some() { "streets" } else { "straight lines (no extract: pass pbf or set GISCRAFT_ROUTING_PBF)" },
     })

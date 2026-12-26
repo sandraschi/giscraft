@@ -23,14 +23,18 @@ fn load(conn: &store::Connection, id: &str) -> Result<Vec<RawFeature>, String> {
         .collect())
 }
 
-/// Store `out` as layer `out_id` (replacing it); returns the feature count.
+/// Store `out` as a layer: under `chosen` (an error when that id is taken),
+/// else under `default` or the next free id. Returns the id and count.
 pub fn save(
     conn: &store::Connection,
-    out_id: &str,
+    chosen: Option<&str>,
+    default: &str,
     name: String,
     source: &str,
     out: Vec<RawFeature>,
-) -> Result<usize, String> {
+) -> Result<store::Saved, String> {
+    let chosen = chosen.map(str::trim).filter(|s| !s.is_empty());
+    let out_id = chosen.unwrap_or(default);
     let geom = giscraft_core::formats::geom_type_of(&out);
     let layer = store::StoredLayer::new(
         out_id.to_string(),
@@ -39,7 +43,6 @@ pub fn save(
         Some(geom.to_string()),
         None,
     );
-    store::add_layer(conn, &layer).map_err(|e| e.to_string())?;
     let rows: Vec<store::StoredFeature> = out
         .into_iter()
         .map(|f| store::StoredFeature {
@@ -52,7 +55,7 @@ pub fn save(
             props: f.props,
         })
         .collect();
-    store::replace_features(conn, out_id, &rows).map_err(|e| e.to_string())
+    store::save_layer(conn, &layer, &rows, chosen.is_some()).map_err(|e| e.to_string())
 }
 
 fn fail(op: &str, e: impl std::fmt::Display) -> Value {
@@ -101,21 +104,21 @@ pub fn pbf_import(
             }
         })
         .collect();
-    let out_id = layer_id.map_or_else(|| format!("pbf-{slug}"), str::to_string);
     let conn = match store::open_at(db) {
         Ok(c) => c,
         Err(e) => return fail(OP, e),
     };
     match save(
         &conn,
-        &out_id,
+        layer_id,
+        &format!("pbf-{slug}"),
         format!("{filter} (pbf)"),
         "osm-pbf",
         loaded.features,
     ) {
-        Ok(n) => json!({
-            "layer_id": out_id,
-            "features": n,
+        Ok(s) => json!({
+            "layer_id": s.id,
+            "features": s.stored,
             "nodes": loaded.nodes,
             "ways": loaded.ways,
             "incomplete_ways": loaded.incomplete_ways,
@@ -152,11 +155,11 @@ pub fn clip(
         return fail(OP, "nothing left after clipping (no overlap)");
     }
     let suffix = if invert { "outside" } else { "clip" };
-    let out_id = output.map_or_else(|| format!("{layer_id}-{suffix}"), str::to_string);
+    let default = format!("{layer_id}-{suffix}");
     let name = format!("{layer_id} {suffix} by {clip_layer}");
-    match save(&conn, &out_id, name, "processing:clip", out) {
-        Ok(n) => {
-            json!({"input_layer": layer_id, "clip_layer": clip_layer, "invert": invert, "output_layer": out_id, "features": n})
+    match save(&conn, output, &default, name, "processing:clip", out) {
+        Ok(s) => {
+            json!({"input_layer": layer_id, "clip_layer": clip_layer, "invert": invert, "output_layer": s.id, "features": s.stored})
         }
         Err(e) => fail(OP, e),
     }
@@ -185,14 +188,14 @@ pub fn dissolve(
         Ok(o) => o,
         Err(e) => return fail(OP, e),
     };
-    let out_id = output.map_or_else(|| format!("{layer_id}-dissolved"), str::to_string);
+    let default = format!("{layer_id}-dissolved");
     let name = match by {
         Some(f) => format!("{layer_id} dissolved by {f}"),
         None => format!("{layer_id} dissolved"),
     };
-    match save(&conn, &out_id, name, "processing:dissolve", out) {
-        Ok(n) => {
-            json!({"input_layer": layer_id, "by_field": by, "output_layer": out_id, "features": n, "skipped_non_polygons": skipped})
+    match save(&conn, output, &default, name, "processing:dissolve", out) {
+        Ok(s) => {
+            json!({"input_layer": layer_id, "by_field": by, "output_layer": s.id, "features": s.stored, "skipped_non_polygons": skipped})
         }
         Err(e) => fail(OP, e),
     }
@@ -233,9 +236,10 @@ mod tests {
             square("b", 16.1, 0.1, "1"),
             square("c", 16.5, 0.1, "2"),
         ];
-        assert!(save(&conn, "parcels", "parcels".into(), "test", parts).is_ok());
+        assert!(save(&conn, None, "parcels", "parcels".into(), "test", parts).is_ok());
         assert!(save(
             &conn,
+            None,
             "area",
             "area".into(),
             "test",

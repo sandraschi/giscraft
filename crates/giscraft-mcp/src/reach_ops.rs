@@ -119,17 +119,18 @@ fn reach(a: &ReachArgs<'_>) -> Result<Value, String> {
             json!({"map_area_cached": cached}),
         )
     };
-    let id = given(a.layer_id).unwrap_or(reach::LAYER);
     let conn = store::open_at(a.db).map_err(|e| e.to_string())?;
     let name = format!("Reach from {}, {}", from.label, reach::describe(&r));
-    crate::overlay_ops::save(
+    let id = crate::overlay_ops::save(
         &conn,
-        id,
+        a.layer_id,
+        reach::LAYER,
         name,
         &format!("route:reach:{}", r.mode),
         reach::features(&r, &from),
-    )?;
-    store::set_classify(&conn, id, &reach::classification().to_json())
+    )?
+    .id;
+    store::set_classify(&conn, &id, &reach::classification().to_json())
         .map_err(|e| e.to_string())?;
     let areas: Vec<Value> = r
         .bands

@@ -377,6 +377,92 @@ pub fn add_layer(conn: &Connection, layer: &StoredLayer) -> Result<(), StoreErro
     Ok(())
 }
 
+/// What `save_layer` did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Saved {
+    /// The id the layer really has; differs from the wanted one when that
+    /// belonged to another layer.
+    pub id: String,
+    pub stored: usize,
+    /// Features left out because their position is not on the globe.
+    pub skipped: usize,
+}
+
+/// Layers that a new run of the same lookup replaces: routes and reachable
+/// areas, places found, downloads. Everything else is the user's data.
+fn refreshes(old: &StoredLayer, new: &StoredLayer) -> bool {
+    const LOOKUPS: [&str; 6] = ["route", "overpass", "places", "geocode", "http", "mapforge"];
+    let kind = |s: &str| s.split(':').next().unwrap_or_default().to_string();
+    let (was, is) = (kind(&old.source), kind(&new.source));
+    let same_map = new.geom_type == "raster" && old.source == new.source;
+    // Up to 0.6.3 the app stored its routes and areas as "processing".
+    let old_route = was == "processing" && ["route", "reach"].contains(&old.id.as_str());
+    same_map || (LOOKUPS.contains(&is.as_str()) && (was == is || old_route))
+}
+
+fn next_free(layers: &[StoredLayer], wanted: &str) -> String {
+    let mut id = wanted.to_string();
+    let mut n = 2_usize;
+    while layers.iter().any(|l| l.id == id) {
+        id = format!("{wanted}-{n}");
+        n += 1;
+    }
+    id
+}
+
+/// `wanted`, or `wanted-2`, `wanted-3` and so on when a layer has that id.
+pub fn free_id(conn: &Connection, wanted: &str) -> Result<String, StoreError> {
+    Ok(next_free(&list_layers(conn)?, wanted))
+}
+
+/// Save a layer with its features without taking another layer's place.
+/// `chosen`: the user named the id, so a taken id is an error; otherwise the
+/// next free id (`shops-2`) is used. A repeated lookup refreshes its own
+/// layer and keeps that layer's style.
+pub fn save_layer(
+    conn: &Connection,
+    layer: &StoredLayer,
+    feats: &[StoredFeature],
+    chosen: bool,
+) -> Result<Saved, StoreError> {
+    let mut layer = layer.clone();
+    layer.id = layer.id.trim().to_string();
+    let layers = list_layers(conn)?;
+    let find = |id: &str| layers.iter().find(|l| l.id == id);
+    let mut fresh = true;
+    if let Some(old) = find(&layer.id) {
+        if refreshes(old, &layer) {
+            fresh = false;
+            layer.color.clone_from(&old.color);
+            layer.symbology = old.symbology;
+            if layer.classify.is_empty() {
+                layer.classify.clone_from(&old.classify);
+            }
+        } else if chosen {
+            return Err(StoreError::InvalidInput(format!(
+                "layer '{}' already exists; choose another id, or remove that layer first",
+                layer.id
+            )));
+        } else {
+            layer.id = next_free(&layers, &layer.id);
+        }
+    }
+    add_layer(conn, &layer)?;
+    match replace_features(conn, &layer.id, feats) {
+        Ok(stored) => Ok(Saved {
+            id: layer.id,
+            stored,
+            skipped: feats.len().saturating_sub(stored),
+        }),
+        Err(e) => {
+            if fresh {
+                let _ = remove_layer(conn, &layer.id);
+            }
+            Err(e)
+        }
+    }
+}
+
 pub fn list_layers(conn: &Connection) -> Result<Vec<StoredLayer>, StoreError> {
     let mut stmt = conn
         .prepare("SELECT id, name, source, geom_type, crs, visible, color, point_radius, line_width, opacity, classify FROM layers ORDER BY id")
@@ -1177,6 +1263,36 @@ mod tests {
                 assert!(rows.is_empty());
             }
         }
+    }
+
+    #[test]
+    fn a_new_route_replaces_the_old_one_and_keeps_its_style() {
+        let Ok(conn) = Connection::open_in_memory() else {
+            return;
+        };
+        assert!(init_db(&conn).is_ok());
+        let layer = |source: &str| {
+            StoredLayer::new(
+                "route".into(),
+                "R".into(),
+                Some(source.into()),
+                Some("line".into()),
+                None,
+            )
+        };
+        // Written by version 0.6.3 of the app.
+        assert!(add_layer(&conn, &layer("processing")).is_ok());
+        assert!(set_color(&conn, "route", "#112233").is_ok());
+        for source in ["route:foot", "route:transit"] {
+            let saved = save_layer(&conn, &layer(source), &[], false).ok();
+            assert_eq!(saved.map(|s| s.id).as_deref(), Some("route"));
+        }
+        let all = list_layers(&conn).unwrap_or_default();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].color, "#112233");
+        // A buffer of the same name is something else.
+        let other = save_layer(&conn, &layer("processing:buffer"), &[], false);
+        assert_eq!(other.map(|s| s.id).ok().as_deref(), Some("route-2"));
     }
 
     #[test]
