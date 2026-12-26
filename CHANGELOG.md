@@ -2,6 +2,7 @@
 
 ## 0.7.0 - 2026-12-26
 
+- Fixed: on Linux and macOS the chat settings and transcripts went into the folder the app was started from. They are now in the app data folder like everything else, and follow `GISCRAFT_HOME`.
 - Fixed: GeoJSON, KML and GeoPackage files with multi-part shapes (MultiPoint, MultiLineString, MultiPolygon, collections) were refused or lost parts. All parts are now imported, drawn, clickable and used by buffer, clip and dissolve. Entries without a position are skipped and counted in the log.
 - Fixed: CSV files with quoted commas, line breaks inside cells, semicolons with decimal commas, or Windows text encoding are read correctly. Rows that cannot be placed are named instead of disappearing.
 - Fixed: a layer is never overwritten in silence. Opening a second file of the same name makes `name-2`; a tool that is given the id of an existing layer answers with an error. New routes and repeated searches still replace their own last result, and keep its colours.

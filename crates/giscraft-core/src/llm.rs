@@ -146,12 +146,7 @@ pub enum LlmTurnOutput {
     ToolCalls(Vec<PendingToolCall>),
 }
 
-pub fn data_dir() -> PathBuf {
-    let base = std::env::var("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("."));
-    base.join("giscraft")
-}
+pub use crate::setup::data_dir;
 
 pub fn is_read_only_tool(name: &str) -> bool {
     matches!(
