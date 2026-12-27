@@ -15,7 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # The oldest one: the app needs at least the glibc of this machine.
+          - os: ubuntu-22.04
             target: linux-x64
           - os: macos-latest
             target: macos-arm64
