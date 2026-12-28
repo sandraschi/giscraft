@@ -326,12 +326,24 @@ pub fn resolve_api_key(cfg: &LlmConfig) -> Option<String> {
     None
 }
 
+/// curl without a console window: the desktop app has no console, so one would flash up.
+fn curl_command() -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new("curl");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
 fn curl_get_json(
     url: &str,
     connect_timeout_secs: u32,
     max_time_secs: u32,
 ) -> Result<Value, String> {
-    let output = Command::new("curl")
+    let output = curl_command()
         .arg("-sS")
         .arg("--connect-timeout")
         .arg(connect_timeout_secs.to_string())
@@ -737,7 +749,7 @@ pub fn call_llm_turn(
         }
     };
 
-    let mut cmd = Command::new("curl");
+    let mut cmd = curl_command();
     cmd.arg("-sS")
         .arg("--connect-timeout")
         .arg("5")

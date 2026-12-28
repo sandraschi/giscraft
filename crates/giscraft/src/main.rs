@@ -3,6 +3,8 @@
 //! No HTTP, no MCP subprocess: owns the SQLite project file directly.
 //! The DB file IS the project.
 #![forbid(unsafe_code)]
+// No console window beside the app when it is started from the Start menu.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]
