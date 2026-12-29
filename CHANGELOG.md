@@ -1,5 +1,10 @@
 # Changelog - giscraft
 
+## Unreleased
+
+- Fixed: the programs start on a Windows without the Visual C++ runtime. 0.7.0 needs `VCRUNTIME140.dll` and does not start on a fresh Windows.
+- Fixed: no black console window opens beside the app.
+
 ## 0.7.0 - 2026-12-26
 
 - Fixed: an assistant's first import failed when the project folder did not exist yet and its path has two spellings, such as a short Windows name (`RUNNER~1`) or a link on macOS.
