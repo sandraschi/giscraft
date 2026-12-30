@@ -1,5 +1,15 @@
 # Build Log - giscraft
 
+## 2026-12-30 - v0.7.1 (Windows x64, built locally, not published)
+
+- **Commit**: `ecfcd97`, built in a clean clone with `scripts/release.ps1 -SkipGates`; the full gate (`xtask ci`) ran before the version change: 381 passed, 0 failed.
+- **Reason**: 0.7.0 needed the Visual C++ runtime (BUG-141), and its Linux packages contain zbus and zvariant versions with RUSTSEC-2026-0740 and RUSTSEC-2026-0741.
+- **Smoke tests**: checksums match; no `vcruntime140` or `msvcp140` in the programs; CSV import, buffer, offline search and the window with an empty profile; the agent server refuses to start without its two folders and answers `initialize` with them (51 tools).
+- **Clean PC**: Windows Sandbox without the runtime. Setup, start from the start menu, command line and uninstalling work, no console window appears. The published 0.7.0 does not start there.
+- **Ubuntu 24.04 (WSL)**: 381 passed, 0 failed; the release build works. The Linux and macOS packages are made by the release workflow after a tag.
+- **Artifacts** (`dist/`): `giscraft.exe` (43.2 MB), `giscraft-mcp.exe` (20.9 MB), `giscraft-0.7.1-setup.exe` (15.2 MB), `giscraft-0.7.1-windows-x64-portable.zip` (21.7 MB), `giscraft-v0.7.1.mcpb` (6.5 MB), `SHA256SUMS.txt`
+- **Issues / Regressions**: none.
+
 ## 2026-12-26 - v0.7.0 (Windows x64, built locally, not published)
 
 - **Commit**: `1328a1b`
