@@ -1,7 +1,7 @@
 {
   "name": "giscraft",
   "description": "Desktop map workbench in pure Rust: find places, plan routes offline, keep the answers as layers. App, CLI and MCP server on OpenStreetMap data",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "license": "MIT OR Apache-2.0",
   "repository": "https://github.com/sandraschi/giscraft"
 }

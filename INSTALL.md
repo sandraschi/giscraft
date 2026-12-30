@@ -2,20 +2,20 @@
 
 ## Windows: the installer (easiest)
 
-Download [giscraft-0.7.0-setup.exe](https://github.com/sandraschi/giscraft/releases/download/v0.7.0/giscraft-0.7.0-setup.exe)
+Download [giscraft-0.7.1-setup.exe](https://github.com/sandraschi/giscraft/releases/download/v0.7.1/giscraft-0.7.1-setup.exe)
 and run it. It installs for your user only, needs no admin rights, and adds a
 Start menu entry and an uninstaller. The file is not signed: if Windows warns
 you, choose "More info", then "Run anyway".
 
-Everything else is on the [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.7.0):
+Everything else is on the [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.7.1):
 
 | File | For |
 |------|-----|
 | `giscraft.exe`, `giscraft-mcp.exe` | The app and the command line / MCP server as plain files |
-| `giscraft-0.7.0-windows-x64-portable.zip` | Both without installing |
-| `giscraft-v0.7.0.mcpb` | Extension bundle for Claude Desktop on Windows |
-| `giscraft-0.7.0-linux-x64.tar.gz` | Linux, 64-bit: both programs, menu entry and icon. Built automatically, not tried by hand |
-| `giscraft-0.7.0-macos-arm64.tar.gz` | Macs with Apple silicon: both programs. Not signed, not tried by hand |
+| `giscraft-0.7.1-windows-x64-portable.zip` | Both without installing |
+| `giscraft-v0.7.1.mcpb` | Extension bundle for Claude Desktop on Windows |
+| `giscraft-0.7.1-linux-x64.tar.gz` | Linux, 64-bit: both programs, menu entry and icon. Built automatically, not tried by hand |
+| `giscraft-0.7.1-macos-arm64.tar.gz` | Macs with Apple silicon: both programs. Not signed, not tried by hand |
 | `SHA256SUMS.txt` | Checksums |
 
 The rest of this page is about building from source.

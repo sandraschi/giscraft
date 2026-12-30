@@ -1,7 +1,7 @@
 # GISCraft Comprehensive Manual & Spatial Intelligence Handbook
 
 **A desktop map workbench: find places, plan routes offline, keep the answers as layers**  
-**Version**: 0.7.0  
+**Version**: 0.7.1  
 **Domain**: Geographic Information Systems (GIS), Geodesy, OpenStreetMap/Overpass Harvesting, Vector Spatial Processing, Doppler Emitter Localization  
 **Architecture**: 5-Crate Pure-Rust Workspace (`giscraft`, `giscraft-core`, `giscraft-store`, `giscraft-mcp`, `giscraft-web`)  
 **Control Port / Track B**: Native SQLite Project Track (zero ports) | Optional `--control PORT` (`127.0.0.1`) | Reserved Web Track B (`11253` / `11254`)

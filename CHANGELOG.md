@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-30
+
+- Security: zbus 5.19.2 and zvariant 5.15.2 in the Linux package (RUSTSEC-2026-0740, RUSTSEC-2026-0741).
 - Fixed: the programs start on a Windows without the Visual C++ runtime. 0.7.0 needs `VCRUNTIME140.dll` and does not start on a fresh Windows.
 - Fixed: no black console window opens beside the app.
 

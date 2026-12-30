@@ -1,3 +1,25 @@
+# GISCraft v0.7.1
+
+Small and important: 0.7.0 did not start on every Windows.
+
+- The programs start on a Windows without the Visual C++ runtime. 0.7.0
+  stopped with "VCRUNTIME140.dll was not found" on a fresh PC.
+- No black console window opens beside the app any more.
+- The Linux package contains corrected versions of zbus and zvariant
+  (RUSTSEC-2026-0740, RUSTSEC-2026-0741).
+
+Your project and settings stay as they are.
+
+## Install
+
+Download the per-user `giscraft-0.7.1-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The owner's manual of 0.6.2 is with
+that release (PDF and EPUB). The exes are unsigned: Windows SmartScreen may
+ask, choose "More info" then "Run anyway".
+
+---
+
 # GISCraft v0.7.0
 
 Your files stay whole, your project stays put, and assistants stay in the
