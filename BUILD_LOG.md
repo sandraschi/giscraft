@@ -1,6 +1,6 @@
 # Build Log - giscraft
 
-## 2026-12-30 - v0.7.1 (Windows x64, built locally, not published)
+## 2026-12-30 - v0.7.1 (Windows x64, published 2026-12-30)
 
 - **Commit**: `ecfcd97`, built in a clean clone with `scripts/release.ps1 -SkipGates`; the full gate (`xtask ci`) ran before the version change: 381 passed, 0 failed.
 - **Reason**: 0.7.0 needed the Visual C++ runtime (BUG-141), and its Linux packages contain zbus and zvariant versions with RUSTSEC-2026-0740 and RUSTSEC-2026-0741.

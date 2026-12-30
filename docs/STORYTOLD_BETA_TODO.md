@@ -1,12 +1,12 @@
 # Storytold Beta Request - GISCraft
 
 **Target:** https://getartcraft.com/beta (four fields: app name, email, repo, description)
-**Checked:** 2026-12-26 against version 0.7.0. The earlier list of 2026-11-21 is kept at the end; where the two differ, the upper part is right.
+**Checked:** 2026-12-26 against version 0.7.0. Updated 2026-12-30 for 0.7.1. The earlier list of 2026-11-21 is kept at the end; where the two differ, the upper part is right.
 **Limit of this check:** the rules in `AGENTS.md` are a copy of `standards/app-agents.md`. The other Storytold standards (`naming.md`, `accessibility.md`, `licences.md`) were judged from that copy and from the fleet's summaries.
 
 ---
 
-## The request (ready to paste after 0.7.0 is published)
+## The request (ready to paste, 0.7.1 is published)
 
 **App name:** GISCraft
 
@@ -39,19 +39,19 @@ Do not write that no other Craft app covers maps: that was not checked.
 
 ## Open before Submit
 
-- [ ] Push, tag and publish 0.7.0 (Sandra). The tag starts `release.yml`; the new package names have not run there yet.
-- [ ] After the release: download each file once and check the names against the list in `INSTALL.md`.
+- [x] 0.7.1 is published (2026-12-30), Windows, Linux and macOS packages.
+- [x] All nine files of the release compared with the tested ones by checksum.
 - [ ] Email and Submit (Sandra).
 
 ## Known gaps a reviewer may ask about
 
-- [ ] Linux and macOS: the packages are built, but the window was never tried by hand. macOS is not signed, and there is no `.dmg` or AppImage.
+- [ ] Linux: the window opens on Ubuntu 24.04, more was not tried by hand. macOS: never tried by hand. macOS is not signed, and there is no `.dmg` or AppImage.
 - [ ] Windows: the setup file is not signed.
 - [ ] No use of the shared `craft-common-actions` workflows and no craft-libs crates besides `craft-i18n`.
 - [ ] Accessibility: controls have names and work by keyboard, but the map canvas itself is not described to a screen reader. Not checked against the source text of the standard.
 - [ ] Translations other than English were not checked by native speakers.
 - [ ] Shapefile and GeoTIFF are not read.
-- [ ] A PC without the development tools and without an earlier GISCraft: not tried.
+- [x] A clean Windows without the Visual C++ runtime (sandbox): setup, start and uninstalling work.
 
 ## Named follow-up
 
