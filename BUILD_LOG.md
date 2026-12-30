@@ -8,7 +8,7 @@
 - **Clean PC**: Windows Sandbox without the runtime. Setup, start from the start menu, command line and uninstalling work, no console window appears. The published 0.7.0 does not start there.
 - **Ubuntu 24.04 (WSL)**: 381 passed, 0 failed; the release build works. The Linux and macOS packages are made by the release workflow after a tag.
 - **Artifacts** (`dist/`): `giscraft.exe` (43.2 MB), `giscraft-mcp.exe` (20.9 MB), `giscraft-0.7.1-setup.exe` (15.2 MB), `giscraft-0.7.1-windows-x64-portable.zip` (21.7 MB), `giscraft-v0.7.1.mcpb` (6.5 MB), `SHA256SUMS.txt`
-- **Issues / Regressions**: none.
+- **Issues / Regressions**: the full gate had run before the version change, and the start page shows the version, so its reference picture failed on 0.7.1 (last digit, 33 pixels; noticed on GitHub). Picture updated, full gate run again on 0.7.1.
 
 ## 2026-12-26 - v0.7.0 (Windows x64, built locally, not published)
 
