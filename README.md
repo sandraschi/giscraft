@@ -22,7 +22,7 @@ AI agent (MCP). Full picture: [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md).
 
 The [release page](https://github.com/sandraschi/giscraft/releases/tag/v0.7.1) also has plain `.exe` files, a portable zip, a Claude Desktop bundle (`.mcpb`), checksums, and builds for Linux (x64) and Macs with Apple silicon. The Linux and Mac builds come from the automatic build and have not been tried by hand.
 
-> **Owner's Manual (Read on iPhone / Tablet / Desktop)**, written for 0.6.2: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-manual-v0.6.2.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-manual-v0.6.2.pdf) ([source files](docs/booklet/)).
+> **User Guide & Owner's Manual**: Start with the task-oriented [**User Guide**](docs/guide/index.md), or download the offline [**EPUB 3 e-book**](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-manual-v0.6.2.epub) (Apple Books, Kindle, Kobo, Calibre) or [**Print-Ready A5 PDF**](https://github.com/sandraschi/giscraft/releases/download/v0.6.2/giscraft-manual-v0.6.2.pdf) ([source files](docs/booklet/)).
 
 ## First steps
 
