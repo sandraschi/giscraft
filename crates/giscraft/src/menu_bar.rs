@@ -617,6 +617,11 @@ impl GisCraftApp {
                             self.show_start = true;
                             ui.close();
                         }
+                        if ui.button("User Guide...").clicked() {
+                            let url = giscraft_user_guide_url();
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                            ui.close();
+                        }
                         if ui.button(tr("Command Palette... (Ctrl+Shift+P)")).clicked() {
                             self.help.open_palette();
                             ui.close();
@@ -801,4 +806,23 @@ impl GisCraftApp {
             None => self.push_log("mbtiles cancelled".to_string()),
         }
     }
+}
+
+fn giscraft_user_guide_url() -> String {
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent();
+        for _ in 0..4 {
+            if let Some(d) = dir {
+                let candidate = d.join("docs").join("guide").join("index.md");
+                if candidate.is_file() {
+                    let normalized = candidate.to_string_lossy().replace('\\', "/");
+                    return format!("file:///{normalized}");
+                }
+                dir = d.parent();
+            } else {
+                break;
+            }
+        }
+    }
+    "https://github.com/sandraschi/giscraft/blob/main/docs/guide/index.md".to_string()
 }
