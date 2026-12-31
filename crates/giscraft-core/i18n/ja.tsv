@@ -728,6 +728,7 @@
 	Assistants (MCP): giscraft-mcp is not next to the app	アシスタント (MCP): giscraft-mcp がアプリと同じ場所にありません
 	Go to the map	地図へ
 	Welcome Screen...	ようこそ画面...
+	User Guide...	ユーザーガイド...
 	Data files: 50,000 features each.	データファイル: 1 ファイル 50,000 地物まで。
 	Grid: 10,000 cells. Nearest neighbours: 200,000 features per layer. Geodesic line: 20,000 km.	グリッド: 10,000 セル。最近傍: レイヤごとに 200,000 地物。測地線: 20,000 km。
 	Done: GeoPackage (.gpkg), open and export; Excel sheets of points.	完了: GeoPackage (.gpkg) の読み込みと書き出し、ポイントの Excel シート。

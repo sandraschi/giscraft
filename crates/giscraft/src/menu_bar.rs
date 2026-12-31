@@ -617,7 +617,7 @@ impl GisCraftApp {
                             self.show_start = true;
                             ui.close();
                         }
-                        if ui.button("User Guide...").clicked() {
+                        if ui.button(tr("User Guide...")).clicked() {
                             let url = giscraft_user_guide_url();
                             ui.ctx().open_url(egui::OpenUrl::new_tab(url));
                             ui.close();

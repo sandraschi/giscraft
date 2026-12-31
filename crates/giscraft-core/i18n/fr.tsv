@@ -728,6 +728,7 @@
 	Assistants (MCP): giscraft-mcp is not next to the app	Assistants (MCP) : giscraft-mcp n'est pas à côté de l'application
 	Go to the map	Aller à la carte
 	Welcome Screen...	Écran d'accueil...
+	User Guide...	Guide d'utilisation...
 	Data files: 50,000 features each.	Fichiers de données : 50 000 entités chacun.
 	Grid: 10,000 cells. Nearest neighbours: 200,000 features per layer. Geodesic line: 20,000 km.	Grille : 10 000 cellules. Plus proches voisins : 200 000 entités par couche. Ligne géodésique : 20 000 km.
 	Done: GeoPackage (.gpkg), open and export; Excel sheets of points.	Fait : GeoPackage (.gpkg), ouvrir et exporter ; feuilles Excel de points.
